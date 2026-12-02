@@ -34,9 +34,9 @@ const tools = [
   {
     file: 'split-pdf.html', mode: 'split', name: 'Split PDF',
     title: 'Split PDF Online Free – Separate Pages into New PDFs | QdotPDF',
-    description: 'Split a PDF at visible cut points, every N pages, or into individual pages. Preview output ranges and name each file. Nothing is uploaded.',
-    h1: 'Split PDF', lead: 'Set cut points or choose every N pages to see the page range in each output.',
-    steps: ['Choose your PDF.', 'Choose a split method or add cut points after page thumbnails. Check the output page ranges.', 'Optionally name each output, then split and preview the resulting PDFs.'],
+    description: 'Split a PDF into separate files by selecting where to cut. Free, fast and private. Nothing is uploaded.',
+    h1: 'Split PDF', lead: 'Cut one PDF into several smaller files.',
+    steps: ['Choose your PDF.', 'Choose where each new file should start.', 'Press Split and download the new PDFs.'],
     faq: [
       ['Does splitting reduce quality?', 'No. Pages are copied as they are.'],
       ['Is my PDF uploaded?', 'No. Everything stays in your browser.'],
@@ -162,83 +162,16 @@ const tools = [
       ['What size is the blank page?', 'It matches the neighbouring page.'],
       ['Is it private?', 'Yes. Your file stays in your browser.']
     ]
-  },
-  {
-    file: 'images-to-pdf.html', mode: 'images', template: 'conversion', name: 'Images to PDF',
-    title: 'Images to PDF Online Free - Convert JPG, PNG and WebP | QdotPDF',
-    description: 'Convert JPG, PNG and WebP images into a PDF in your browser. Choose page size and margins. Files stay on your device.',
-    h1: 'Images to PDF', lead: 'Turn JPG, PNG and WebP images into a PDF. Choose a page size and add multiple images in order.',
-    steps: ['Choose or drop one or more JPG, PNG or WebP images.', 'Choose the page size, orientation and margin.', 'Create and download your PDF.'],
-    faq: [['Are images uploaded?', 'No. Images are converted on your device.'], ['Can I add multiple images?', 'Yes. Each selected image becomes one PDF page in the selection order.'], ['Are transparent images supported?', 'Yes. Transparent areas appear white in the PDF.']]
-  },
-  {
-    file: 'pdf-to-jpg.html', mode: 'jpg', template: 'conversion', name: 'PDF to JPG',
-    title: 'PDF to JPG Online Free - Convert PDF Pages to JPG Images | QdotPDF',
-    description: 'Convert PDF pages to JPG images locally in your browser. Select pages and image scale, then download them as a ZIP.',
-    h1: 'PDF to JPG', lead: 'Convert selected PDF pages to JPG images and download them together in a ZIP file.',
-    steps: ['Choose a PDF.', 'Select the pages and image scale.', 'Convert and download the ZIP of JPG images.'],
-    faq: [['Is there one image for each page?', 'Yes. Every selected page becomes a separate JPG image in the ZIP.'], ['Are files uploaded?', 'No. Rendering and ZIP creation happen in your browser.'], ['Can I choose image size?', 'Yes. Set the rendering scale before converting.']]
-  },
-  {
-    file: 'pdf-to-png.html', mode: 'png', template: 'conversion', name: 'PDF to PNG',
-    title: 'PDF to PNG Online Free - Convert PDF Pages to PNG Images | QdotPDF',
-    description: 'Convert PDF pages to PNG images locally in your browser. Select pages and image scale, then download them as a ZIP.',
-    h1: 'PDF to PNG', lead: 'Convert selected PDF pages to lossless PNG images and download them together in a ZIP file.',
-    steps: ['Choose a PDF.', 'Select the pages and image scale.', 'Convert and download the ZIP of PNG images.'],
-    faq: [['Is there one image for each page?', 'Yes. Every selected page becomes a separate PNG image in the ZIP.'], ['Are files uploaded?', 'No. Rendering and ZIP creation happen in your browser.'], ['Does PNG keep image detail?', 'PNG is lossless, though file sizes can be larger than JPG.']]
-  },
-  {
-    file: 'pdf-to-webp.html', mode: 'webp', template: 'conversion', name: 'PDF to WebP',
-    title: 'PDF to WebP Online Free - Convert PDF Pages to WebP Images | QdotPDF',
-    description: 'Convert PDF pages to WebP images locally in your browser. Select pages and image scale, then download them as a ZIP.',
-    h1: 'PDF to WebP', lead: 'Convert selected PDF pages to WebP images and download them together in a ZIP file.',
-    steps: ['Choose a PDF.', 'Select the pages and image scale.', 'Convert and download the ZIP of WebP images.'],
-    faq: [['Is WebP supported by my browser?', 'Current Chrome and Edge browsers support WebP export.'], ['Are files uploaded?', 'No. Conversion and ZIP creation happen in your browser.'], ['What if WebP export is unavailable?', 'The tool reports that the browser could not create the requested format.']]
-  },
-  {
-    file: 'pdf-to-text.html', mode: 'text', template: 'conversion', name: 'PDF to Text',
-    title: 'PDF to Text Online Free - Extract Text from PDF | QdotPDF',
-    description: 'Extract selectable text from PDF pages and download a text file. Processed locally in your browser, no upload.',
-    h1: 'PDF to Text', lead: 'Extract selectable text from a PDF and save it as a plain text file.',
-    steps: ['Choose a PDF.', 'Choose the pages to extract.', 'Download the extracted text file.'],
-    faq: [['Does this include OCR?', 'No. This extracts existing selectable text. Scanned pages without a text layer are not recognized.'], ['Is the PDF uploaded?', 'No. Text extraction happens in your browser.'], ['Can I extract selected pages?', 'Yes. Enter a range such as 1-3, 5, or leave it empty for all pages.']]
-  },
-  {
-    file: 'text-to-pdf.html', mode: 'textpdf', template: 'conversion', name: 'Text to PDF',
-    title: 'Text to PDF Online Free - Convert Text or TXT to PDF | QdotPDF',
-    description: 'Convert typed text or a TXT file into a PDF in your browser. Choose page size, font size and margins.',
-    h1: 'Text to PDF', lead: 'Type or paste text, or choose a TXT file, then create a clean PDF document.',
-    steps: ['Type or paste text, or choose a .txt file.', 'Choose page size, font size and margins.', 'Create and download your PDF.'],
-    faq: [['Can I convert a TXT file?', 'Yes. Choose a plain text .txt file or paste text into the box.'], ['Does it support Arabic?', 'The bundled standard fonts currently support Western Latin characters.'], ['Are my files uploaded?', 'No. The PDF is created in your browser.']]
-  },
-  {
-    file: 'crop-pdf.html', mode: 'crop', template: 'conversion', name: 'Crop PDF',
-    title: 'Crop PDF Online Free - Crop Page Areas | QdotPDF',
-    description: 'Crop PDF with a live page preview. Apply one crop to every page or adjust pages individually; processing stays in your browser.',
-    h1: 'Crop PDF', lead: 'Preview each page, then drag and resize the crop area. Apply one crop to all pages or set a different crop page by page.',
-    steps: ['Choose a PDF.', 'Drag the crop box, or switch to page-by-page setup and adjust each page.', 'Crop and download the new PDF.'],
-    faq: [['Is content outside the crop area removed?', 'Yes. Cropped pages are saved as high-resolution flattened pages, so content outside the selected area is not retained. Text on cropped pages is no longer selectable.'], ['Can I use a different crop on each page?', 'Yes. Choose page-by-page setup, then use the page navigation to adjust each page. The shared option applies one crop to all pages.'], ['Are files uploaded?', 'No. Cropping is performed in your browser.']]
-  },
-  {
-    file: 'resize-pdf.html', mode: 'resize', template: 'conversion', name: 'Resize PDF',
-    title: 'Resize PDF Online Free - Change PDF Page Size | QdotPDF',
-    description: 'Resize PDF pages to A4, A3, US Letter or Legal. Fit or fill page content locally in your browser.',
-    h1: 'Resize PDF', lead: 'Change PDF pages to a standard paper size and choose how the content fits.',
-    steps: ['Choose a PDF.', 'Select the output page size, orientation and fit option.', 'Resize and download the PDF.'],
-    faq: [['Does resizing keep text selectable?', 'Text and vector artwork are kept as vector content where the source PDF supports it.'], ['What does Fit entire page do?', 'It scales content uniformly so the full original page is visible.'], ['Are files uploaded?', 'No. Resizing happens on your device.']]
   }
 ];
 
 const esc = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const templates = {
   tool: await readFile(new URL('./tools-src/tool-template.html', import.meta.url), 'utf8'),
-  finish: await readFile(new URL('./tools-src/finish-template.html', import.meta.url), 'utf8'),
-  conversion: await readFile(new URL('./tools-src/conversion-template.html', import.meta.url), 'utf8')
+  finish: await readFile(new URL('./tools-src/finish-template.html', import.meta.url), 'utf8')
 };
 
 for (const tool of tools) {
-  // Split PDF has a separately refined local page; preserve it while building the other tools.
-  if (tool.file === 'split-pdf.html') continue;
   const url = domain + '/' + tool.file;
   const head = '<meta name="description" content="' + esc(tool.description) + '">'
     + (real ? '<link rel="canonical" href="' + url + '">' : '')
@@ -252,17 +185,12 @@ for (const tool of tools) {
     { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: tool.faq.map(([q, a]) => ({
       '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }
   ];
-  const startGuide = '<section class="tool-start-guide" aria-label="How to use ' + esc(tool.name) + '"><h2>'
-    + esc(tool.name) + ' in ' + tool.steps.length + (tool.steps.length === 1 ? ' step' : ' steps') + '</h2><ol>'
-    + tool.steps.map((step, index) => '<li><span class="step-index" aria-hidden="true">' + (index + 1)
-      + '</span><span class="step-copy">' + esc(step) + '</span></li>').join('')
-    + '</ol><p class="tool-start-note">Free to use. Your files are processed in this browser.</p></section>';
   const seo = '<section class="seo-copy" aria-label="About this tool"><h2>How to use ' + esc(tool.name) + '</h2><ol>'
     + tool.steps.map(step => '<li>' + esc(step) + '</li>').join('') + '</ol><h2>Questions</h2>'
     + tool.faq.map(([q, a]) => '<h3>' + esc(q) + '</h3><p>' + esc(a) + '</p>').join('') + '</section>'
     + ld.map(item => '<script type="application/ld+json">' + JSON.stringify(item).replace(/</g, '\\u003c') + '</script>').join('');
   const page = templates[tool.template || 'tool'].replace('{{title}}', esc(tool.title)).replace('{{head}}', head).replace('{{mode}}', tool.mode)
-    .replace('{{h1}}', esc(tool.h1)).replace('{{lead}}', esc(tool.lead)).replace('{{start-guide}}', startGuide).replace('{{seo}}', seo);
+    .replace('{{h1}}', esc(tool.h1)).replace('{{lead}}', esc(tool.lead)).replace('{{seo}}', seo);
   await writeFile(new URL('./' + tool.file, import.meta.url), page);
 }
 

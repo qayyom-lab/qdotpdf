@@ -499,7 +499,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     }
     if (mark.type === 'image') {
       group('Content');
-      field('Replace image', 'file', '', async (input, current) => input.files[0] ? { ...await readImage(input.files[0]), originalSize: current.size } : null, { accept: 'image/png,image/jpeg' });
+      field('Replace image', 'file', '', input => input.files[0] && readImage(input.files[0]), { accept: 'image/png,image/jpeg' });
     }
 
     group('Position & size');
@@ -521,23 +521,6 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
         field('H (pt)', 'number', Math.round(mark.size * (mark.ratio || 1) * 100) / 100,
           (input, current) => ({ size: Math.min(500, Number(input.value) / (current.ratio || 1)) }), { step: 'any', min: 1 }, dims);
       }
-    }
-
-    if (mark.type === 'image' || mark.type === 'signature') {
-      const reset = document.createElement('button');
-      reset.type = 'button';
-      reset.className = 'image-reset-size';
-      reset.textContent = 'Reset Size';
-      reset.title = 'Restore original insertion dimensions';
-      reset.disabled = Boolean(mark.locked);
-      reset.onclick = () => {
-        const state = getState();
-        const current = state.page?.marks[index];
-        if (!current || state.index !== index || current.locked) return;
-        const size = current.originalSize ?? Math.max(24, Math.min((current.pxWidth || 200) * 0.75, state.view.width / state.view.scale * 0.8));
-        replace(index, { ...current, size, originalSize: size });
-      };
-      section.append(reset);
     }
 
     const colourLabel = mark.type === 'whiteout' ? 'Cover colour' : 'Colour';

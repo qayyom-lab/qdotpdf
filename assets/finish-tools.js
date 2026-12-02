@@ -54,7 +54,7 @@ const FONT_BOLD = { Helvetica: 'HelveticaBold', TimesRoman: 'TimesRomanBold', Co
 
 const config = {
   numbers: {
-    action: 'Add page numbers', ready: 'Page numbers added', livePreview: true,
+    action: 'Add page numbers', ready: 'Page numbers added',
     form: () => [
       row(pf('Position', select('position', [['bc', 'Bottom centre'], ['br', 'Bottom right'], ['bl', 'Bottom left'], ['tc', 'Top centre'], ['tr', 'Top right'], ['tl', 'Top left']], 'bc')),
         pf('Format', select('format', [['n', '1, 2, 3'], ['pn', 'Page 1'], ['of', '1 / 10'], ['pof', 'Page 1 of 10']], 'n'))),
@@ -86,7 +86,7 @@ const config = {
     }
   },
   watermark: {
-    action: 'Add watermark', ready: 'Watermark added', livePreview: true,
+    action: 'Add watermark', ready: 'Watermark added',
     form: () => [
       row(pf('Watermark type', select('type', [['text', 'Text'], ['image', 'Picture']], 'text'))),
       h('div', { id: 'wm-text' }, row(pf('Text', input('text', { type: 'text', value: 'CONFIDENTIAL', maxlength: 80 })),
@@ -279,102 +279,11 @@ function build() {
   const run = h('button', { type: 'submit', class: 'btn btn-primary finish-run', hidden: true }, config.action);
   const status = h('p', { id: 'finish-status', role: 'status', 'aria-live': 'polite' });
   const done = h('section', { id: 'finish-done', hidden: true });
-  const liveCanvas = config.livePreview ? h('canvas', { class: 'live-preview-canvas', 'aria-label': 'Live PDF preview' }) : null;
-  const liveStatus = config.livePreview ? h('p', { class: 'live-preview-status', role: 'status', 'aria-live': 'polite', text: 'Choose a PDF to preview.' }) : null;
-  const livePageLabel = config.livePreview ? h('span', { class: 'live-page-label', text: 'Page 1' }) : null;
-  const livePrevious = config.livePreview ? h('button', { type: 'button', class: 'btn btn-secondary', text: 'Previous page', disabled: true }) : null;
-  const liveNext = config.livePreview ? h('button', { type: 'button', class: 'btn btn-secondary', text: 'Next page', disabled: true }) : null;
-  const livePanel = config.livePreview ? h('section', { class: 'live-preview-panel', 'aria-label': 'Live preview' },
-    h('h2', { text: 'Live preview' }), h('div', { class: 'live-preview-nav' }, livePrevious, livePageLabel, liveNext), liveCanvas, liveStatus) : null;
-  const workspace = h('div', { class: config.livePreview ? 'finish-workspace with-live-preview' : 'finish-workspace' }, options, livePanel);
-  workspace.hidden = true;
   options.append(h('div', { class: 'bar' }, run));
-  root.append(drop, info, workspace, status, done);
+  root.append(drop, info, options, status, done);
   config.wire?.();
   const setStatus = text => { status.textContent = text || ''; status.classList.remove('error'); };
   const fail = text => { status.textContent = text; status.classList.add('error'); };
-  let liveTimer, liveToken = 0, livePdf, livePage = 1;
-  let donePdf, donePreviewObserver;
-  async function paintPreview(pdf, pageNumber, canvas, label, previous, next) {
-    const page = await pdf.getPage(pageNumber);
-    const unit = page.getViewport({ scale: 1 });
-    const scale = Math.min(560, canvas.parentElement.clientWidth || 560) / unit.width * (window.devicePixelRatio || 1);
-    const viewport = page.getViewport({ scale });
-    canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
-    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-    label.textContent = 'Page ' + pageNumber + ' of ' + pdf.numPages;
-    previous.disabled = pageNumber <= 1; next.disabled = pageNumber >= pdf.numPages;
-  }
-  async function renderDoneThumbnails(pdf, strip) {
-    const doc = pdf;
-    const pages = [];
-    strip.tabIndex = 0;
-    strip.setAttribute('role', 'region');
-    strip.setAttribute('aria-label', 'All pages in the finished PDF. Scroll horizontally to view every page.');
-    for (let number = 1; number <= doc.numPages; number++) {
-      const canvas = h('canvas', { 'aria-label': 'Page ' + number });
-      const figure = h('figure', { 'data-page': number }, canvas, h('figcaption', { text: 'Page ' + number }));
-      strip.append(figure);
-      pages.push({ canvas, figure, number });
-    }
-    const render = async ({ canvas, figure, number }) => {
-      if (canvas.dataset.state) return;
-      canvas.dataset.state = 'loading';
-      try {
-        const page = await doc.getPage(number);
-        if (doc !== donePdf) return;
-        const base = page.getViewport({ scale: 1 });
-        const viewport = page.getViewport({ scale: 170 * 2 / base.width });
-        canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
-        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-        if (doc === donePdf) canvas.dataset.state = 'rendered';
-      } catch {
-        if (doc !== donePdf) return;
-        canvas.dataset.state = 'error';
-        canvas.setAttribute('aria-label', 'Page ' + number + ' preview unavailable');
-        figure.classList.add('preview-error');
-      }
-    };
-    if ('IntersectionObserver' in window) {
-      const observer = new IntersectionObserver(entries => {
-        for (const entry of entries) if (entry.isIntersecting) {
-          observer.unobserve(entry.target);
-          render(pages[Number(entry.target.dataset.page) - 1]);
-        }
-      }, { root: strip, rootMargin: '0px 600px 0px 600px' });
-      donePreviewObserver = observer;
-      pages.forEach(({ figure }) => observer.observe(figure));
-    } else {
-      for (const page of pages) await render(page);
-    }
-  }
-  const scheduleLivePreview = () => {
-    if (!config.livePreview || !state.bytes) return;
-    clearTimeout(liveTimer);
-    const token = ++liveToken;
-    liveStatus.textContent = 'Updating preview…';
-    liveTimer = setTimeout(async () => {
-      try {
-        const out = await config.run(window.PDFLib, state.bytes, () => {});
-        if (token !== liveToken) return;
-        const doc = await view(out, kind === 'protect' ? state.openPassword || undefined : undefined);
-        if (token !== liveToken) { await doc.destroy(); return; }
-        const old = livePdf; livePdf = doc;
-        livePage = Math.min(livePage, doc.numPages);
-        await paintPreview(doc, livePage, liveCanvas, livePageLabel, livePrevious, liveNext);
-        if (old) await old.destroy();
-        liveStatus.textContent = 'Preview reflects your current settings. The original file is unchanged.';
-      } catch (error) { liveStatus.textContent = error.message || 'Preview is unavailable with these settings.'; }
-    }, 350);
-  };
-  if (config.livePreview) {
-    options.querySelectorAll('input, select, textarea').forEach(control => {
-      control.addEventListener('input', scheduleLivePreview);
-      control.addEventListener('change', scheduleLivePreview);
-    });
-    livePrevious.onclick = () => { if (livePdf && livePage > 1) { livePage--; paintPreview(livePdf, livePage, liveCanvas, livePageLabel, livePrevious, liveNext); } };
-    liveNext.onclick = () => { if (livePdf && livePage < livePdf.numPages) { livePage++; paintPreview(livePdf, livePage, liveCanvas, livePageLabel, livePrevious, liveNext); } };
-  }
   const load = async file => {
     if (!file) return;
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { fail('Please choose a PDF file.'); return; }
@@ -390,8 +299,7 @@ function build() {
       Object.assign(state, { file, bytes });
       info.replaceChildren(h('strong', { text: file.name }), h('span', { text: ' · ' + (state.pages ? state.pages + (state.pages === 1 ? ' page · ' : ' pages · ') : '') + sizeText(bytes.length) }),
         h('label', { class: 'link-button' }, 'Change file', h('input', { type: 'file', accept: '.pdf,application/pdf', hidden: true, onchange: event => load(event.target.files[0]) })));
-      info.hidden = options.hidden = run.hidden = workspace.hidden = false; drop.hidden = true; root.classList.add('has-job-file'); document.body.classList.add('has-files'); setStatus('');
-      if (config.livePreview) { livePage = 1; scheduleLivePreview(); }
+      info.hidden = options.hidden = run.hidden = false; drop.hidden = true; setStatus('');
     } catch (error) { fail('This file could not be opened: ' + error.message); }
   };
   pick.onchange = () => load(pick.files[0]);
@@ -410,22 +318,17 @@ function build() {
   };
   async function showResult(out) {
     if (resultUrl) URL.revokeObjectURL(resultUrl);
-    donePreviewObserver?.disconnect();
-    donePreviewObserver = undefined;
-    if (donePdf) { await donePdf.destroy(); donePdf = null; }
     resultUrl = URL.createObjectURL(new Blob([out], { type: 'application/pdf' }));
     const base = state.file.name.replace(/\.pdf$/i, '');
     const suffix = { numbers: '-numbered', watermark: '-watermarked', compress: '-compressed', protect: '-protected', unlock: '-unlocked' }[kind];
-    const preview = h('div', { class: 'finish-preview-strip' });
-    const previewInfo = h('p', { class: 'finish-preview-info', text: 'Check every page before downloading. Scroll horizontally to view the full PDF.' });
+    const preview = h('canvas', { class: 'finish-preview', 'aria-label': 'Preview of the first page' });
     let message = '';
     if (kind === 'compress') {
       const saved = Math.round((1 - out.length / state.bytes.length) * 100);
       message = out.length < state.bytes.length ? sizeText(state.bytes.length) + ' → ' + sizeText(out.length) + ' (' + saved + '% smaller)'
         : 'This PDF is already well optimised. The result is ' + sizeText(out.length) + ' (original ' + sizeText(state.bytes.length) + ').';
     } else message = sizeText(out.length);
-    done.replaceChildren(...[h('div', { class: 'tick', text: '✓' }), h('h2', { text: config.ready + '!' }), h('p', { class: 'finish-size', text: message }),
-      previewInfo, preview,
+    done.replaceChildren(...[h('div', { class: 'tick', text: '✓' }), h('h2', { text: config.ready + '!' }), h('p', { class: 'finish-size', text: message }), preview,
       h('div', { class: 'finish-downloads' }, h('a', { class: 'download', href: resultUrl, download: base + suffix + '.pdf', text: 'Download PDF' })),
       kind === 'compress' && out.length >= state.bytes.length ? h('p', { class: 'done-note', text: 'You can keep your original file; nothing was gained by compressing it.' }) : null,
       h('p', { class: 'done-note', text: 'Your original file was not changed. Nothing was uploaded; the PDF was made on this device.' }),
@@ -433,10 +336,14 @@ function build() {
       h('a', { class: 'btn btn-primary', href: 'index.html', text: 'Back to all tools' })].filter(Boolean));
     done.hidden = false;
     try {
-      donePdf = await view(out, kind === 'protect' ? state.openPassword || undefined : undefined);
-      const pageCount = donePdf.numPages;
-      await renderDoneThumbnails(donePdf, preview);
-      previewInfo.textContent = pageCount + ' page' + (pageCount === 1 ? '' : 's') + ' in this PDF. Scroll horizontally to view every page.';
+      const pdf = await view(out, kind === 'protect' ? state.openPassword || undefined : undefined);
+      const sheet = await pdf.getPage(1);
+      const base1 = sheet.getViewport({ scale: 1 });
+      const scale = Math.min(560, root.clientWidth || 560) / base1.width * (window.devicePixelRatio || 1);
+      const port = sheet.getViewport({ scale });
+      preview.width = Math.ceil(port.width); preview.height = Math.ceil(port.height);
+      await sheet.render({ canvasContext: preview.getContext('2d'), viewport: port }).promise;
+      await pdf.destroy();
     } catch { preview.remove(); }
     done.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }

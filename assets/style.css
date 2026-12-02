@@ -40,7 +40,3 @@
 .brand-mark{content:url('brand/pdfq-gear.svg');border-radius:0}.hero-actions .btn-secondary{border:1.5px solid #087b82;color:#087b82;border-radius:10px}.hero-actions .btn-secondary:hover{background:var(--accent-soft)}:root[data-theme='dark'] .hero-actions .btn-secondary{border-color:#38c5cc;color:#80e2e5}
 
 .brand-text .brand-dot{color:#ffc83d;font-weight:900;font-style:normal}
-
-/* Compact accessible theme switch */
-.theme-switch{margin-left:auto;flex:none;width:88px;height:43px;padding:0;background:transparent;border:0;border-radius:24px;display:inline-flex;align-items:center;justify-content:center}.theme-switch svg{width:100%;height:auto;display:block}.theme-track{fill:#fff;stroke:#a7c9cd;stroke-width:1.5}.theme-thumb{fill:#ffc83d;transition:transform .2s ease,fill .2s ease}.theme-sun{stroke:#102b3d}.theme-moon{stroke:#72949d}:root[data-theme='dark'] .theme-track{fill:#203e50;stroke:#52717f}:root[data-theme='dark'] .theme-thumb{transform:translateX(46px);fill:#087b82}:root[data-theme='dark'] .theme-sun{stroke:#91aab4}:root[data-theme='dark'] .theme-moon{stroke:#fff}@media(prefers-reduced-motion:reduce){.theme-thumb{transition:none}}@media(max-width:420px){.theme-switch{width:72px;height:36px}}
-.image-reset-size{margin-top:8px;padding:7px 12px;background:var(--surface);color:var(--accent-ink);border:1px solid var(--accent-edge);font-size:13px}

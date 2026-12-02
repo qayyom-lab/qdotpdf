@@ -26,8 +26,6 @@ const tools = {
 let mode = document.body.dataset.mode;
 let pages = [], selection = new Set(), active, firstName;
 let past = [], future = [], serial = 0, revision = 0, saved = 0, nextRevision = 0;
-let splitStrategy = 'custom', splitEvery = 2;
-const splitCuts = new Set(), splitNames = new Map();
 let busy = false, filesView = mode === 'merge';
 let startingPages, insertAfter;
 let listView = false, selectionAnchor;
@@ -182,16 +180,11 @@ async function loadFiles(files, firstSource = sourceCount) {
 }
 async function add(files, after) {
   const { incoming, name } = await loadFiles(files);
-  if (mode === 'split' && incoming.length) {
-    const group = pages[0]?.group ?? incoming[0].group;
-    incoming.forEach(page => { page.group = group; });
-  }
   const next = pages.slice();
   const anchor = pages.findIndex(page => page.id === after);
   const index = anchor < 0 ? pages.length : anchor + 1;
   next.splice(index, 0, ...incoming);
   change(next);
-  if (mode === 'split') applySplitGroups();
   firstName ??= name;
   active ??= incoming[0].id;
   rememberStart();
@@ -368,41 +361,6 @@ function blocks() {
   }
   return [...groups.values()];
 }
-function splitRangeFor(page) {
-  const at = pages.indexOf(page);
-  let start = at, end = at;
-  while (start > 0 && pages[start - 1].group === page.group) start--;
-  while (end + 1 < pages.length && pages[end + 1].group === page.group) end++;
-  return { output: [...new Set(pages.map(item => item.group))].indexOf(page.group) + 1, start: start + 1, end: end + 1 };
-}
-function applySplitGroups() {
-  if (!pages.length) return;
-  if (splitStrategy !== 'custom') {
-    splitCuts.clear();
-    const every = splitStrategy === 'each' ? 1 : Math.max(1, Number(splitEvery) || 1);
-    pages.forEach((page, index) => { if ((index + 1) % every === 0 && index < pages.length - 1) splitCuts.add(page.id); });
-  } else for (const id of [...splitCuts]) if (!pages.some(page => page.id === id) || pages.at(-1)?.id === id) splitCuts.delete(id);
-  let group = ++serial;
-  const next = pages.map(page => { const updated = { ...page, group }; if (splitCuts.has(page.id)) group = ++serial; return updated; });
-  if (next.some((page, i) => page.group !== pages[i].group)) change(next);
-}
-function renderSplitSummary() {
-  if (!splitSummary) return;
-  const ranges = [];
-  for (let i = 0; i < pages.length;) {
-    const range = splitRangeFor(pages[i]); ranges.push(range); i = range.end;
-  }
-  splitSummary.replaceChildren();
-  ranges.forEach((range, index) => {
-    const key = range.start + '-' + range.end;
-    const row = document.createElement('label'); row.className = 'split-output-row';
-    const desc = document.createElement('span'); desc.textContent = 'Output ' + (index + 1) + ' · Pages ' + range.start + (range.end === range.start ? '' : '–' + range.end);
-    const name = document.createElement('input'); name.type = 'text'; name.maxLength = 80; name.placeholder = 'Optional filename'; name.value = splitNames.get(key) || '';
-    name.setAttribute('aria-label', 'Optional filename for pages ' + range.start + ' to ' + range.end);
-    name.oninput = name.onchange = () => { const value = name.value.trim(); if (value) splitNames.set(key, value); else splitNames.delete(key); };
-    row.append(desc, name); splitSummary.append(row);
-  });
-}
 function selectBlock(block, event, fromCheckbox = false) {
   const groups = blocks();
   const index = groups.findIndex(group => group[0].id === block[0].id);
@@ -448,6 +406,8 @@ function refreshSelection() {
     check.indeterminate = count > 0 && !check.checked;
     card.classList.toggle('selected', count > 0);
   }
+  groupSelected.disabled = selection.size < 2;
+  splitAfter.disabled = !selection.size;
   extractSelected.disabled = !selection.size;
 }
 async function preview(page) {
@@ -464,7 +424,7 @@ async function preview(page) {
       const link = document.createElement('a');
       link.href = url;
       const source = page.source?.name || firstName || 'untitled';
-      link.download = 'page-' + (pages.indexOf(page) + 1) + '_' + fileStem(source) + '.pdf';
+      link.download = 'qpdf-page-' + (pages.indexOf(page) + 1) + '_' + fileStem(source) + '.pdf';
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
@@ -589,14 +549,13 @@ function createCard(block, number) {
     card.append(label, open, captionWrap, count, actions);
   }
   if (!filesView && mode === 'split') {
-    const range = splitRangeFor(first);
     const group = document.createElement('small');
-    group.textContent = 'Output ' + range.output + ' · Pages ' + range.start + (range.end === range.start ? '' : '–' + range.end);
-    card.dataset.group = String((range.output - 1) % 4);
-    if (range.end < pages.length) actions.append(button(splitCuts.has(first.id) ? 'Remove cut after this page' : 'Cut after this page', () => task(async () => {
-      if (splitStrategy !== 'custom') splitStrategy = 'custom';
-      if (splitCuts.has(first.id)) splitCuts.delete(first.id); else splitCuts.add(first.id);
-      applySplitGroups(); await render();
+    const index = [...new Set(pages.map(page => page.group))].indexOf(first.group);
+    group.textContent = 'Output ' + (index + 1);
+    card.dataset.group = String(index % 4);
+    actions.append(button('Separate', () => task(async () => {
+      change(pages.map(page => page === first ? { ...page, group: ++serial } : page));
+      await render();
     })));
     card.append(label, open, captionWrap, group, actions);
   } else if (!filesView) card.append(label, open, captionWrap, actions);
@@ -727,22 +686,26 @@ function removePages(ids) {
   selection.clear();
   armed = false;
 }
-const splitActions = document.createElement('section');
-splitActions.className = 'split-panel';
-const splitMode = document.createElement('select');
-splitMode.setAttribute('aria-label', 'Split method');
-splitMode.add(new Option('Split at marked cut points', 'custom'));
-splitMode.add(new Option('Split every set number of pages', 'interval'));
-splitMode.add(new Option('Make every page a separate PDF', 'each'));
-const splitCountLabel = document.createElement('label');
-splitCountLabel.append(document.createTextNode('Pages per file '));
-const splitCount = document.createElement('input'); splitCount.type = 'number'; splitCount.min = '1'; splitCount.step = '1'; splitCount.value = String(splitEvery);
-splitCountLabel.append(splitCount);
-const splitSummary = document.createElement('div'); splitSummary.className = 'split-summary';
-splitActions.append(splitMode, splitCountLabel, splitSummary);
+const splitActions = document.createElement('div');
+splitActions.className = 'bar';
+const groupSelected = button('Group selected pages', () => task(async () => {
+  requireSelection();
+  const group = ++serial;
+  change(pages.map(page => selection.has(page.id) ? { ...page, group } : page));
+  await render();
+}));
+const splitAfter = button('Split after selected pages', () => task(async () => {
+  requireSelection();
+  let group = ++serial;
+  change(pages.map(page => {
+    const next = { ...page, group };
+    if (selection.has(page.id)) group = ++serial;
+    return next;
+  }));
+  await render();
+}));
+splitActions.append(groupSelected, splitAfter);
 $('groups').append(splitActions);
-splitMode.onchange = () => { splitStrategy = splitMode.value; applySplitGroups(); task(render); };
-splitCount.onchange = () => { splitEvery = Math.max(1, Number(splitCount.value) || 1); splitCount.value = String(splitEvery); if (splitStrategy === 'interval') { applySplitGroups(); task(render); } };
 const extractSelected = button('Extract selected pages', () => task(async () => {
   requireSelection();
   results = await generate(selectedPages(), false, 'extracted');
@@ -780,9 +743,6 @@ function refreshControls() {
     : mode === 'workspace' ? '' : 'Drag pages to reorder, or use Move to position.';
   $('hint').hidden = mode === 'workspace' && pages.length > 0;
   splitActions.hidden = mode !== 'split' || !pages.length;
-  splitMode.value = splitStrategy;
-  splitCountLabel.hidden = splitStrategy !== 'interval';
-  renderSplitSummary();
   extractSelected.hidden = mode !== 'organize' || !pages.length;
   refreshSelection();
   fitToolbar();
@@ -909,7 +869,6 @@ function setMode(next) {
     document.querySelector('h1').textContent = tools[next][0];
     document.title = tools[next][0] + ' | PDFQ.Tools';
   }
-  if (changed && next === 'split') { splitStrategy = 'custom'; splitCuts.clear(); applySplitGroups(); }
   filesView = next === 'merge';
   selectedObject = -1;
   editTool = 'select';
@@ -1541,7 +1500,7 @@ async function insertPayload(payload, centre) {
     const info = await readImage(payload.blob);
     const size = mediaWidth(payload.kind, info);
     mark = { type: payload.kind === 'signature' ? 'signature' : 'image', kind: payload.kind, label: payload.label,
-      rotation: page.rotation, color: [0, 0, 0], ...info, size, originalSize: size };
+      rotation: page.rotation, color: [0, 0, 0], ...info, size };
     width = size;
     height = size * info.ratio;
   } else {
@@ -1566,7 +1525,7 @@ function fileStem(name) {
 }
 function filename(index, count, prefix = tools[mode][1]) {
   const stem = fileStem(firstName || 'untitled');
-  return prefix + '_' + stem + (count > 1 ? '-' + (index + 1) : '') + '.pdf';
+  return 'qpdf-' + prefix + '_' + stem + (count > 1 ? '-' + (index + 1) : '') + '.pdf';
 }
 async function generate(list, split = mode === 'split', prefix) {
   if (!list.length) throw Error('Add at least one page to save a PDF.');
@@ -1579,13 +1538,7 @@ async function generate(list, split = mode === 'split', prefix) {
   const ready = [];
   for (const group of groups.values()) {
     status('Preparing PDF ' + (ready.length + 1) + ' of ' + groups.size + '…');
-    let name = filename(ready.length, groups.size, prefix);
-    if (split) {
-      const positions = group.map(page => pages.indexOf(page) + 1).filter(n => n > 0);
-      const key = Math.min(...positions) + '-' + Math.max(...positions);
-      const custom = splitNames.get(key)?.trim();
-      if (custom) name = fileStem(custom.replace(/\.pdf$/i, '')) + '.pdf';
-    }
+    const name = filename(ready.length, groups.size, prefix);
     ready.push(new File([await output(group, { removal: true })], name, { type: 'application/pdf' }));
   }
   return ready;
@@ -1623,7 +1576,6 @@ function showResults() {
     const { incoming, name } = await loadFiles([results[Number(fileChoice.value)]], 0);
     setMode(toolChoice.value);
     pages = incoming;
-    if (mode === 'split') { splitStrategy = 'custom'; splitCuts.clear(); applySplitGroups(); }
     firstName = name;
     active = pages[0].id;
     selection = new Set();
@@ -1833,11 +1785,9 @@ document.addEventListener('keydown', event => {
 });
 
 // ---- Preview of the finished PDF ---------------------------------------------------------------------------
-let previewDoc, previewObserver;
+let previewDoc;
 async function showPreview(index) {
   const box = $('result-preview');
-  previewObserver?.disconnect();
-  previewObserver = undefined;
   box.replaceChildren();
   try { await previewDoc?.destroy(); } catch { /* already gone */ }
   previewDoc = undefined;
@@ -1857,64 +1807,29 @@ async function showPreview(index) {
   }
   try {
     previewDoc = await pdfView(new Uint8Array(await file.arrayBuffer()));
-    const doc = previewDoc;
     const strip = document.createElement('div');
     strip.className = 'preview-strip';
-    strip.tabIndex = 0;
-    strip.setAttribute('role', 'region');
-    strip.setAttribute('aria-label', 'All pages in the output PDF. Scroll horizontally to view every page.');
-    const thumbnails = [];
-    for (let number = 1; number <= doc.numPages; number++) {
+    const shown = Math.min(previewDoc.numPages, 6);
+    for (let number = 1; number <= shown; number++) {
+      const sheet = await previewDoc.getPage(number);
+      const base = sheet.getViewport({ scale: 1 });
+      const view = sheet.getViewport({ scale: 170 * 2 / base.width });
       const canvas = document.createElement('canvas');
-      canvas.className = 'preview-page-canvas';
+      canvas.width = Math.ceil(view.width); canvas.height = Math.ceil(view.height);
       canvas.setAttribute('aria-label', 'Page ' + number);
       const figure = document.createElement('figure');
-      figure.dataset.page = String(number);
       const caption = document.createElement('figcaption');
       caption.textContent = 'Page ' + number;
       figure.append(canvas, caption);
       strip.append(figure);
-      thumbnails.push({ canvas, figure, number });
+      await sheet.render({ canvasContext: canvas.getContext('2d'), viewport: view }).promise;
     }
     const info = document.createElement('p');
     info.className = 'preview-info';
-    info.textContent = file.name + ' · ' + doc.numPages + ' page' + (doc.numPages === 1 ? '' : 's');
+    info.textContent = file.name + ' · ' + previewDoc.numPages + ' page' + (previewDoc.numPages === 1 ? '' : 's')
+      + (previewDoc.numPages > shown ? ' (first ' + shown + ' shown)' : '');
     box.append(strip, info);
-    const renderThumbnail = async ({ canvas, figure, number }) => {
-      if (canvas.dataset.state) return;
-      canvas.dataset.state = 'loading';
-      try {
-        const sheet = await doc.getPage(number);
-        if (doc !== previewDoc) return;
-        const base = sheet.getViewport({ scale: 1 });
-        const view = sheet.getViewport({ scale: 170 * 2 / base.width });
-        canvas.width = Math.ceil(view.width);
-        canvas.height = Math.ceil(view.height);
-        await sheet.render({ canvasContext: canvas.getContext('2d'), viewport: view }).promise;
-        if (doc === previewDoc) canvas.dataset.state = 'rendered';
-      } catch {
-        if (doc !== previewDoc) return;
-        canvas.dataset.state = 'error';
-        canvas.setAttribute('aria-label', 'Page ' + number + ' preview unavailable');
-        figure.classList.add('preview-error');
-      }
-    };
-    if ('IntersectionObserver' in window) {
-      const observer = new IntersectionObserver(entries => {
-        for (const entry of entries) if (entry.isIntersecting) {
-          observer.unobserve(entry.target);
-          const number = Number(entry.target.dataset.page);
-          renderThumbnail(thumbnails[number - 1]);
-        }
-      }, { root: strip, rootMargin: '0px 600px 0px 600px' });
-      previewObserver = observer;
-      thumbnails.forEach(({ figure }) => observer.observe(figure));
-    } else {
-      for (const thumbnail of thumbnails) await renderThumbnail(thumbnail);
-    }
   } catch {
-    previewObserver?.disconnect();
-    previewObserver = undefined;
     box.hidden = true;
   }
 }

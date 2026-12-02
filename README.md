@@ -1,17 +1,11 @@
-# QdotPDF
+# QdotPDF Stage 1 — Organize and Edit PDF
 
 QdotPDF runs the PDF workflow in your browser. The package includes the website source, PDF engines, and QA/QC report.
-
-## Milestone 1A - 21 PDF tools
-
-This local package retains the original 13 tools and adds Images to PDF, PDF to JPG, PDF to PNG, PDF to WebP, PDF to Text, Text to PDF, Crop PDF, and Resize PDF. All conversions run in the browser using the included PDF.js and pdf-lib files. Nothing is uploaded and the pages load their scripts and workers from this package, so GitHub Pages hosting does not need a server or paid API.
-
-PDF-to-image tools place the selected pages into one ZIP download. Images to PDF accepts JPG, PNG and WebP. PDF to Text extracts selectable text only; it does not perform OCR. Text to PDF uses the bundled Western standard font set. Page Numbers and Watermark include live output previews, and PDF result screens let you browse every output page before downloading. Cropping permanently removes content outside the selected crop area by rasterizing cropped pages at up to 300 DPI; cropped page text is no longer selectable. See [Milestone-1A-QA-Report.md](Milestone-1A-QA-Report.md) for the browser checks and coverage limits.
 
 ## Run locally on Windows
 
 1. Extract the entire ZIP.
-2. With Node.js installed, run `Start-QPDF-Tools.cmd` from the extracted `qpdf-tools` folder.
+2. With Node.js installed, run `Start-QdotPDF.cmd` from the extracted `qpdf-tools` folder.
 3. Open `http://127.0.0.1:8080` in Chrome or Edge. Keep the launcher window open while using the tools.
 
 You can also run `node serve.mjs 8080` from the extracted folder. To use another port, replace 8080 and open the matching address. The launcher serves static files on your own computer. The application uses HTTP to load JavaScript modules and the PDF rendering worker, so start the launcher before opening the site.
@@ -21,7 +15,7 @@ For an existing local web server, serve the entire `qpdf-tools` directory over H
 ## Work with a PDF
 
 - In Merge, use **Files View** for source documents and **Pages View** for the exact page order. Switching views preserves the arrangement and selection. An interleaved file shows its page positions on hover. Moving a whole file gathers its pages together.
-- In Split, choose marked cut points, every N pages, or one output per page. Cut markers and page-range labels show each output; you can enter an optional filename per output.
+- In Split, select thumbnails to create a group or mark split boundaries. Output numbers appear beneath the thumbnails.
 - Use **Organize PDF** to arrange, rotate, duplicate, insert, delete, or extract pages. Use **Edit PDF** to add text, images, highlights, shapes, stamps, and signatures. The switch between these tools keeps the current document and its edits.
 - In Edit PDF, choose **Text**, click a point, enter your text, and press Enter or choose **Add**. Double-click added text to edit it. Drag objects or use their resize and rotation handles. You can set fonts and colors in the formatting toolbar, enter exact coordinates in Properties, and manage object order, duplication, or locking there.
 - On the results screen, download the file or choose the next tool and select **Continue with this PDF**. Multi-file results let you pick which PDF to transfer.
@@ -42,7 +36,7 @@ See [QA-QC.md](QA-QC.md) for browser coverage, PDF checks, and known limitations
 
 - **Edit Text:** choose a line in a supported PDF, type the replacement, and press Enter. Use the formatting controls to adjust the added text.
 - **Add Text** is multi-line (Shift+Enter for a new line). **Highlight**, **Whiteout**, **Rectangle**, **Ellipse**, **Line** and **Arrow** are drawn by dragging on the page. Rectangles and ellipses can be filled or outline; every shape has opacity.
-- **Theme:** use the theme switch in the header to move between the light QdotPDF theme and Dark mode. Theme colours come from the tokens in `assets/themes.css`.
+- **Theme:** the tool uses one theme, Teal & Navy. All colours come from the tokens in `assets/themes.css`.
 - Text that is sideways in the view (a page rotated with Organize PDF) is not offered for editing. Rotate the page back, edit, and rotate again. Pages stored with a /Rotate value that display upright are supported.
 - English (Latin letters, numbers and common punctuation) only. Arabic and other scripts need an embedded font and are not included yet.
 
