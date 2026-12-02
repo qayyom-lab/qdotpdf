@@ -12,3 +12,15 @@ body.home{background:var(--bg);color:var(--ink)}.home-header{padding:14px max(3.
 .home-card p{font-size:16px;line-height:1.42;margin-top:7px}
 @media(max-width:950px){.home-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.home-card{min-height:150px}.home-card-icon{width:82px;height:82px}.home-card strong{font-size:21px}}
 @media(max-width:620px){.home-grid{gap:12px}.home-card{min-height:152px;padding:16px 14px;gap:12px}.home-card-icon{width:60px;height:60px}.home-card-icon svg{width:34px;height:34px}.home-card-tag{font-size:12px;padding:4px 9px}.home-card strong{font-size:18px}.home-card p{font-size:14px}}
+
+/* Card artwork, copy alignment and proportions from the approved reference. */
+.home-grid{gap:16px}
+.home-card{min-height:148px;padding:20px;gap:16px;border-radius:16px}
+.home-card-icon{width:76px;height:76px;border-radius:14px}
+.home-card-icon svg{display:block;width:58px;height:58px;overflow:visible}
+.home-card-copy{display:block;flex:1;min-width:0;text-align:left}
+.home-card-tag{display:table;margin:0 0 7px;font-size:13px;padding:4px 10px}
+.home-card strong{font-size:clamp(18px,1.5vw,23px);line-height:1.2;letter-spacing:-.015em;text-align:left}
+.home-card p{font-size:15px;line-height:1.38;margin:5px 0 0;text-align:left}
+@media(max-width:950px){.home-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.home-card{min-height:140px;padding:18px}.home-card-icon{width:72px;height:72px}.home-card-icon svg{width:54px;height:54px}.home-card strong{font-size:20px}}
+@media(max-width:620px){.home-grid{gap:10px}.home-card{min-height:140px;padding:14px;gap:12px;align-items:center}.home-card-icon{width:56px;height:56px}.home-card-icon svg{width:44px;height:44px}.home-card-tag{font-size:11px;padding:3px 8px}.home-card strong{font-size:16px}.home-card p{font-size:13px}}
