@@ -1,0 +1,14 @@
+/* Merge PDF sample: homepage-style upload card and restrained Q mark. */
+body[data-mode="merge"] .tool-start-screen{position:relative;isolation:isolate}
+body[data-mode="merge"] .tool-start-screen::before{content:"";position:absolute;z-index:-1;pointer-events:none;width:min(43vw,500px);aspect-ratio:1;right:2%;top:50%;transform:translateY(-50%);background:url("brand/qdotpdf-mark.svg") center/contain no-repeat;opacity:.075}
+body[data-mode="merge"] .tool-start-screen #drop{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;min-height:360px;margin:0;padding:34px 28px;border:1px solid var(--line);border-radius:24px;background:var(--surface);box-shadow:0 12px 32px var(--shadow-soft);overflow:hidden}
+body[data-mode="merge"] .tool-start-screen #drop::after{content:"";position:absolute;inset:18px;z-index:0;border:2px dashed #82c8c1;border-radius:18px;pointer-events:none}
+body[data-mode="merge"] .tool-start-screen #drop>*{position:relative;z-index:1}
+body[data-mode="merge"] .merge-drop-mark{width:76px;height:76px;object-fit:contain;margin:0 0 3px}
+body[data-mode="merge"] .tool-start-screen #drop .merge-drop-title{margin:0;color:var(--ink);font-size:clamp(20px,2vw,26px);font-weight:750;line-height:1.25}
+body[data-mode="merge"] .tool-start-screen #drop .merge-drop-subtitle{margin:0 0 12px;color:var(--ink-2);font-size:15px}
+body[data-mode="merge"] .tool-start-screen #drop .pick{order:4;border-radius:12px;padding:12px 24px;background:var(--accent);color:#fff;font-weight:750}
+body[data-mode="merge"] .tool-start-screen #drop .pick:hover{background:var(--accent-hover)}
+:root[data-theme="dark"] body[data-mode="merge"] .tool-start-screen #drop::after{border-color:#6ec9c2}
+@media(max-width:820px){body[data-mode="merge"] .tool-start-screen::before{width:min(78vw,420px);right:0;opacity:.055}body[data-mode="merge"] .tool-start-screen #drop{min-height:300px}}
+@media(max-width:560px){body[data-mode="merge"] .tool-start-screen #drop{min-height:260px;padding:28px 20px}body[data-mode="merge"] .merge-drop-mark{width:62px;height:62px}body[data-mode="merge"] .tool-start-screen #drop::after{inset:12px}}
