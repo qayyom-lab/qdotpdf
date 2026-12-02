@@ -107,3 +107,7 @@ See [REVIEW.md](REVIEW.md) for the technical review and the improvement roadmap.
 - 1.17 Uploaded stamp picture is scaled to fit inside its preview box. Recent stamps keep only uploaded pictures; ready-made stamps are no longer stored (old entries are dropped).
 - 1.18 Home page: smaller gap between the hero and the first section, and tighter section spacing.
 
+
+## QdotPDF homepage refresh
+- The homepage uses the approved QdotPDF logo, full-width layout and grouped tool cards.
+- Shared tool pages use the updated sticky header and floating go-to-top control.
