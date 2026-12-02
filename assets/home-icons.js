@@ -27,7 +27,7 @@
     pdfToText: svg(`<path d="M8 5h16l6 6v32H8q-2 0-2-2V7q0-2 2-2Z" stroke="${line}" stroke-width="2.6"/><path d="M24 5v7h6" stroke="${line}" stroke-width="2.2"/><path d="M13 18h12M13 23h16M13 28h15M13 33h11" stroke="${orange}" stroke-width="2.1"/>`),
     textToPdf: svg(`<path d="M7 8h17l6 6v28H7q-2 0-2-2V10q0-2 2-2Z" stroke="${line}" stroke-width="2.6"/><path d="M24 8v7h6" stroke="${orange}" stroke-width="2.2"/><path d="M12 21h13M12 26h16M12 31h11" stroke="${line}" stroke-width="2.1"/><path d="M17 5v-2m-4 2h8" stroke="${orange}" stroke-width="2.2"/>`)
   };
-  document.querySelectorAll('[data-home-icon]').forEach((node) => {
+  window.qdotHomeIcon = (key) => icons[key] || '';\n  document.querySelectorAll('[data-home-icon]').forEach((node) => {
     const markup = icons[node.dataset.homeIcon];
     if (markup) node.innerHTML = markup;
   });
