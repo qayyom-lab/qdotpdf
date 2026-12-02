@@ -1,0 +1,28 @@
+/* QdotPDF tool start screens: instructions on the left, upload on the right. */
+body[data-mode] main{width:100%;max-width:1240px;margin:0 auto;padding:30px clamp(16px,4vw,42px) 42px}
+body[data-mode] header{min-height:64px;padding:9px clamp(18px,4vw,60px)}
+body[data-mode] header .brand-logo{width:210px;height:46px}
+body[data-mode] .exit-link{margin:0 0 24px}
+.tool-start-screen{display:grid;grid-template-columns:minmax(300px,1.08fr) minmax(360px,.92fr);gap:18px;align-items:stretch;margin:18px 0 22px}
+.tool-start-guide{min-width:0;padding:22px 24px;border:1px solid var(--accent-edge);border-radius:20px;background:linear-gradient(125deg,var(--accent-soft),var(--surface) 75%);color:var(--ink)}
+.tool-start-guide h2{margin:0 0 16px;font-size:clamp(21px,2vw,27px);line-height:1.2;color:var(--ink)}
+.tool-start-guide ol{display:grid;gap:10px;margin:0;padding:0;list-style:none;counter-reset:tool-step}
+.tool-start-guide li{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:start;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:0 4px 12px var(--shadow-soft);counter-increment:tool-step;color:var(--ink-2);line-height:1.45}
+.tool-start-guide li::before,.tool-start-guide .step-index{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent-dark,var(--accent));color:#fff;font-size:14px;font-weight:800}
+.tool-start-guide li::before{content:counter(tool-step)}
+.tool-start-guide .step-index{display:none}
+.tool-start-guide .step-copy{min-width:0}
+.tool-start-guide .tool-start-note{margin:13px 0 0;padding-top:11px;border-top:1px solid var(--line);font-size:13px;color:var(--ink-2)}
+.tool-start-screen #drop,body[data-mode] #finish #drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:300px;margin:0;padding:24px;border:2px dashed var(--accent-edge-soft,#82c8c1);border-radius:20px;background:var(--surface);text-align:center;box-shadow:0 8px 24px var(--shadow-soft)}
+.tool-start-screen #drop p,body[data-mode] #finish #drop p{margin:0;color:var(--ink-2)}
+.tool-start-screen #drop .pick,body[data-mode] #finish #drop .pick{border-radius:12px;padding:12px 22px;background:var(--accent);color:#fff;font-weight:750}
+.tool-start-screen #drop .pick:has(input:disabled),body[data-mode] #finish #drop .pick:has(input:disabled){opacity:1}
+.tool-start-note{color:var(--ink-2)}
+body.has-files .tool-start-screen,body.has-files .tool-start-guide{display:none!important}
+body[data-mode='finish'] main{max-width:1240px}
+body[data-mode='finish'] #finish:has(.tool-start-guide){display:grid;grid-template-columns:minmax(300px,1.08fr) minmax(360px,.92fr);gap:18px;align-items:stretch}
+body[data-mode='finish'] #finish>.tool-start-guide{grid-column:1;grid-row:1 / span 4}
+body[data-mode='finish'] #finish>#drop{grid-column:2;grid-row:1}
+body[data-mode='finish'] #finish>.finish-file,body[data-mode='finish'] #finish>.finish-form,body[data-mode='finish'] #finish>#finish-status,body[data-mode='finish'] #finish>#finish-done{grid-column:1 / -1}
+@media(max-width:820px){.tool-start-screen,body[data-mode='finish'] #finish:has(.tool-start-guide){grid-template-columns:1fr}.tool-start-screen #drop,body[data-mode='finish'] #finish #drop{min-height:230px}body[data-mode='finish'] #finish>.tool-start-guide{grid-column:1;grid-row:auto}body[data-mode='finish'] #finish>#drop{grid-column:1;grid-row:auto}}
+@media(max-width:560px){body[data-mode] main{padding:22px 13px 30px}body[data-mode] header .brand-logo{width:160px;height:36px}.tool-start-guide{padding:17px;border-radius:16px}.tool-start-screen{gap:12px}.tool-start-screen #drop,body[data-mode] #finish #drop{min-height:190px;padding:18px}}

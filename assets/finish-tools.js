@@ -274,6 +274,17 @@ let resultUrl;
 function build() {
   const pick = h('input', { type: 'file', id: 'pick', accept: '.pdf,application/pdf', disabled: true });
   const drop = h('div', { id: 'drop' }, h('label', { class: 'pick' }, 'Choose PDF files', pick), h('p', { text: 'or drop PDF files here' }));
+  if (!root.querySelector('.tool-start-guide')) {
+    const title = document.querySelector('h1')?.textContent || 'PDF tool';
+    const guide = h('section', { class: 'tool-start-guide', 'aria-label': 'How to use ' + title },
+      h('h2', { text: title + ' in three steps' }),
+      h('ol', {},
+        h('li', {}, h('span', { class: 'step-copy', text: 'Choose a PDF file to begin.' })),
+        h('li', {}, h('span', { class: 'step-copy', text: 'Review the available options for this tool.' })),
+        h('li', {}, h('span', { class: 'step-copy', text: 'Create and download your updated PDF.' }))),
+      h('p', { class: 'tool-start-note', text: 'Your files stay on this device.' }));
+    root.prepend(guide);
+  }
   const info = h('div', { class: 'finish-file', hidden: true });
   const options = h('form', { class: 'finish-form', hidden: true }, ...config.form());
   const run = h('button', { type: 'submit', class: 'btn btn-primary finish-run', hidden: true }, config.action);
@@ -297,6 +308,7 @@ function build() {
       } else if (encrypted) { fail(kind === 'protect' ? 'This PDF is already protected. Unlock it first.' : 'This PDF is protected. Unlock it first with the Unlock PDF tool.'); return; }
       else state.pages = (await window.PDFLib.PDFDocument.load(bytes, { updateMetadata: false })).getPageCount();
       Object.assign(state, { file, bytes });
+      document.body.classList.add('has-files');
       info.replaceChildren(h('strong', { text: file.name }), h('span', { text: ' · ' + (state.pages ? state.pages + (state.pages === 1 ? ' page · ' : ' pages · ') : '') + sizeText(bytes.length) }),
         h('label', { class: 'link-button' }, 'Change file', h('input', { type: 'file', accept: '.pdf,application/pdf', hidden: true, onchange: event => load(event.target.files[0]) })));
       info.hidden = options.hidden = run.hidden = false; drop.hidden = true; setStatus('');

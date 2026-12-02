@@ -190,7 +190,7 @@ for (const tool of tools) {
     + tool.faq.map(([q, a]) => '<h3>' + esc(q) + '</h3><p>' + esc(a) + '</p>').join('') + '</section>'
     + ld.map(item => '<script type="application/ld+json">' + JSON.stringify(item).replace(/</g, '\\u003c') + '</script>').join('');
   const page = templates[tool.template || 'tool'].replace('{{title}}', esc(tool.title)).replace('{{head}}', head).replace('{{mode}}', tool.mode)
-    .replace('{{h1}}', esc(tool.h1)).replace('{{lead}}', esc(tool.lead)).replace('{{seo}}', seo);
+    .replaceAll('{{h1}}', esc(tool.h1)).replace('{{lead}}', esc(tool.lead)).replace('{{start-steps}}', tool.steps.slice(0, 3).map((step, index) => '<li><span class="step-index">' + (index + 1) + '</span><span class="step-copy">' + esc(step) + '</span></li>').join('')).replace('{{seo}}', seo);
   await writeFile(new URL('./' + tool.file, import.meta.url), page);
 }
 
