@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://qayyom-lab.github.io/pdfq/sitemap.xml
+Sitemap: https://qayyom-lab.github.io/qdotpdf/sitemap.xml

@@ -2,14 +2,14 @@
 // Usage: node build-pages.mjs [https://your-domain.com]
 import { readFile, writeFile } from 'node:fs/promises';
 
-const domain = (process.argv[2] || 'https://qayyom-lab.github.io/pdfq').replace(/\/+$/, '');
+const domain = (process.argv[2] || 'https://qayyom-lab.github.io/qdotpdf').replace(/\/+$/, '');
 const real = true;
-const site = 'PDFQ.Tools';
+const site = 'QdotPDF';
 
 const tools = [
   {
     file: 'edit-pdf.html', mode: 'workspace', name: 'Edit PDF',
-    title: 'Edit PDF Online Free – Change Text, Add Images and Signatures | PDFQ.Tools',
+    title: 'Edit PDF Online Free – Change Text, Add Images and Signatures | QdotPDF',
     description: 'Edit a PDF free in your browser: replace text, add text, images, signatures, stamps, shapes and highlights. Your files never leave your device.',
     h1: 'Edit PDF', lead: 'Change text, add images, signatures and stamps. Everything happens in your browser.',
     steps: ['Choose your PDF, or drop it on the page.', 'Pick a tool: Edit text, Add text, Add image, Signature, Stamp or Shapes, then click the page.', 'Select any object to move, resize, duplicate or delete it.', 'Press Save Changes and download the edited PDF.'],
@@ -21,7 +21,7 @@ const tools = [
   },
   {
     file: 'merge-pdf.html', mode: 'merge', name: 'Merge PDF',
-    title: 'Merge PDF Files Online Free – Combine PDFs into One | PDFQ.Tools',
+    title: 'Merge PDF Files Online Free – Combine PDFs into One | QdotPDF',
     description: 'Combine several PDF files into one document in your browser. Reorder pages by drag and drop. Free and private, no upload.',
     h1: 'Merge PDF', lead: 'Combine PDF files into one document and put the pages in the order you want.',
     steps: ['Choose two or more PDF files.', 'Drag the files or pages into the order you want.', 'Press Merge and download the combined PDF.'],
@@ -33,7 +33,7 @@ const tools = [
   },
   {
     file: 'split-pdf.html', mode: 'split', name: 'Split PDF',
-    title: 'Split PDF Online Free – Separate Pages into New PDFs | PDFQ.Tools',
+    title: 'Split PDF Online Free – Separate Pages into New PDFs | QdotPDF',
     description: 'Split a PDF at visible cut points, every N pages, or into individual pages. Preview output ranges and name each file. Nothing is uploaded.',
     h1: 'Split PDF', lead: 'Set cut points or choose every N pages to see the page range in each output.',
     steps: ['Choose your PDF.', 'Choose a split method or add cut points after page thumbnails. Check the output page ranges.', 'Optionally name each output, then split and preview the resulting PDFs.'],
@@ -45,7 +45,7 @@ const tools = [
   },
   {
     file: 'extract-pdf-pages.html', mode: 'extract', name: 'Extract PDF Pages',
-    title: 'Extract Pages from PDF Online Free – Save Selected Pages | PDFQ.Tools',
+    title: 'Extract Pages from PDF Online Free – Save Selected Pages | QdotPDF',
     description: 'Select the pages you need and save them as a new PDF. Free, private and done in your browser.',
     h1: 'Extract PDF pages', lead: 'Pick the pages you want and save them as a new PDF.',
     steps: ['Choose your PDF.', 'Click the pages you want to keep.', 'Press Extract and download the new PDF.'],
@@ -57,7 +57,7 @@ const tools = [
   },
   {
     file: 'organize-pdf.html', mode: 'organize', name: 'Organize PDF',
-    title: 'Organize PDF Pages Online Free – Reorder, Rotate, Delete | PDFQ.Tools',
+    title: 'Organize PDF Pages Online Free – Reorder, Rotate, Delete | QdotPDF',
     description: 'Reorder, rotate, delete and add pages in a PDF. Drag and drop in your browser. Free and private.',
     h1: 'Organize PDF', lead: 'Reorder, rotate, delete and add pages by dragging them.',
     steps: ['Choose your PDF.', 'Drag pages to reorder them, or select pages to rotate or delete.', 'Press Save Changes and download the PDF.'],
@@ -69,7 +69,7 @@ const tools = [
   },
   {
     file: 'rotate-pdf.html', mode: 'rotate', name: 'Rotate PDF',
-    title: 'Rotate PDF Pages Online Free – Turn Pages 90°, 180° | PDFQ.Tools',
+    title: 'Rotate PDF Pages Online Free – Turn Pages 90°, 180° | QdotPDF',
     description: 'Rotate all pages or only selected pages of a PDF and save the result. Free and private, nothing is uploaded.',
     h1: 'Rotate PDF pages', lead: 'Turn all pages, or only the ones you select, and save the PDF.',
     steps: ['Choose your PDF.', 'Select pages, or leave all selected.', 'Press a rotate button, then save and download.'],
@@ -81,7 +81,7 @@ const tools = [
   },
   {
     file: 'delete-pdf-pages.html', mode: 'delete', name: 'Delete PDF Pages',
-    title: 'Delete Pages from PDF Online Free – Remove Unwanted Pages | PDFQ.Tools',
+    title: 'Delete Pages from PDF Online Free – Remove Unwanted Pages | QdotPDF',
     description: 'Remove unwanted pages from a PDF and download the cleaned file. Free, private, in your browser.',
     h1: 'Delete PDF pages', lead: 'Remove the pages you do not need.',
     steps: ['Choose your PDF.', 'Select the pages to remove.', 'Press Delete and download the new PDF.'],
@@ -93,7 +93,7 @@ const tools = [
   },
   {
     file: 'add-page-numbers-to-pdf.html', mode: 'numbers', template: 'finish', name: 'Add Page Numbers to PDF',
-    title: 'Add Page Numbers to PDF Online Free – Number Your Pages | PDFQ.Tools',
+    title: 'Add Page Numbers to PDF Online Free – Number Your Pages | QdotPDF',
     description: 'Add page numbers to a PDF: choose the position, format, first number and which pages. Free and private, done in your browser.',
     h1: 'Add page numbers to PDF', lead: 'Number the pages of your PDF. Choose where the numbers go and how they look.',
     steps: ['Choose your PDF.', 'Pick the position, number format and starting number.', 'Press Add page numbers and download the PDF.'],
@@ -105,7 +105,7 @@ const tools = [
   },
   {
     file: 'watermark-pdf.html', mode: 'watermark', template: 'finish', name: 'Watermark PDF',
-    title: 'Add Watermark to PDF Online Free – Text or Picture | PDFQ.Tools',
+    title: 'Add Watermark to PDF Online Free – Text or Picture | QdotPDF',
     description: 'Stamp a text or picture watermark on your PDF pages. Set the angle, size and opacity. Free and private, nothing is uploaded.',
     h1: 'Add a watermark to PDF', lead: 'Put text such as CONFIDENTIAL, or your logo, on the pages of your PDF.',
     steps: ['Choose your PDF.', 'Type the watermark text or choose a picture, then set the angle and opacity.', 'Press Add watermark and download the PDF.'],
@@ -117,7 +117,7 @@ const tools = [
   },
   {
     file: 'compress-pdf.html', mode: 'compress', template: 'finish', name: 'Compress PDF',
-    title: 'Compress PDF Online Free – Make PDF Files Smaller | PDFQ.Tools',
+    title: 'Compress PDF Online Free – Make PDF Files Smaller | QdotPDF',
     description: 'Reduce the size of a PDF by optimising its pictures. Three levels, text stays sharp. Free and private, in your browser.',
     h1: 'Compress PDF', lead: 'Make your PDF smaller so it is easier to email and share.',
     steps: ['Choose your PDF.', 'Pick a compression level.', 'Press Compress PDF and download the smaller file.'],
@@ -129,7 +129,7 @@ const tools = [
   },
   {
     file: 'protect-pdf.html', mode: 'protect', template: 'finish', name: 'Protect PDF',
-    title: 'Protect PDF with Password Online Free – AES-256 Encryption | PDFQ.Tools',
+    title: 'Protect PDF with Password Online Free – AES-256 Encryption | QdotPDF',
     description: 'Add a password to your PDF and limit printing, copying or editing. AES-256 encryption done in your browser, nothing is uploaded.',
     h1: 'Protect PDF with a password', lead: 'Lock your PDF with a password and choose what people may do with it.',
     steps: ['Choose your PDF.', 'Type a password to open the file and/or an owner password, and choose the allowed actions.', 'Press Protect PDF and download the protected file.'],
@@ -141,7 +141,7 @@ const tools = [
   },
   {
     file: 'unlock-pdf.html', mode: 'unlock', template: 'finish', name: 'Unlock PDF',
-    title: 'Unlock PDF Online Free – Remove PDF Password | PDFQ.Tools',
+    title: 'Unlock PDF Online Free – Remove PDF Password | QdotPDF',
     description: 'Remove the password or restrictions from a PDF you have the password for. Free and private, done in your browser.',
     h1: 'Unlock PDF', lead: 'Remove the password from a PDF that you are allowed to open.',
     steps: ['Choose the protected PDF.', 'Type its password (leave empty if it only has editing or printing limits).', 'Press Unlock PDF and download the file.'],
@@ -153,7 +153,7 @@ const tools = [
   },
   {
     file: 'add-blank-page-to-pdf.html', mode: 'blank', name: 'Add Blank Page to PDF',
-    title: 'Add Blank Page to PDF Online Free – Insert Empty Pages | PDFQ.Tools',
+    title: 'Add Blank Page to PDF Online Free – Insert Empty Pages | QdotPDF',
     description: 'Insert blank pages anywhere in a PDF. Free, private and done in your browser.',
     h1: 'Add blank pages to PDF', lead: 'Insert empty pages wherever you need them.',
     steps: ['Choose your PDF.', 'Choose where the blank page should go.', 'Press Save Changes and download the PDF.'],
@@ -165,7 +165,7 @@ const tools = [
   },
   {
     file: 'images-to-pdf.html', mode: 'images', template: 'conversion', name: 'Images to PDF',
-    title: 'Images to PDF Online Free - Convert JPG, PNG and WebP | PDFQ.Tools',
+    title: 'Images to PDF Online Free - Convert JPG, PNG and WebP | QdotPDF',
     description: 'Convert JPG, PNG and WebP images into a PDF in your browser. Choose page size and margins. Files stay on your device.',
     h1: 'Images to PDF', lead: 'Turn JPG, PNG and WebP images into a PDF. Choose a page size and add multiple images in order.',
     steps: ['Choose or drop one or more JPG, PNG or WebP images.', 'Choose the page size, orientation and margin.', 'Create and download your PDF.'],
@@ -173,7 +173,7 @@ const tools = [
   },
   {
     file: 'pdf-to-jpg.html', mode: 'jpg', template: 'conversion', name: 'PDF to JPG',
-    title: 'PDF to JPG Online Free - Convert PDF Pages to JPG Images | PDFQ.Tools',
+    title: 'PDF to JPG Online Free - Convert PDF Pages to JPG Images | QdotPDF',
     description: 'Convert PDF pages to JPG images locally in your browser. Select pages and image scale, then download them as a ZIP.',
     h1: 'PDF to JPG', lead: 'Convert selected PDF pages to JPG images and download them together in a ZIP file.',
     steps: ['Choose a PDF.', 'Select the pages and image scale.', 'Convert and download the ZIP of JPG images.'],
@@ -181,7 +181,7 @@ const tools = [
   },
   {
     file: 'pdf-to-png.html', mode: 'png', template: 'conversion', name: 'PDF to PNG',
-    title: 'PDF to PNG Online Free - Convert PDF Pages to PNG Images | PDFQ.Tools',
+    title: 'PDF to PNG Online Free - Convert PDF Pages to PNG Images | QdotPDF',
     description: 'Convert PDF pages to PNG images locally in your browser. Select pages and image scale, then download them as a ZIP.',
     h1: 'PDF to PNG', lead: 'Convert selected PDF pages to lossless PNG images and download them together in a ZIP file.',
     steps: ['Choose a PDF.', 'Select the pages and image scale.', 'Convert and download the ZIP of PNG images.'],
@@ -189,7 +189,7 @@ const tools = [
   },
   {
     file: 'pdf-to-webp.html', mode: 'webp', template: 'conversion', name: 'PDF to WebP',
-    title: 'PDF to WebP Online Free - Convert PDF Pages to WebP Images | PDFQ.Tools',
+    title: 'PDF to WebP Online Free - Convert PDF Pages to WebP Images | QdotPDF',
     description: 'Convert PDF pages to WebP images locally in your browser. Select pages and image scale, then download them as a ZIP.',
     h1: 'PDF to WebP', lead: 'Convert selected PDF pages to WebP images and download them together in a ZIP file.',
     steps: ['Choose a PDF.', 'Select the pages and image scale.', 'Convert and download the ZIP of WebP images.'],
@@ -197,7 +197,7 @@ const tools = [
   },
   {
     file: 'pdf-to-text.html', mode: 'text', template: 'conversion', name: 'PDF to Text',
-    title: 'PDF to Text Online Free - Extract Text from PDF | PDFQ.Tools',
+    title: 'PDF to Text Online Free - Extract Text from PDF | QdotPDF',
     description: 'Extract selectable text from PDF pages and download a text file. Processed locally in your browser, no upload.',
     h1: 'PDF to Text', lead: 'Extract selectable text from a PDF and save it as a plain text file.',
     steps: ['Choose a PDF.', 'Choose the pages to extract.', 'Download the extracted text file.'],
@@ -205,7 +205,7 @@ const tools = [
   },
   {
     file: 'text-to-pdf.html', mode: 'textpdf', template: 'conversion', name: 'Text to PDF',
-    title: 'Text to PDF Online Free - Convert Text or TXT to PDF | PDFQ.Tools',
+    title: 'Text to PDF Online Free - Convert Text or TXT to PDF | QdotPDF',
     description: 'Convert typed text or a TXT file into a PDF in your browser. Choose page size, font size and margins.',
     h1: 'Text to PDF', lead: 'Type or paste text, or choose a TXT file, then create a clean PDF document.',
     steps: ['Type or paste text, or choose a .txt file.', 'Choose page size, font size and margins.', 'Create and download your PDF.'],
@@ -213,7 +213,7 @@ const tools = [
   },
   {
     file: 'crop-pdf.html', mode: 'crop', template: 'conversion', name: 'Crop PDF',
-    title: 'Crop PDF Online Free - Crop Page Areas | PDFQ.Tools',
+    title: 'Crop PDF Online Free - Crop Page Areas | QdotPDF',
     description: 'Crop PDF with a live page preview. Apply one crop to every page or adjust pages individually; processing stays in your browser.',
     h1: 'Crop PDF', lead: 'Preview each page, then drag and resize the crop area. Apply one crop to all pages or set a different crop page by page.',
     steps: ['Choose a PDF.', 'Drag the crop box, or switch to page-by-page setup and adjust each page.', 'Crop and download the new PDF.'],
@@ -221,7 +221,7 @@ const tools = [
   },
   {
     file: 'resize-pdf.html', mode: 'resize', template: 'conversion', name: 'Resize PDF',
-    title: 'Resize PDF Online Free - Change PDF Page Size | PDFQ.Tools',
+    title: 'Resize PDF Online Free - Change PDF Page Size | QdotPDF',
     description: 'Resize PDF pages to A4, A3, US Letter or Legal. Fit or fill page content locally in your browser.',
     h1: 'Resize PDF', lead: 'Change PDF pages to a standard paper size and choose how the content fits.',
     steps: ['Choose a PDF.', 'Select the output page size, orientation and fit option.', 'Resize and download the PDF.'],
