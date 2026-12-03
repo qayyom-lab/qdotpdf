@@ -1,4 +1,5 @@
 // Local conversion tools. PDF.js renders/extracts; pdf-lib creates and adjusts PDFs.
+import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
 
 const vendor = new URL('./vendor/', import.meta.url);
@@ -81,6 +82,15 @@ const previewPanel = ['crop', 'resize'].includes(kind) ? h('section', { class: '
   h('h2', { text: 'Live preview' }), h('div', { class: 'live-preview-nav' }, previewPrevious, previewPageLabel, previewNext, resetCrop), previewStage, cropReadout, previewStatus) : null;
 const workspace = h('div', { class: previewPanel ? 'finish-workspace with-live-preview' : 'finish-workspace' }, options, previewPanel);
 workspace.hidden = true;
+if (kind === 'textpdf') {
+  drop.append(h('button', { type: 'button', class: 'btn btn-secondary', text: 'Type or paste text', onclick: () => {
+    options.hidden = run.hidden = workspace.hidden = false;
+    drop.hidden = true;
+    root.classList.add('has-job-file');
+    document.body.classList.add('has-files');
+    fields.text.focus();
+  } }));
+}
 options.append(h('div', { class: 'bar' }, run)); root.append(drop, info, workspace, status, done);
 const fail = text => { status.textContent = text; status.classList.add('error'); };
 const setStatus = text => { status.textContent = text || ''; status.classList.remove('error'); };
@@ -454,34 +464,37 @@ async function loadFiles(files) {
       }
     }
     catch (error) { fail('This PDF could not be opened. If it is password protected, unlock it first. ' + error.message); return; }
-  } else if (kind === 'textpdf' && accepted[0] && (/\.txt$/i.test(accepted[0].name) || accepted[0].type === 'text/plain')) {
+  } else if (kind === 'textpdf') {
+    if (!/\.txt$/i.test(accepted[0].name) && accepted[0].type !== 'text/plain') { fail('Choose a .txt file, or type or paste your text.'); return; }
     fields.text.value = await accepted[0].text(); state.primary = accepted[0]; state.bytes = null;
   } else if (kind === 'images') { state.files = accepted; state.primary = accepted[0]; }
   const label = kind === 'images' ? state.files.length + (state.files.length === 1 ? ' image' : ' images') : state.primary.name;
   info.replaceChildren(h('strong', { text: label }), h('span', { text: ' · ' + sizeText(accepted.reduce((n, file) => n + file.size, 0)) }),
     h('label', { class: 'link-button' }, 'Change file', h('input', { type: 'file', accept: config.accept, multiple: config.multiple || false, hidden: true, onchange: event => loadFiles([...event.target.files]) })));
   info.hidden = options.hidden = run.hidden = workspace.hidden = false; drop.hidden = true; done.hidden = true;
-  root.classList.add('has-job-file'); root.classList.remove('job-complete'); document.body.classList.add('has-files'); setStatus('');
+  root.classList.add('has-job-file'); document.body.classList.remove('qdot-job-complete'); document.body.classList.add('has-files'); setStatus('');
   if (kind === 'crop') renderCropPreview();
   if (kind === 'resize') scheduleResizePreview();
 }
 pick.onchange = () => loadFiles([...pick.files]);
 for (const name of ['dragover', 'dragenter']) document.addEventListener(name, event => { if (event.dataTransfer?.types.includes('Files')) event.preventDefault(); });
-document.addEventListener('drop', event => { if (!event.dataTransfer?.files.length) return; event.preventDefault(); loadFiles([...event.dataTransfer.files]); });
-if (kind === 'textpdf') fields.text.addEventListener('input', () => { if (!state.primary || state.primary.type !== 'text/plain') state.primary = null; });
+document.addEventListener('drop', event => { if (!event.dataTransfer?.files.length) return; event.preventDefault(); if (run.disabled || !done.hidden) return; loadFiles([...event.dataTransfer.files]); });
+
 if (kind === 'crop') setupCropInteraction();
 if (kind === 'resize') {
   options.querySelectorAll('input,select').forEach(control => { control.addEventListener('input', scheduleResizePreview); control.addEventListener('change', scheduleResizePreview); });
   previewPrevious.onclick = () => { if (state.currentPage > 1) { state.currentPage--; scheduleResizePreview(); } };
   previewNext.onclick = () => { if (state.currentPage < state.pageCount) { state.currentPage++; scheduleResizePreview(); } };
 }
+let outputUrl;
 options.onsubmit = async event => {
   event.preventDefault(); run.disabled = true; done.hidden = true;
   try {
     if (kind !== 'textpdf' && !state.primary) throw Error(kind === 'images' ? 'Choose one or more images first.' : 'Choose a file first.');
     if (kind === 'images' && !state.files.length) throw Error('Choose one or more images first.');
     setStatus('Working.'); const result = await process(window.PDFLib, state.bytes, setStatus);
-    const url = URL.createObjectURL(result.blob), ext = result.name.split('.').pop();
+    if (outputUrl) URL.revokeObjectURL(outputUrl);
+    const url = outputUrl = URL.createObjectURL(result.blob), ext = result.name.split('.').pop();
     const preview = ext === 'pdf' ? h('div', { class: 'finish-preview-strip' }) : h('p', { class: 'fnote', text: ext === 'zip' ? 'The ZIP contains one image file for each selected page.' : 'Extracted text is ready to download.' });
     const previewInfo = ext === 'pdf' ? h('p', { class: 'finish-preview-info', text: 'Preparing page previews…' }) : document.createTextNode('');
     donePreviewObserver?.disconnect();
@@ -490,16 +503,14 @@ options.onsubmit = async event => {
     done.replaceChildren(h('div', { class: 'tick', text: '✓' }), h('h2', { text: config.ready + '!' }), h('p', { class: 'finish-size', text: sizeText(result.blob.size) }), previewInfo, preview,
       h('div', { class: 'finish-downloads' }, h('a', { class: 'download', href: url, download: result.name, text: 'Download ' + ext.toUpperCase() })),
       h('p', { class: 'done-note', text: 'Your original file was not changed. Processing happened on this device; nothing was uploaded.' }),
-      h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => { done.hidden = true; root.classList.remove('job-complete'); } }, 'Change settings'),
+      h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => closeJobResult(done, options.querySelector('textarea, select, input, button')) }, 'Change settings'),
       h('a', { class: 'btn btn-primary', href: 'index.html', text: 'Back to all tools' }));
-    done.hidden = false; setStatus('');
-    if (ext === 'pdf') {
+    setStatus(''); openJobResult(done);
+    if (ext === 'pdf') try {
       doneOutputPdf = await viewPdf(new Uint8Array(await result.blob.arrayBuffer()));
       previewInfo.textContent = doneOutputPdf.numPages + ' page' + (doneOutputPdf.numPages === 1 ? '' : 's') + ' in this PDF. Scroll horizontally to view every page.';
       await renderDoneThumbnails(doneOutputPdf, preview);
-    }
-    root.classList.add('job-complete');
-    done.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    } catch { preview.remove(); previewInfo.textContent = 'Preview unavailable. You can still download the PDF.'; }
   } catch (error) { fail(error.message || 'Something went wrong.'); }
   finally { run.disabled = false; }
 };

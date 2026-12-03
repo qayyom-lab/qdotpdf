@@ -115,3 +115,12 @@ body[data-mode="split"] main{max-width:1180px;padding-top:28px}
 .split-start #drop{min-height:180px}
 }
 
+
+/* Keep compact Split cards and the dedicated result usable on touch screens. */
+body.qdot-compact-tool[data-mode='split'] #sp-status:empty { margin: 0; min-height: 0; }
+body.qdot-compact-tool[data-mode='split'] .sp-mode:focus-visible,
+body.qdot-compact-tool[data-mode='split'] .sp-result-pages:focus-visible { outline: 3px solid var(--select); outline-offset: 2px; }
+body.qdot-compact-tool[data-mode='split'] .sp-result-head .sp-link { flex: none; }
+@media (max-width: 560px) {
+  body.qdot-compact-tool[data-mode='split'] .sp-run { min-width: 0; width: 100%; }
+}

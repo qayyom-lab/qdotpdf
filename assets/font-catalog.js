@@ -1,6 +1,72 @@
 const BUILTIN={Helvetica:{regular:'Helvetica',bold:'Helvetica-Bold',italic:'Helvetica-Oblique',boldItalic:'Helvetica-BoldOblique'},Times:{regular:'Times-Roman',bold:'Times-Bold',italic:'Times-Italic',boldItalic:'Times-BoldItalic'},Courier:{regular:'Courier',bold:'Courier-Bold',italic:'Courier-Oblique',boldItalic:'Courier-BoldOblique'}};
 const ASSETS={'Liberation Sans':{regular:'vendor/standard_fonts/LiberationSans-Regular.ttf',bold:'vendor/standard_fonts/LiberationSans-Bold.ttf',italic:'vendor/standard_fonts/LiberationSans-Italic.ttf',boldItalic:'vendor/standard_fonts/LiberationSans-BoldItalic.ttf'},Carlito:{regular:'fonts/carlito/Carlito-Regular.ttf',bold:'fonts/carlito/Carlito-Bold.ttf',italic:'fonts/carlito/Carlito-Italic.ttf',boldItalic:'fonts/carlito/Carlito-BoldItalic.ttf'},'Fira Sans':{regular:'fonts/fira-sans/FiraSans-Regular.ttf',bold:'fonts/fira-sans/FiraSans-Bold.ttf',italic:'fonts/fira-sans/FiraSans-Italic.ttf',boldItalic:'fonts/fira-sans/FiraSans-BoldItalic.ttf'},Lato:{regular:'fonts/lato/Lato-Regular.ttf',bold:'fonts/lato/Lato-Bold.ttf',italic:'fonts/lato/Lato-Italic.ttf',boldItalic:'fonts/lato/Lato-BoldItalic.ttf'},'PT Serif':{regular:'fonts/pt-serif/PT_Serif-Web-Regular.ttf',bold:'fonts/pt-serif/PT_Serif-Web-Bold.ttf',italic:'fonts/pt-serif/PT_Serif-Web-Italic.ttf',boldItalic:'fonts/pt-serif/PT_Serif-Web-BoldItalic.ttf'}};
-export const FONT_FAMILIES=['Helvetica','Times','Courier','Liberation Sans','Carlito','Fira Sans','Lato','PT Serif'];const fontBytes=new Map();let fontkitRegistered=false;
-export function fontNameFor(family,style='regular'){return BUILTIN[family]?.[style]||(ASSETS[family]?'@embedded:'+family+':'+style:BUILTIN.Helvetica.regular);}
-export function previewFontFamily(family){return{Helvetica:'Arial, Helvetica, sans-serif',Times:'"Times New Roman", Times, serif',Courier:'"Courier New", Courier, monospace','Liberation Sans':'"Liberation Sans", Arial, sans-serif',Carlito:'Carlito, Calibri, sans-serif','Fira Sans':'"Fira Sans", Arial, sans-serif',Lato:'Lato, Arial, sans-serif','PT Serif':'"PT Serif", Georgia, serif'}[family]||'Arial, Helvetica, sans-serif';}
-export async function embedPdfFont(document,name){if(!name.startsWith('@embedded:'))return document.embedFont(name);if(!fontkitRegistered){if(!window.fontkit||typeof PDFLib.registerFontkit!=='function')throw Error('The local font service is unavailable. Reload this page and try again.');PDFLib.registerFontkit(window.fontkit);fontkitRegistered=true;}const[,family,style]=name.split(':');const path=ASSETS[family]?.[style];if(!path)throw Error('This font style is unavailable.');let pending=fontBytes.get(path);if(!pending){pending=fetch(new URL(path,import.meta.url)).then(r=>{if(!r.ok)throw Error('Could not load the selected font.');return r.arrayBuffer().then(bytes=>new Uint8Array(bytes));});fontBytes.set(path,pending);}try{return await document.embedFont(await pending,{subset:true});}catch(error){fontBytes.delete(path);throw error;}}
+
+const addedFamilies = {"Open Sans": "opensans", "Tinos": "tinos", "Cousine": "cousine", "Noto Sans": "notosans", "Noto Serif": "notoserif", "Roboto": "roboto", "Source Sans 3": "sourcesans3", "Inter": "inter", "Montserrat": "montserrat"};
+const labels = {"Liberation Sans": "Liberation Sans (Arial substitute)", "Carlito": "Carlito (Calibri substitute)", "Tinos": "Tinos (Times New Roman substitute)", "Cousine": "Cousine (Courier New substitute)"};
+const variants = {
+  regular: ['Regular', 400, 'normal'],
+  bold: ['Bold', 700, 'normal'],
+  italic: ['Italic', 400, 'italic'],
+  boldItalic: ['BoldItalic', 700, 'italic']
+};
+const rules = [];
+for (const [family, slug] of Object.entries(addedFamilies)) {
+  const basename = family.replaceAll(' ', '');
+  ASSETS[family] = {};
+  for (const [variant, [suffix, weight, style]] of Object.entries(variants)) {
+    const path = `fonts/${slug}/${basename}-${suffix}.ttf`;
+    ASSETS[family][variant] = path;
+    const url = new URL(path, import.meta.url).href;
+    rules.push(`@font-face { font-family: "${family}"; src: url("${url}") format("truetype"); font-style: ${style}; font-weight: ${weight}; font-display: swap; }`);
+  }
+}
+if (typeof document !== 'undefined') {
+  const faceSheet = document.createElement('style');
+  faceSheet.textContent = rules.join('\n');
+  document.head.append(faceSheet);
+}
+export const FONT_FAMILIES = Object.freeze([...Object.keys(BUILTIN), ...Object.keys(ASSETS)]);
+export const fontLabel = family => labels[family] ?? family;
+const fontBytes = new Map();
+const registered = new WeakSet();
+
+export function fontNameFor(family, style = 'regular') {
+  if (Object.hasOwn(BUILTIN, family)) return BUILTIN[family][style] ?? BUILTIN[family].regular;
+  if (Object.hasOwn(ASSETS, family)) {
+    return `@embedded:${family}:${Object.hasOwn(variants, style) ? style : 'regular'}`;
+  }
+  return BUILTIN.Helvetica.regular;
+}
+export function previewFontFamily(family) {
+  if (family === 'Helvetica') return 'Arial, Helvetica, sans-serif';
+  if (family === 'Times') return '"Times New Roman", Times, serif';
+  if (family === 'Courier') return '"Courier New", Courier, monospace';
+  const fallback = family === 'Cousine' ? 'monospace' :
+    ['PT Serif', 'Tinos', 'Noto Serif'].includes(family) ? 'serif' : 'sans-serif';
+  return Object.hasOwn(ASSETS, family) ? `"${family}", ${fallback}` : 'Arial, Helvetica, sans-serif';
+}
+export async function embedPdfFont(pdfDocument, name) {
+  if (!name.startsWith('@embedded:')) return pdfDocument.embedFont(name);
+  const [, family, style] = name.split(':');
+  const path = Object.hasOwn(ASSETS, family) && ASSETS[family][style];
+  if (!path) throw Error('This font style is unavailable.');
+  if (!registered.has(pdfDocument)) {
+    if (!globalThis.fontkit || typeof pdfDocument.registerFontkit !== 'function') {
+      throw Error('The local font service is unavailable. Reload this page and try again.');
+    }
+    pdfDocument.registerFontkit(globalThis.fontkit);
+    registered.add(pdfDocument);
+  }
+  let pending = fontBytes.get(path);
+  if (!pending) {
+    pending = fetch(new URL(path, import.meta.url)).then(response => {
+      if (!response.ok) throw Error(`Could not load ${family} from the local package.`);
+      return response.arrayBuffer();
+    }).then(buffer => new Uint8Array(buffer)).catch(error => {
+      fontBytes.delete(path);
+      throw error;
+    });
+    fontBytes.set(path, pending);
+  }
+  return pdfDocument.embedFont(await pending, { subset: true });
+}

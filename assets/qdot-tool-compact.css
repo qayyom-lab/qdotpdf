@@ -1,0 +1,166 @@
+/* QdotPDF compact tool shell. Only pages with this opt-in class load it. */
+body.qdot-compact-tool:not([data-mode='workspace']) {
+  --qdot-tool-header: 56px;
+}
+body.qdot-compact-tool:not([data-mode='workspace']) > header {
+  min-height: var(--qdot-tool-header);
+  padding-block: 6px;
+}
+body.qdot-compact-tool:not([data-mode='workspace']) > header .brand-logo {
+  width: 174px;
+  height: 40px;
+}
+body.qdot-compact-tool:not([data-mode='workspace']) main,
+body.qdot-compact-tool[data-mode='finish'] main {
+  width: 100%;
+  max-width: 1280px;
+  padding: 12px clamp(12px, 3vw, 32px) 32px;
+}
+.qdot-compact-tool[data-mode='workspace'] .qdot-tool-heading { display: none; }
+.qdot-compact-tool .qdot-tool-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  margin: 0 0 10px;
+}
+.qdot-compact-tool .qdot-tool-heading h1 {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding-inline-start: 13px;
+  border-inline-start: 1px solid var(--line-2);
+  font-size: clamp(1.15rem, 2.1vw, 1.6rem);
+  line-height: 1.18;
+}
+.qdot-compact-tool .qdot-tool-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  color: var(--accent-ink);
+  text-decoration: none;
+  white-space: nowrap;
+  font-size: .9rem;
+  font-weight: 650;
+}
+.qdot-compact-tool .qdot-tool-back:hover { text-decoration: underline; }
+.qdot-compact-tool .qdot-tool-local {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  color: var(--ink-2);
+  font-size: .83rem;
+  white-space: nowrap;
+}
+.qdot-compact-tool main > .lead { margin: 4px 0 12px; }
+.qdot-compact-tool.has-files main > .lead { display: none; }
+.qdot-compact-tool .tool-start-screen { margin: 10px 0 16px; overflow: clip; }
+.qdot-compact-tool .tool-start-guide { padding: clamp(14px, 2vw, 22px); }
+.qdot-compact-tool .tool-start-guide h2 { font-size: clamp(1.1rem, 2vw, 1.35rem); }
+
+/* The arrangement tools retain their existing page and selection controls. */
+body.qdot-compact-tool.has-files:not([data-mode='finish'], [data-mode='workspace'], [data-layout='merge']) #controls,
+body.qdot-compact-tool[data-layout='organize'] #controls {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: clamp(9px, 1.6vw, 19px);
+  background: var(--surface);
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+}
+body.qdot-compact-tool[data-mode]:not([data-mode='finish'], [data-mode='workspace'], [data-layout='merge']) .page-controls-dock {
+  position: sticky;
+  top: var(--qdot-tool-header);
+  z-index: 4;
+  background: var(--surface);
+}
+body.qdot-compact-tool:not([data-mode='workspace'], [data-layout='merge']) .page-controls-dock > .toolbar {
+  margin: 0;
+  padding: 6px 2px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+.qdot-compact-tool .page-controls-dock > .toolbar button,
+.qdot-compact-tool #overflow-actions button {
+  min-height: 35px;
+  border: 1px solid var(--line-2);
+  color: var(--ink);
+  background: var(--surface);
+}
+.qdot-compact-tool .page-controls-dock > .toolbar button:hover,
+.qdot-compact-tool #overflow-actions button:hover { background: var(--hover); }
+.qdot-compact-tool #overflow summary {
+  box-sizing: border-box;
+  min-height: 35px;
+  padding: 6px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.qdot-compact-tool #overflow summary:hover { background: var(--hover); }
+.qdot-compact-tool #overflow-actions { z-index: 5; border: 1px solid var(--line-2); }
+.qdot-compact-tool #selection-bar { margin: 0; padding: 8px 2px; }
+.qdot-compact-tool #selection-bar #clear-selection:disabled { display: none; }
+.qdot-compact-tool #selection-bar .segmented button { min-height: 33px; }
+.qdot-compact-tool #toolbar-actions { min-width: 0; }
+.qdot-compact-tool .page-controls-dock .zoom input { width: clamp(42px, 8vw, 110px); }
+.qdot-compact-tool #pages { margin-block: 12px; }
+.qdot-compact-tool:not([data-mode='workspace']) #pages .thumb { border-width: 1px; }
+.qdot-compact-tool .qdot-tool-action {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 0 3px;
+  border-top: 1px solid var(--line);
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  z-index: 2;
+}
+.qdot-compact-tool .qdot-tool-action #run { min-height: 42px; }
+body.qdot-compact-tool:not(.has-files) .qdot-tool-action,
+body.qdot-compact-tool[data-layout='merge'] .qdot-tool-action,
+body.qdot-compact-tool[data-mode='workspace'] .qdot-tool-action { display: none; }
+
+/* Preview and form tools use the same shell but retain their own workspace and settings. */
+body.qdot-compact-tool[data-mode='finish'] :is(#finish.has-job-file, #finish:has(> .finish-workspace:not([hidden]))) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+body.qdot-compact-tool[data-mode='finish'] #finish > .finish-workspace { grid-column: 1 / -1; }
+body.qdot-compact-tool[data-mode='finish'] #finish :is(.finish-form, .finish-workspace, .finish-file) { min-width: 0; }
+body.qdot-compact-tool[data-mode='finish'] #finish .finish-file { margin-bottom: 0; }
+body.qdot-compact-tool[data-mode='finish'] .finish-form:has(.finish-run) .bar:has(> .finish-run) {
+  justify-content: flex-end;
+  margin: 0;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+body.qdot-compact-tool[data-mode='finish'] .finish-run { min-height: 42px; }
+body.qdot-compact-tool[data-mode='finish'] #finish-status:empty { margin: 0; min-height: 0; }
+@media (max-width: 640px) {
+  .qdot-compact-tool .qdot-tool-heading {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 10px;
+  }
+  .qdot-compact-tool .qdot-tool-heading h1 { padding-inline-start: 10px; }
+  .qdot-compact-tool .qdot-tool-local {
+    margin: 0 0 2px;
+    grid-column: 2;
+    padding-inline-start: 11px;
+    font-size: .72rem;
+  }
+  .qdot-compact-tool .qdot-tool-local svg { width: 13px; height: 13px; }
+  .qdot-compact-tool .page-controls-dock .zoom { gap: 3px; }
+  .qdot-compact-tool .page-controls-dock .zoom input { width: 42px; }
+  .qdot-compact-tool #selection-bar .segmented { margin-inline-start: auto; }
+  body.qdot-compact-tool[data-mode='finish'] #finish :is(.finish-form, .finish-file, .live-preview-panel) { padding: 12px; }
+}
+
+/* Contain the decorative start-screen mark without constraining the preview strips. */
+body.qdot-compact-tool[data-mode='finish'] #finish { overflow-x: clip; }

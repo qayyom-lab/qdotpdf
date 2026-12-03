@@ -1,6 +1,7 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { createObjectEditor, objectFont } from './object-editor.js';
-import { embedPdfFont } from './font-catalog.js';
+import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js';
+import { sendToSplit } from './split-handoff.js';
 import { createWorkLayout } from './work-layout.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js';
 import { drawMark } from './mark-draw.js';
@@ -144,7 +145,7 @@ async function task(handler) {
     busy = false;
     $('work').inert = false;
     $('done').inert = false;
-    focusAfterTask?.focus();
+    focusAfterTask?.focus({ preventScroll: focusAfterTask.closest('#done') != null });
     focusAfterTask = undefined;
   }
 }
@@ -868,7 +869,7 @@ function setMode(next) {
   document.body.dataset.mode = next;
   if (changed) {
     document.querySelector('h1').textContent = tools[next][0];
-    document.title = tools[next][0] + ' | PDFQ.Tools';
+    document.title = tools[next][0] + ' | QdotPDF.com';
   }
   filesView = next === 'merge';
   selectedObject = -1;
@@ -1233,6 +1234,7 @@ const mediaPanel = createMediaPanel({
   place: payload => task(() => insertPayload(payload))
 });
 $('editor').querySelector('.edit-options').after(mediaPanel.root);
+$('font-family').replaceChildren(...FONT_FAMILIES.map(font => new Option(fontLabel(font), font)));
 $('font-family').after($('size-field'));
 $('size-field').after(setupToggles.element);
 const inList = (type, ...list) => list.includes(type);
@@ -1570,7 +1572,9 @@ function showResults() {
   for (const [id, config] of Object.entries(tools)) toolChoice.add(new Option(config[0], id));
   toolChoice.value = 'workspace';
   next.append(fileChoice, toolChoice, button('Continue with this PDF', () => task(async () => {
-    const { incoming, name } = await loadFiles([results[Number(fileChoice.value)]], 0);
+    const output = results[Number(fileChoice.value)];
+    if (toolChoice.value === 'split') { await sendToSplit(output); return; }
+    const { incoming, name } = await loadFiles([output], 0);
     setMode(toolChoice.value);
     pages = incoming;
     firstName = name;
@@ -1587,7 +1591,9 @@ function showResults() {
   })));
   $('work').hidden = true;
   $('done').hidden = false;
+  $('done').querySelector('.tick')?.setAttribute('aria-hidden', 'true');
   syncWorkLayout();
+  window.scrollTo({ top: 0, behavior: 'instant' });
   focusAfterTask = $('downloads').firstElementChild;
 }
 function showWork() {

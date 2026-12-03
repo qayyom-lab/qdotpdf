@@ -1,4 +1,5 @@
 // Page numbers, watermark, compress, protect and unlock. One simple page each: choose a PDF, set options, download.
+import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { icon } from './icons.js';
 import { dropUnreferenced } from './pdf-clean.js';
@@ -474,7 +475,7 @@ function build() {
   };
   pick.onchange = () => load(pick.files[0]);
   for (const name of ['dragover', 'dragenter']) document.addEventListener(name, event => { if (event.dataTransfer?.types.includes('Files')) event.preventDefault(); });
-  document.addEventListener('drop', event => { if (!event.dataTransfer?.files.length) return; event.preventDefault(); load(event.dataTransfer.files[0]); });
+  document.addEventListener('drop', event => { if (!event.dataTransfer?.files.length) return; event.preventDefault(); if (run.disabled || !done.hidden) return; load(event.dataTransfer.files[0]); });
   options.onsubmit = async event => {
     event.preventDefault();
     run.disabled = true; done.hidden = true;
@@ -507,16 +508,15 @@ function build() {
       h('div', { class: 'finish-downloads' }, h('a', { class: 'download', href: resultUrl, download: base + suffix + '.pdf', text: 'Download PDF' })),
       kind === 'compress' && out.length >= state.bytes.length ? h('p', { class: 'done-note', text: 'You can keep your original file; nothing was gained by compressing it.' }) : null,
       h('p', { class: 'done-note', text: 'Your original file was not changed. Nothing was uploaded; the PDF was made on this device.' }),
-      h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => { done.hidden = true; } }, 'Change settings'),
+      h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => closeJobResult(done, options.querySelector('textarea, select, input, button')) }, 'Change settings'),
       h('a', { class: 'btn btn-primary', href: 'index.html', text: 'Back to all tools' })].filter(Boolean));
-    done.hidden = false;
+    openJobResult(done);
     try {
       donePdf = await view(out, kind === 'protect' ? state.openPassword || undefined : undefined);
       const pageCount = donePdf.numPages;
       await renderDoneThumbnails(donePdf, preview);
       previewInfo.textContent = pageCount + ' page' + (pageCount === 1 ? '' : 's') + ' in this PDF. Scroll horizontally to view every page.';
-    } catch { preview.remove(); }
-    done.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    } catch { preview.remove(); previewInfo.textContent = 'Preview unavailable. You can still download the PDF.'; }
   }
   pick.disabled = false;
 }

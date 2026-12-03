@@ -55,6 +55,56 @@
     drop.prepend(mark);
   };
 
-  addDropMark();
-  new MutationObserver(addDropMark).observe(document.body, { childList: true, subtree: true });
+  // Add the approved opening copy without replacing the picker or its accepted file types.
+  const addDropCopy = () => {
+    const drop = document.querySelector(':is(.tool-start-screen, #finish) > #drop');
+    const picker = drop?.querySelector(':scope > .pick');
+    const hint = drop?.querySelector(':scope > p');
+    if (!picker || !hint || drop.querySelector('.qdot-drop-title')) return;
+    const input = picker.querySelector('input[type="file"]');
+    if (!input) return;
+    const title = document.createElement('h2');
+    title.className = 'qdot-drop-title';
+    title.textContent = finish === 'images' ? 'Drop your images here'
+      : finish === 'textpdf' ? 'Drop your text file here'
+      : input.multiple ? 'Drop your PDFs here' : 'Drop your PDF here';
+    hint.textContent = input.multiple
+      ? 'or click below to select files from your device'
+      : 'or click below to select a file from your device';
+    drop.insertBefore(title, picker);
+    drop.insertBefore(hint, picker);
+  };
+
+  const jobNames = {
+    merge: 'Merge PDF', split: 'Split PDF', workspace: 'Edit PDF',
+    rotate: 'Rotate PDF Pages', extract: 'Extract PDF Pages', organize: 'Organize PDF',
+    delete: 'Delete PDF Pages', blank: 'Add Blank Pages to PDF'
+  };
+  const finishNames = {
+    crop: 'Crop PDF', resize: 'Resize PDF', compress: 'Compress PDF',
+    numbers: 'Add Page Numbers to PDF', watermark: 'Watermark PDF',
+    protect: 'Protect PDF', unlock: 'Unlock PDF',
+    images: 'Conversion', jpg: 'Conversion', png: 'Conversion',
+    text: 'Conversion', webp: 'Conversion', textpdf: 'Conversion'
+  };
+  const setLabel = (node, label) => {
+    if (node && node.textContent.trim() !== label) node.textContent = label;
+  };
+  const labelResultNavigation = () => {
+    const result = document.querySelector('#done, #finish-done, #sp-done');
+    if (!result) return;
+    const name = body.dataset.mode === 'finish' ? finishNames[finish] : jobNames[body.dataset.mode];
+    if (name) setLabel(result.querySelector(':scope > #back, :scope > button.btn-secondary'), '← Back to ' + name);
+    setLabel(result.querySelector(':scope > a[href="index.html"]'), 'Back to All Tools');
+  };
+  const refresh = () => {
+    addDropMark();
+    addDropCopy();
+    labelResultNavigation();
+  };
+
+  refresh();
+  const observer = new MutationObserver(refresh);
+  observer.observe(body, { childList: true, subtree: true });
+  new MutationObserver(labelResultNavigation).observe(body, { attributes: true, attributeFilter: ['data-mode'] });
 })();

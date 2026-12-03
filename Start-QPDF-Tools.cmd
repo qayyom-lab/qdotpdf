@@ -6,6 +6,6 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-echo Open http://127.0.0.1:8080 in your browser. Keep this window open while using PDFQ.Tools.
+echo Open http://127.0.0.1:8080 in your browser. Keep this window open while using QdotPDF.com.
 node serve.mjs
 if errorlevel 1 pause

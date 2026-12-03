@@ -1,6 +1,6 @@
 import { icon } from './icons.js';
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
-import { FONT_FAMILIES, fontNameFor, previewFontFamily } from './font-catalog.js';
+import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js';
 export const LINE_HEIGHT = 1.2;
 const BOX = new Set(['rectangle', 'highlight', 'whiteout', 'ellipse']);
 const LINE = new Set(['line', 'arrow']);
@@ -525,7 +525,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     const hasColour = mark.type !== 'image' && mark.type !== 'signature';
     if (mark.text || hasColour || mark.type === 'rectangle' || mark.type === 'ellipse') group('Appearance');
     if (mark.text) {
-      choice('Font', 'fontFamily', FONT_FAMILIES.map(font => [font, font]), 'Helvetica', undefined, true);
+      choice('Font', 'fontFamily', FONT_FAMILIES.map(font => [font, fontLabel(font)]), 'Helvetica', undefined, true);
       const format = grid('format');
       number('Size (pt)', 'size', { min: 1, max: 500 }, format);
       const toggles = createFormatToggles({

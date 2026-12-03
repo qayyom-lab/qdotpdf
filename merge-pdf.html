@@ -1,4 +1,149 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Merge PDF Files Online Free - Combine PDFs into One | QdotPDF</title><meta name="description" content="Combine several PDF files into one document in your browser. Reorder pages by drag and drop. Free and private, no upload."><link rel="canonical" href="https://qayyom-lab.github.io/qdotpdf/merge-pdf.html"><meta property="og:title" content="Merge PDF Files Online Free - Combine PDFs into One | QdotPDF"><meta property="og:description" content="Combine several PDF files into one document in your browser. Reorder pages by drag and drop. Free and private, no upload."><meta property="og:type" content="website"><meta property="og:url" content="https://qayyom-lab.github.io/qdotpdf/merge-pdf.html"><meta name="twitter:card" content="summary"><link rel="icon" href="assets/brand/qdotpdf-mark.svg?v=1" type="image/svg+xml"><script src="assets/theme-init.js?v=4"></script><link rel="stylesheet" href="assets/themes.css?v=2"><link rel="stylesheet" href="assets/qdot-theme.css?v=2"><link rel="stylesheet" href="assets/style.css?v=4"><link rel="stylesheet" href="assets/visual.css"><link rel="stylesheet" href="assets/qdot-internal.css?v=2"><link rel="stylesheet" href="assets/merge-start-brand.css?v=4"></head><body data-mode="merge"><header><a class="brand" href="index.html" aria-label="QdotPDF home"><img class="brand-logo" src="assets/brand/qdotpdf-logo.png?v=1" alt="QdotPDF" width="174" height="58"></a></header><main><a class="exit-link" href="index.html" aria-label="Exit to all tools"><span data-icon="exit" data-size="16"></span>Exit to all tools</a><h1 class="merge-page-heading"><span class="merge-page-icon"><span data-home-icon="merge"></span></span><span>Merge PDF</span></h1><p class="lead">Combine PDF files into one document and put the pages in the order you want.</p><section id="work"><section class="tool-start-screen" aria-label="Start Merge PDF"><section class="tool-start-guide"><h2>Merge PDF in three steps</h2><ol><li><span class="step-index">1</span><span class="step-copy">Choose two or more PDF files.</span></li><li><span class="step-index">2</span><span class="step-copy">Drag the files or pages into the order you want.</span></li><li><span class="step-index">3</span><span class="step-copy">Press Merge and download the combined PDF.</span></li></ol><p class="tool-start-note">Your files stay on this device.</p></section><div id="drop"><img class="merge-drop-mark" src="assets/brand/qdotpdf-mark.svg" alt=""><p class="merge-drop-title">Drop your PDF here</p><p class="merge-drop-subtitle">or choose files from your device</p><label class="pick">Choose PDF files <input id="pick" type="file" accept=".pdf,application/pdf" multiple disabled></label><noscript>Enable JavaScript to use this tool.</noscript></div></section><div id="controls"><div class="bar toolbar"><button id="run"></button><div id="toolbar-actions"><button id="add-pages">Add Pages</button><button id="undo">Undo</button><button id="reset">Reset</button><button id="switch-tool"></button><button id="blank">Add blank page</button><button id="left">Rotate left</button><button id="right">Rotate right</button><button id="remove">Delete selected</button><button id="dup">Duplicate</button><button id="redo">Redo</button></div><details id="overflow"><summary>More</summary><div id="overflow-actions"></div></details><label class="zoom">Zoom <input id="zoom" type="range" min="100" max="300" value="160"></label></div><div id="page-heading"><div id="merge-views" class="segmented" aria-label="Merge arrangement" hidden><button id="files-view">Files View</button><button id="pages-view">Pages View</button></div><span id="document-count"></span></div><div id="selection-bar"><label id="master-label"><input id="master-selection" type="checkbox"> Select all</label><span id="selection-count" role="status"></span><button id="clear-selection">Clear</button><div class="segmented" aria-label="Page display"><button id="thumbnails-view"><span class="view-icon grid-icon" aria-hidden="true"></span>Thumbnails</button><button id="list-view"><span class="view-icon list-icon" aria-hidden="true"></span>List</button></div></div><p id="hint"></p><div id="groups"></div><div id="pages"></div><section id="editor" hidden><div class="edit-toolbar"><div class="bar"><button id="previous-page" aria-label="Previous page"><</button><span id="edit-page-number"></span><button id="next-page" aria-label="Next page">></button><label>Page zoom <select id="page-zoom"><option value="fit">Fit width</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option></select></label><label hidden><input id="show-grid" type="checkbox"> Show grid</label><label hidden><input id="snap-grid" type="checkbox"> Snap to grid</label><label class="grid-size" hidden>Grid <select id="grid-size" aria-label="Grid size"><option value="10">Fine</option><option value="20" selected>Medium</option><option value="40">Large</option></select></label></div><div class="bar"><select id="tool" aria-label="Editing tool"><option value="text">Add text</option><option value="image">Add image</option><option value="highlight">Highlight</option><option value="rectangle">Rectangle</option><option value="signature">Signature</option><option value="stamp">Add stamp</option><option value="whiteout">Whiteout</option><option value="ellipse">Ellipse</option><option value="line">Line</option><option value="arrow">Arrow</option></select><label id="size-field" title="Font size (pt)"><input id="size" aria-label="Font size (pt)" type="number" min="1" max="500" value="20"></label><span id="font-fields"><select id="font-family" aria-label="Font"><option>Helvetica</option><option>Times</option><option>Courier</option><option>Liberation Sans</option><option>Carlito</option><option>Fira Sans</option><option>Lato</option><option>PT Serif</option></select> <select id="font-style" aria-label="Font style" hidden><option value="regular">Regular</option><option value="bold">Bold</option><option value="italic">Italic</option><option value="boldItalic">Bold italic</option></select><input id="font-underline" type="checkbox" hidden><input id="font-strike" type="checkbox" hidden><span id="fmt-buttons"></span></span><label id="fill-field" title="Fill style"><select id="shape-fill" aria-label="Fill style"><option value="fill">Filled</option><option value="outline">Outline</option></select></label><label id="stroke-field" title="Line thickness (pt)"><input id="stroke" aria-label="Line thickness (pt)" type="number" min="0.25" max="40" step="0.25" value="2"></label><label id="opacity-field" title="Opacity (%)"><input id="opacity" aria-label="Opacity (%)" type="number" min="5" max="100" step="5" value="100">%</label><input aria-label="Mark color" id="color" type="color" value="#111827"><button id="arm">Place on page</button></div><p id="editor-hint" role="status"></p></div><div class="editor-body"><div class="document-scroll" tabindex="0" aria-label="Document canvas"><div class="paper-wrap"><canvas id="paper"></canvas><div id="object-layer"></div><div id="alignment-guides" hidden></div><form id="inline-text" hidden><textarea rows="1" aria-label="Text on the page" placeholder="Type here"></textarea><div class="inline-actions"><button id="inline-apply">Add</button><button type="button" id="cancel-text">Cancel</button><span>Enter to apply � Shift+Enter for a new line</span></div><small role="status"></small></form></div></div><aside id="properties" aria-label="Object properties"></aside></div></section></div></section><p id="status" role="status" aria-live="polite"></p><section id="done" hidden><div class="tick">�</div><h2>PDF ready!</h2><div id="result-preview" class="result-preview"></div><div id="downloads"></div><p class="done-note">Your original file was not changed. Nothing was uploaded; the PDF was made on this device.</p><button id="back">Back to job</button> <a class="btn btn-primary" href="index.html">Back to all tools</a></section><section class="seo-copy" aria-label="About this tool"><h2>How to use Merge PDF</h2><ol><li>Choose two or more PDF files.</li><li>Drag the files or pages into the order you want.</li><li>Press Merge and download the combined PDF.</li></ol><h2>Questions</h2><h3>How many PDFs can I merge?</h3><p>There is no fixed limit. The practical limit is your device memory.</p><h3>Are my files uploaded?</h3><p>No. Merging is done on your device in the browser.</p><h3>Can I reorder pages before merging?</h3><p>Yes. Drag pages or whole files to change the order.</p></section><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Merge PDF - QdotPDF","url":"https://qayyom-lab.github.io/qdotpdf/merge-pdf.html","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","description":"Combine several PDF files into one document in your browser. Reorder pages by drag and drop. Free and private, no upload.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How many PDFs can I merge?","acceptedAnswer":{"@type":"Answer","text":"There is no fixed limit. The practical limit is your device memory."}},{"@type":"Question","name":"Are my files uploaded?","acceptedAnswer":{"@type":"Answer","text":"No. Merging is done on your device in the browser."}},{"@type":"Question","name":"Can I reorder pages before merging?","acceptedAnswer":{"@type":"Answer","text":"Yes. Drag pages or whole files to change the order."}}]}</script></main><script src="assets/vendor/fontkit.umd.min.js"></script><script src="assets/vendor/pdf-lib.min.js"></script><script src="assets/home-icons.js?v=3"></script><script src="assets/tool-branding.js?v=1"></script><script type="module" src="assets/visual.js"></script><script src="assets/scroll-top.js"></script></body></html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Merge PDF Files Online Free - Combine PDFs into One | QdotPDF</title><meta name="description" content="Combine several PDF files into one document in your browser. Reorder pages by drag and drop. Free and private, no upload."><link rel="canonical" href="https://qayyom-lab.github.io/qdotpdf/merge-pdf.html"><meta property="og:title" content="Merge PDF Files Online Free - Combine PDFs into One | QdotPDF"><meta property="og:description" content="Combine several PDF files into one document in your browser. Reorder pages by drag and drop. Free and private, no upload."><meta property="og:type" content="website"><meta property="og:url" content="https://qayyom-lab.github.io/qdotpdf/merge-pdf.html"><meta name="twitter:card" content="summary"><link rel="icon" href="assets/brand/qdotpdf-mark.svg?v=1" type="image/svg+xml"><script src="assets/theme-init.js?v=4"></script><link rel="stylesheet" href="assets/themes.css?v=2"><link rel="stylesheet" href="assets/qdot-theme.css?v=2"><link rel="stylesheet" href="assets/style.css?v=4"><link rel="stylesheet" href="assets/visual.css"><link rel="stylesheet" href="assets/qdot-internal.css?v=4"><link rel="stylesheet" href="assets/merge-start-brand.css?v=4">
+<style>
+/* QdotPDF Merge PDF layout pilot. This stylesheet is loaded by this page only. */
+body.merge-pilot:not([data-mode='merge']) .merge-tool-heading { display: none; }
+body.merge-pilot[data-mode='merge'] main { max-width: 1280px; padding: 12px clamp(12px, 3vw, 32px) 32px; }
+body.merge-pilot[data-mode='merge'] > header { min-height: 56px; padding-block: 6px; }
+body.merge-pilot[data-mode='merge'] > header .brand-logo { width: 174px; height: 40px; }
+body.merge-pilot[data-mode='merge'] .merge-tool-heading {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 10px;
+}
+body.merge-pilot[data-mode='merge'] .merge-tool-heading h1 {
+  margin: 0; padding-inline-start: 13px; border-inline-start: 1px solid var(--line-2);
+  font-size: clamp(1.15rem, 2.1vw, 1.6rem); line-height: 1.16;
+}
+body.merge-pilot[data-mode='merge'] .merge-back-link {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px;
+  color: var(--accent-ink); text-decoration: none; font-size: .9rem; font-weight: 650;
+}
+body.merge-pilot[data-mode='merge'] .merge-back-link:hover { text-decoration: underline; }
+body.merge-pilot[data-mode='merge'] .merge-local {
+  display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto;
+  color: var(--ink-2); font-size: .83rem; white-space: nowrap;
+}
+body.merge-pilot[data-mode='merge'] .lead { margin: 4px 0 12px; }
+body.merge-pilot[data-mode='merge'] .tool-start-screen { margin: 10px 0 16px; }
+body.merge-pilot[data-mode='merge'][data-layout='merge'] #controls {
+  width: 100%; max-width: none; margin: 0; padding: clamp(9px, 1.6vw, 19px);
+  border-color: var(--line-2); border-radius: 12px;
+}
+body.merge-pilot[data-mode='merge'][data-layout='merge'] .merge-topbar {
+  position: sticky; top: 56px; z-index: 3; background: var(--surface);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: 8px 14px; min-width: 0; border-bottom: 1px solid var(--line);
+}
+body.merge-pilot[data-mode='merge'][data-layout='merge'] .merge-topbar > .page-controls-dock { display: contents; }
+body.merge-pilot[data-mode='merge'][data-layout='merge'] .merge-topbar .toolbar {
+  grid-area: 1 / 1; margin: 0; padding: 0; gap: 6px;
+}
+body.merge-pilot[data-mode='merge'] #toolbar-actions { flex: 0 1 92px; width: 92px; padding-inline: 2px; }
+body.merge-pilot[data-mode='merge'] .toolbar .merge-add-files { font-weight: 650; }
+body.merge-pilot[data-mode='merge'][data-layout='merge'] .toolbar .merge-add-files {
+  color: var(--on-brand); background: var(--brand); border-color: var(--brand);
+}
+body.merge-pilot[data-mode='merge'][data-layout='merge'] .toolbar .merge-add-files:hover {
+  color: var(--on-brand); background: var(--accent-hover); border-color: var(--accent-hover);
+}
+body.merge-pilot[data-mode='merge'] .merge-add-files::before { content: '+ '; }
+body.merge-pilot[data-mode='merge'] .toolbar button, body.merge-pilot[data-mode='merge'] #overflow summary { min-height: 36px; }
+body.merge-pilot[data-mode='merge'] #overflow summary {
+  box-sizing: border-box; display: flex; align-items: center; gap: 5px;
+  padding: 6px 9px; border: 1px solid var(--line-2); border-radius: 7px;
+  color: var(--ink); background: var(--surface);
+}
+body.merge-pilot[data-mode='merge'] #overflow summary::before { content: '⋯'; font-weight: 800; }
+body.merge-pilot[data-mode='merge'] #overflow summary::-webkit-details-marker { display: none; }
+body.merge-pilot[data-mode='merge'] #overflow[open] summary { background: var(--hover); }
+body.merge-pilot[data-mode='merge'] #overflow { position: relative; z-index: 3; }
+body.merge-pilot[data-mode='merge'] #overflow-actions {
+  inset: calc(100% + 5px) auto auto 0; min-width: 156px;
+  border: 1px solid var(--line-2); z-index: 4;
+}
+body.merge-pilot[data-mode='merge'][data-layout='merge'] #page-heading {
+  grid-area: 1 / 2; order: 0; display: flex; align-items: flex-start; gap: 0;
+  margin: 0; padding: 0; border: 0;
+}
+body.merge-pilot[data-mode='merge'] .merge-intro { display: none !important; }
+body.merge-pilot[data-mode='merge'] #merge-views button { padding: 8px 13px; white-space: nowrap; }
+body.merge-pilot[data-mode='merge'] #selection-bar { grid-area: 2 / 1 / 3 / -1; margin: 0; padding: 9px 2px; gap: 6px 12px; border-top: 1px solid var(--line); border-bottom: 0; }
+body.merge-pilot[data-mode='merge'] #selection-bar .zoom { margin-inline-start: auto; }
+body.merge-pilot[data-mode='merge'] #selection-bar .zoom input { width: clamp(40px, 7vw, 96px); }
+body.merge-pilot[data-mode='merge'] #selection-bar .segmented { margin-inline-start: 0; }
+body.merge-pilot[data-mode='merge'] #selection-bar .segmented button { min-height: 34px; }
+body.merge-pilot[data-mode='merge'] #selection-bar #clear-selection:disabled { display: none; }
+body.merge-pilot[data-mode='merge'] #pages { margin: 12px 0; }
+body.merge-pilot[data-mode='merge'] #pages .thumb { border-width: 1px; }
+body.merge-pilot[data-mode='merge'] #pages.files-view:not(.list-view) .thumb {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: 3px 10px; padding: 10px;
+}
+body.merge-pilot[data-mode='merge'] #pages.files-view:not(.list-view) .thumb > :is(label, .thumbnail-preview, .card-actions) {
+  grid-column: 1 / -1;
+}
+body.merge-pilot[data-mode='merge'] #pages.files-view:not(.list-view) .thumb > small { color: var(--ink-2); }
+body.merge-pilot[data-mode='merge'][data-layout='merge'] #pages.files-view:not(.list-view) .thumbnail-preview {
+  width: min(100%, clamp(86px, calc(var(--thumb, 160px) * .85), 210px));
+  height: clamp(110px, calc(var(--thumb, 160px) * 1.04), 250px);
+}
+body.merge-pilot[data-mode='merge'] #pages.files-view:not(.list-view) .file-caption { font-weight: 700; text-align: left; }
+body.merge-pilot[data-mode='merge'] #pages.files-view:not(.list-view) .card-metadata { text-align: start; }
+body.merge-pilot[data-mode='merge'] .merge-footer {
+  position: sticky; bottom: 0; z-index: 2; background: var(--surface);
+  gap: 7px 12px; padding: 10px 0 3px; border-top: 1px solid var(--line); flex-wrap: wrap;
+}
+body.merge-pilot[data-mode='merge'] .merge-footer .merge-footer-count {
+  display: flex; gap: 4px 11px; flex-wrap: wrap; align-items: center;
+  color: var(--ink-2); font-size: .85rem;
+}
+body.merge-pilot[data-mode='merge'] .merge-footer .merge-footer-note { white-space: nowrap; }
+body.merge-pilot[data-mode='merge'] .merge-footer #run { margin-inline-start: auto; min-height: 42px; }
+@media (max-width: 560px) {
+  body.merge-pilot[data-mode='merge'] .merge-tool-heading { gap: 7px 10px; }
+  body.merge-pilot[data-mode='merge'] .merge-tool-heading h1 { padding-inline-start: 10px; }
+  body.merge-pilot[data-mode='merge'] .merge-local { font-size: .72rem; gap: 3px; }
+  body.merge-pilot[data-mode='merge'] .merge-local svg { width: 13px; height: 13px; }
+  body.merge-pilot[data-mode='merge'][data-layout='merge'] .merge-topbar { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  body.merge-pilot[data-mode='merge'][data-layout='merge'] .merge-topbar #page-heading { grid-area: 2 / 1; }
+  body.merge-pilot[data-mode='merge'][data-layout='merge'] .merge-topbar #selection-bar { grid-area: 3 / 1; }
+  body.merge-pilot[data-mode='merge'] .merge-topbar .toolbar { max-width: 100%; }
+  body.merge-pilot[data-mode='merge'] #overflow-actions { inset: calc(100% + 5px) 0 auto auto; }
+  body.merge-pilot[data-mode='merge'] #selection-bar .zoom { margin-inline-start: 0; }
+  body.merge-pilot[data-mode='merge'] #selection-bar .segmented { gap: 1px; }
+}
+</style>
+
+</head><body class="merge-pilot" data-mode="merge"><header><a class="brand" href="index.html" aria-label="QdotPDF home"><img class="brand-logo" src="assets/brand/QdotPDF-logo.png?v=1" alt="QdotPDF" width="174" height="58"></a></header><main><div class="merge-tool-heading">
+  <a class="merge-back-link" href="index.html" aria-label="All tools"><span aria-hidden="true">←</span> All tools</a>
+  <h1>Merge PDF</h1>
+  <span class="merge-local"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg> Local processing</span>
+</div><p class="lead">Combine PDF files into one document and put the pages in the order you want.</p><section id="work"><section class="tool-start-screen" aria-label="Start Merge PDF"><section class="tool-start-guide"><h2>How it works</h2><ol><li><span class="step-index">1</span><span class="step-copy">Choose two or more PDF files.</span></li><li><span class="step-index">2</span><span class="step-copy">Drag the files or pages into the order you want.</span></li><li><span class="step-index">3</span><span class="step-copy">Press Merge and download the combined PDF.</span></li></ol><p class="tool-start-note">Your files stay on this device.</p></section><div id="drop"><img class="merge-drop-mark" src="assets/brand/qdotpdf-mark.svg" alt=""><p class="merge-drop-title">Drop your PDFs here</p><p class="merge-drop-subtitle">or choose files from your device</p><label class="pick">Choose PDF files <input id="pick" type="file" accept=".pdf,application/pdf" multiple disabled></label><noscript>Enable JavaScript to use this tool.</noscript></div></section><div id="controls"><div class="merge-topbar"><div class="bar toolbar"><button id="run"></button><div id="toolbar-actions"><button id="undo">Undo</button><button id="add-pages">Add Pages</button><button id="reset">Reset</button><button id="switch-tool"></button><button id="blank">Add blank page</button><button id="left">Rotate left</button><button id="right">Rotate right</button><button id="remove">Delete selected</button><button id="dup">Duplicate</button><button id="redo">Redo</button></div><details id="overflow"><summary>More</summary><div id="overflow-actions"></div></details></div><div id="page-heading"><div id="merge-views" class="segmented" aria-label="Merge arrangement" hidden><button id="files-view">Files view</button><button id="pages-view">Pages view</button></div><span id="document-count"></span></div></div><div id="selection-bar"><label id="master-label"><input id="master-selection" type="checkbox"> Select all</label><span id="selection-count" role="status"></span><button id="clear-selection">Clear</button><label class="zoom">Zoom <input id="zoom" type="range" min="100" max="300" value="160"></label><div class="segmented" aria-label="Page display"><button id="thumbnails-view"><span class="view-icon grid-icon" aria-hidden="true"></span>Thumbnails</button><button id="list-view"><span class="view-icon list-icon" aria-hidden="true"></span>List</button></div></div><p id="hint"></p><div id="groups"></div><div id="pages"></div><section id="editor" hidden><div class="edit-toolbar"><div class="bar"><button id="previous-page" aria-label="Previous page"><</button><span id="edit-page-number"></span><button id="next-page" aria-label="Next page">></button><label>Page zoom <select id="page-zoom"><option value="fit">Fit width</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option></select></label><label hidden><input id="show-grid" type="checkbox"> Show grid</label><label hidden><input id="snap-grid" type="checkbox"> Snap to grid</label><label class="grid-size" hidden>Grid <select id="grid-size" aria-label="Grid size"><option value="10">Fine</option><option value="20" selected>Medium</option><option value="40">Large</option></select></label></div><div class="bar"><select id="tool" aria-label="Editing tool"><option value="text">Add text</option><option value="image">Add image</option><option value="highlight">Highlight</option><option value="rectangle">Rectangle</option><option value="signature">Signature</option><option value="stamp">Add stamp</option><option value="whiteout">Whiteout</option><option value="ellipse">Ellipse</option><option value="line">Line</option><option value="arrow">Arrow</option></select><label id="size-field" title="Font size (pt)"><input id="size" aria-label="Font size (pt)" type="number" min="1" max="500" value="20"></label><span id="font-fields"><select id="font-family" aria-label="Font"><option>Helvetica</option><option>Times</option><option>Courier</option><option>Liberation Sans</option><option>Carlito</option><option>Fira Sans</option><option>Lato</option><option>PT Serif</option></select> <select id="font-style" aria-label="Font style" hidden><option value="regular">Regular</option><option value="bold">Bold</option><option value="italic">Italic</option><option value="boldItalic">Bold italic</option></select><input id="font-underline" type="checkbox" hidden><input id="font-strike" type="checkbox" hidden><span id="fmt-buttons"></span></span><label id="fill-field" title="Fill style"><select id="shape-fill" aria-label="Fill style"><option value="fill">Filled</option><option value="outline">Outline</option></select></label><label id="stroke-field" title="Line thickness (pt)"><input id="stroke" aria-label="Line thickness (pt)" type="number" min="0.25" max="40" step="0.25" value="2"></label><label id="opacity-field" title="Opacity (%)"><input id="opacity" aria-label="Opacity (%)" type="number" min="5" max="100" step="5" value="100">%</label><input aria-label="Mark color" id="color" type="color" value="#111827"><button id="arm">Place on page</button></div><p id="editor-hint" role="status"></p></div><div class="editor-body"><div class="document-scroll" tabindex="0" aria-label="Document canvas"><div class="paper-wrap"><canvas id="paper"></canvas><div id="object-layer"></div><div id="alignment-guides" hidden></div><form id="inline-text" hidden><textarea rows="1" aria-label="Text on the page" placeholder="Type here"></textarea><div class="inline-actions"><button id="inline-apply">Add</button><button type="button" id="cancel-text">Cancel</button><span>Enter to apply � Shift+Enter for a new line</span></div><small role="status"></small></form></div></div><aside id="properties" aria-label="Object properties"></aside></div></section></div></section><p id="status" role="status" aria-live="polite"></p><section id="done" hidden><div class="tick">�</div><h2>PDF ready!</h2><div id="result-preview" class="result-preview"></div><div id="downloads"></div><p class="done-note">Your original file was not changed. Nothing was uploaded; the PDF was made on this device.</p><button id="back">Back to job</button> <a class="btn btn-primary" href="index.html">Back to all tools</a></section><section class="seo-copy" aria-label="About this tool"><h2>How to use Merge PDF</h2><ol><li>Choose two or more PDF files.</li><li>Drag the files or pages into the order you want.</li><li>Press Merge and download the combined PDF.</li></ol><h2>Questions</h2><h3>How many PDFs can I merge?</h3><p>There is no fixed limit. The practical limit is your device memory.</p><h3>Are my files uploaded?</h3><p>No. Merging is done on your device in the browser.</p><h3>Can I reorder pages before merging?</h3><p>Yes. Drag pages or whole files to change the order.</p></section><script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Merge PDF - QdotPDF","url":"https://qayyom-lab.github.io/qdotpdf/merge-pdf.html","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","description":"Combine several PDF files into one document in your browser. Reorder pages by drag and drop. Free and private, no upload.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script><script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How many PDFs can I merge?","acceptedAnswer":{"@type":"Answer","text":"There is no fixed limit. The practical limit is your device memory."}},{"@type":"Question","name":"Are my files uploaded?","acceptedAnswer":{"@type":"Answer","text":"No. Merging is done on your device in the browser."}},{"@type":"Question","name":"Can I reorder pages before merging?","acceptedAnswer":{"@type":"Answer","text":"Yes. Drag pages or whole files to change the order."}}]}</script></main><script src="assets/vendor/fontkit.umd.min.js"></script><script src="assets/vendor/pdf-lib.min.js"></script><script src="assets/home-icons.js?v=3"></script><script src="assets/tool-branding.js?v=2"></script>
+<script>
+(() => {
+  // Keep the shared merge engine untouched. This page only changes the label and footer grouping.
+  const run = document.getElementById('run');
+  const count = document.getElementById('document-count');
+  const group = document.createElement('span');
+  group.className = 'merge-footer-count';
+  const note = document.createElement('span');
+  note.className = 'merge-footer-note';
+  note.textContent = 'Drag to reorder';
+  const sync = () => {
+    if (run.textContent === 'Merge PDF') run.textContent = 'Merge files';
+    const footer = run.closest('.merge-footer');
+    if (footer && count.parentElement === footer) {
+      footer.prepend(group);
+      group.append(note, count);
+    }
+  };
+  new MutationObserver(sync).observe(run, { childList: true });
+  document.addEventListener('DOMContentLoaded', () => {
+    const add = document.querySelector('#controls .merge-add-files');
+    if (add && add.textContent === 'Add Files') add.textContent = 'Add files';
+  }, { once: true });
+})();
+</script>
+
+<script type="module" src="assets/visual.js"></script><script src="assets/scroll-top.js"></script></body></html>
 
 
 

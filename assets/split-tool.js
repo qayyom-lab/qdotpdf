@@ -42,7 +42,7 @@ const sizeText = bytes => bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1
 const range = (from, to) => (from === to ? String(from) : from + '–' + to);
 
 const state = { file: null, bytes: null, count: 0, mode: 'cuts', every: 2, cuts: new Set(), names: new Map(), open: null, thumbs: [] };
-let renderDoc, resultUrls = [], resultObserver;
+let renderDoc, resultUrls = [], resultObserver, busy = false;
 
 // ---- sections ---------------------------------------------------------------------------------
 function derivedCuts(mode) {
@@ -93,7 +93,7 @@ let ui;
 
 function build() {
   const pick = document.getElementById('pick');
-  const changeInput = h('input', { type: 'file', accept: '.pdf,application/pdf', hidden: true, onchange: () => load(changeInput.files[0]) });
+  const changeInput = h('input', { type: 'file', accept: '.pdf,application/pdf', hidden: true, onchange: () => pickFile(changeInput) });
   ui = {
     file: h('div', { class: 'sp-fileline' }),
     modes: h('div', { class: 'sp-modes', role: 'radiogroup', 'aria-label': 'Split method' }, MODES.map(([id, title, hint]) =>
@@ -118,31 +118,58 @@ function build() {
   root.append(work, status, ui.done);
   ui.work = work;
   pick.disabled = false;
-  pick.onchange = () => load(pick.files[0]);
+  pick.onchange = () => pickFile(pick);
   for (const name of ['dragover', 'dragenter']) document.addEventListener(name, event => { if (event.dataTransfer?.types.includes('Files')) event.preventDefault(); });
   document.addEventListener('drop', event => { if (!event.dataTransfer?.files.length) return; event.preventDefault(); load(event.dataTransfer.files[0]); });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && state.open !== null) closeCard(); });
   document.addEventListener('click', event => { if (state.open !== null && !event.target.closest('#sp-card, .sp-page')) closeCard(); });
 }
 
+function pickFile(input) {
+  const file = input.files[0];
+  input.value = '';
+  load(file);
+}
+
+function clearResult() {
+  document.body.classList.remove('qdot-job-complete');
+  ui.done.hidden = true;
+  resultObserver?.disconnect(); resultObserver = undefined;
+  resultUrls.forEach(url => URL.revokeObjectURL(url)); resultUrls = [];
+  ui.done.replaceChildren();
+}
+function backToSplitting() {
+  clearResult();
+  refresh();
+  const selectedMethod = ui.modes.querySelector('[aria-checked="true"]');
+  selectedMethod?.focus({ preventScroll: true });
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
 async function load(file) {
-  if (!file) return;
+  if (!file || busy) return;
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { say('Please choose a PDF file.', 'error'); return; }
-  say('Opening…'); ui.done.hidden = true;
+  busy = true; ui.work.inert = true;
+  say('Opening…');
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     let doc;
     try { doc = await window.PDFLib.PDFDocument.load(bytes, { updateMetadata: false }); }
     catch (error) { throw Error(/encrypt/i.test(error.message) ? 'This PDF is password protected. Unlock it first with the Unlock PDF tool.' : 'This file could not be opened as a PDF.'); }
     if (doc.getPageCount() < 2) throw Error('This PDF has only one page, so there is nothing to split.');
+    const wasComplete = document.body.classList.contains('qdot-job-complete');
+    clearResult();
     if (renderDoc) renderDoc.destroy().catch(() => {});
     Object.assign(state, { file, bytes, count: doc.getPageCount(), cuts: new Set(), names: new Map(), open: null, mode: 'cuts' });
     renderDoc = await openForRender(bytes).catch(() => null);
     ui.file.replaceChildren(h('span', { text: 'Selected: ' }), h('strong', { text: file.name }), h('span', { class: 'sp-dim', text: ' · ' + state.count + ' pages · ' + sizeText(bytes.length) }),
       h('label', { class: 'link-button' }, 'Change file', ui.changeInput));
     start.hidden = true; ui.work.hidden = false;
+    document.body.classList.add('has-files');
     say(''); buildGrid(); setMode('cuts');
+    if (wasComplete) window.scrollTo({ top: 0, behavior: 'instant' });
   } catch (error) { say(error.message, 'error'); }
+  finally { busy = false; ui.work.inert = false; }
 }
 
 // ---- grid -----------------------------------------------------------------------------------
@@ -277,7 +304,9 @@ function closeCard() { state.open = null; ui.card.hidden = true; ui.grid?.queryS
 
 // ---- splitting and zip -------------------------------------------------------------------------
 async function run() {
-  ui.run.disabled = true; ui.done.hidden = true; closeCard();
+  if (busy || ui.run.disabled) return;
+  busy = true; ui.work.inert = true;
+  ui.run.disabled = true; clearResult(); closeCard();
   try {
     say('Splitting…');
     const list = sections(), names = fileNames(list);
@@ -292,8 +321,10 @@ async function run() {
       outputs.push({ name: names[index], bytes, section: list[index] });
     }
     showResult(outputs); say('');
-  } catch (error) { say(error.message || 'Something went wrong while splitting.', 'error'); }
-  finally { refresh(); }
+  } catch (error) {
+    refresh();
+    say(error.message || 'Something went wrong while splitting.', 'error');
+  } finally { busy = false; ui.work.inert = false; }
 }
 const CRC = (() => { const table = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; table[n] = c >>> 0; } return table; })();
 const crc32 = bytes => { let c = 0xffffffff; for (let i = 0; i < bytes.length; i++) c = CRC[(c ^ bytes[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
@@ -335,15 +366,19 @@ function showResult(outputs) {
       h('small', { text: (state.mode === 'oddeven' ? output.section.label : 'Pages ' + output.section.label) + ' · ' + sizeText(output.bytes.length) })), link(url, output.name, 'Download'));
     return h('div', { class: 'sp-result' }, header, strip);
   });
-  const head = [h('div', { class: 'tick', text: '✓' }), h('h2', { text: outputs.length > 1 ? outputs.length + ' PDFs are ready!' : 'PDF ready!' })];
+  const heading = h('h2', { tabindex: -1, text: outputs.length > 1 ? outputs.length + ' PDFs are ready!' : 'PDF ready!' });
+  const head = [h('div', { class: 'tick', 'aria-hidden': 'true', text: '✓' }), heading];
   const zipUrl = outputs.length > 1 ? URL.createObjectURL(makeZip(outputs)) : null; if (zipUrl) resultUrls.push(zipUrl);
   ui.done.replaceChildren(...head,
     zipUrl ? h('div', { class: 'finish-downloads' }, link(zipUrl, baseName() + '-split.zip', 'Download all as ZIP', true)) : null,
     h('div', { class: 'sp-results' }, rows),
     h('p', { class: 'done-note', text: 'Your original file was not changed. Nothing was uploaded; the PDFs were made on this device.' }),
-    h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => { ui.done.hidden = true; ui.work.scrollIntoView({ block: 'start' }); } }, 'Back to splitting'),
+    h('button', { type: 'button', class: 'btn btn-secondary', onclick: backToSplitting }, 'Back to splitting'),
     h('a', { class: 'btn btn-primary', href: 'index.html', text: 'Back to all tools' }));
   ui.done.hidden = false;
+  document.body.classList.add('qdot-job-complete');
+  heading.focus({ preventScroll: true });
+  window.scrollTo({ top: 0, behavior: 'instant' });
   if ('IntersectionObserver' in window && renderDoc) {
     const sourceDoc = renderDoc;
     const observer = new IntersectionObserver(entries => {
@@ -357,7 +392,6 @@ function showResult(outputs) {
   } else if (renderDoc) {
     ui.done.querySelectorAll('.sp-result-page').forEach(figure => renderResultPage(figure, renderDoc));
   }
-  ui.done.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 async function renderResultPage(figure, sourceDoc) {
   const canvas = figure.querySelector('canvas');
@@ -379,3 +413,15 @@ async function renderResultPage(figure, sourceDoc) {
   }
 }
 build();
+
+if (new URLSearchParams(location.search).has('transfer')) {
+  (async () => {
+    try {
+      const { takeSplitHandoff } = await import('./split-handoff.js');
+      const file = await takeSplitHandoff();
+      if (file && !state.file && !busy) await load(file);
+    } catch {
+      if (!state.file && !busy) say('The PDF could not be passed to this tool. Choose your PDF to continue.', 'warn');
+    }
+  })();
+}

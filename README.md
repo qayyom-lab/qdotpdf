@@ -1,21 +1,21 @@
-# QdotPDF Stage 1 — Organize and Edit PDF
+# QdotPDF.com Stage 1 — Organize and Edit PDF
 
 QdotPDF runs the PDF workflow in your browser. The package includes the website source, PDF engines, and QA/QC report.
 
 ## Run locally on Windows
 
 1. Extract the entire ZIP.
-2. With Node.js installed, run `Start-QdotPDF.cmd` from the extracted `qpdf-tools` folder.
+2. With Node.js installed, run `Start-QdotPDF.cmd` from the extracted `QdotPDF.com` folder.
 3. Open `http://127.0.0.1:8080` in Chrome or Edge. Keep the launcher window open while using the tools.
 
 You can also run `node serve.mjs 8080` from the extracted folder. To use another port, replace 8080 and open the matching address. The launcher serves static files on your own computer. The application uses HTTP to load JavaScript modules and the PDF rendering worker, so start the launcher before opening the site.
 
-For an existing local web server, serve the entire `qpdf-tools` directory over HTTP with `.mjs` configured as JavaScript. Both PDF libraries, their worker, font data, and character maps are included under `assets/vendor`. An internet connection is unnecessary while using the local site.
+For an existing local web server, serve the entire `QdotPDF.com` directory over HTTP with `.mjs` configured as JavaScript. Both PDF libraries, their worker, font data, and character maps are included under `assets/vendor`. An internet connection is unnecessary while using the local site.
 
 ## Work with a PDF
 
 - In Merge, use **Files View** for source documents and **Pages View** for the exact page order. Switching views preserves the arrangement and selection. An interleaved file shows its page positions on hover. Moving a whole file gathers its pages together.
-- In Split, select thumbnails to create a group or mark split boundaries. Output numbers appear beneath the thumbnails.
+- In Split PDF, click the scissors between page cards to add or remove a cut. Review the output groups, then download individual PDFs or one ZIP. You can also split every N pages, one file per page, or by odd and even pages.
 - Use **Organize PDF** to arrange, rotate, duplicate, insert, delete, or extract pages. Use **Edit PDF** to add text, images, highlights, shapes, stamps, and signatures. The switch between these tools keeps the current document and its edits.
 - In Edit PDF, choose **Text**, click a point, enter your text, and press Enter or choose **Add**. Double-click added text to edit it. Drag objects or use their resize and rotation handles. You can set fonts and colors in the formatting toolbar, enter exact coordinates in Properties, and manage object order, duplication, or locking there.
 - On the results screen, download the file or choose the next tool and select **Continue with this PDF**. Multi-file results let you pick which PDF to transfer.
@@ -48,7 +48,7 @@ See [REVIEW.md](REVIEW.md) for the technical review and the improvement roadmap.
 - **Exit** button on every tool page (top left of the editor and above each tool).
 - **Images, signatures and stamps** are inserted at their original size, the last size used is remembered, and floating icons appear on the selected object (duplicate, forward, back, lock, delete). Signatures and stamps can be uploaded as pictures. There is an explicit Insert button. The last 5 of each kind are kept in **Recent** on your device only.
 - **SEO page names**: edit-pdf.html, merge-pdf.html, split-pdf.html, extract-pdf-pages.html, organize-pdf.html, rotate-pdf.html, delete-pdf-pages.html, add-blank-page-to-pdf.html. Each has its own title, description, how-to text, FAQ and structured data. Old names redirect and are marked noindex.
-- **Before publishing** run `node build-pages.mjs https://your-domain.com`. This rewrites the pages with canonical links and creates sitemap.xml and robots.txt for your domain. Edit page wording in build-pages.mjs, not in the generated pages.
+- **Before publishing** run `node build-pages.mjs https://your-domain.com`. This updates metadata URLs, sitemap.xml and robots.txt for your domain without replacing tool layouts or scripts. Edit the published HTML pages directly.
 - The teal logo was redrawn from the high-resolution image.
 
 ## Stage 3b changes
