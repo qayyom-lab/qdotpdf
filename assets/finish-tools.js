@@ -288,7 +288,7 @@ function build() {
   const done = h('section', { id: 'finish-done', hidden: true });
   const liveCanvas = config.livePreview ? h('canvas', { class: 'live-preview-canvas', 'aria-label': 'Live PDF preview' }) : null;
   const watermarkOverlay = kind === 'watermark' ? h('div', { class: 'watermark-preview-overlay', hidden: true },
-    h('div', { class: 'watermark-preview-text', role: 'slider', tabindex: 0, 'aria-label': 'Drag to position the watermark' }),
+    h('div', { class: 'watermark-preview-text', role: 'group', tabindex: 0, 'aria-label': 'Drag to position the watermark; use arrow keys to move it' }),
     h('button', { type: 'button', class: 'watermark-rotate-handle', 'aria-label': 'Drag to rotate the watermark', title: 'Drag to rotate, or tap to turn 5 degrees', text: '↻' })) : null;
   const liveStage = config.livePreview ? h('div', { class: 'live-preview-stage' }, liveCanvas, watermarkOverlay) : null;
   const liveStatus = config.livePreview ? h('p', { class: 'live-preview-status', role: 'status', 'aria-live': 'polite', text: 'Choose a PDF to preview.' }) : null;
