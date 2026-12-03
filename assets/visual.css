@@ -623,3 +623,25 @@ body[data-edit-tool='stamp'] #paper.armed, body[data-edit-tool='stamp'] #object-
 :is(#status, #editor-hint, #hint)[data-level='ok'] { color: #157f3b; font-weight: 600; }
 
 :root[data-theme='signature'] #run,:root[data-theme='signature'] .download,:root[data-theme='dark'] #run,:root[data-theme='dark'] .download{background:#087b82;color:#fff;border-radius:12px;display:inline-flex;align-items:center;gap:.65rem}:root[data-theme='signature'] #run:hover:not(:disabled),:root[data-theme='signature'] .download:hover,:root[data-theme='dark'] #run:hover:not(:disabled),:root[data-theme='dark'] .download:hover{background:#102b3d}:root[data-theme='signature'] #run svg,:root[data-theme='signature'] .download svg,:root[data-theme='dark'] #run svg,:root[data-theme='dark'] .download svg{color:#ffc83d}
+
+/* Offline fonts for editor text previews. */
+@font-face{font-family:'Liberation Sans';src:url('vendor/standard_fonts/LiberationSans-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Liberation Sans';src:url('vendor/standard_fonts/LiberationSans-Bold.ttf') format('truetype');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Liberation Sans';src:url('vendor/standard_fonts/LiberationSans-Italic.ttf') format('truetype');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Liberation Sans';src:url('vendor/standard_fonts/LiberationSans-BoldItalic.ttf') format('truetype');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Carlito';src:url('fonts/carlito/Carlito-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Carlito';src:url('fonts/carlito/Carlito-Bold.ttf') format('truetype');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Carlito';src:url('fonts/carlito/Carlito-Italic.ttf') format('truetype');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Carlito';src:url('fonts/carlito/Carlito-BoldItalic.ttf') format('truetype');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Fira Sans';src:url('fonts/fira-sans/FiraSans-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Fira Sans';src:url('fonts/fira-sans/FiraSans-Bold.ttf') format('truetype');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Fira Sans';src:url('fonts/fira-sans/FiraSans-Italic.ttf') format('truetype');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Fira Sans';src:url('fonts/fira-sans/FiraSans-BoldItalic.ttf') format('truetype');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'Lato';src:url('fonts/lato/Lato-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'Lato';src:url('fonts/lato/Lato-Bold.ttf') format('truetype');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'Lato';src:url('fonts/lato/Lato-Italic.ttf') format('truetype');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'Lato';src:url('fonts/lato/Lato-BoldItalic.ttf') format('truetype');font-weight:700;font-style:italic;font-display:swap}
+@font-face{font-family:'PT Serif';src:url('fonts/pt-serif/PT_Serif-Web-Regular.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:'PT Serif';src:url('fonts/pt-serif/PT_Serif-Web-Bold.ttf') format('truetype');font-weight:700;font-style:normal;font-display:swap}
+@font-face{font-family:'PT Serif';src:url('fonts/pt-serif/PT_Serif-Web-Italic.ttf') format('truetype');font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:'PT Serif';src:url('fonts/pt-serif/PT_Serif-Web-BoldItalic.ttf') format('truetype');font-weight:700;font-style:italic;font-display:swap}

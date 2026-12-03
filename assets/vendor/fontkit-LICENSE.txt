@@ -1,0 +1,1 @@
+@pdf-lib/fontkit 1.1.0 by Devon Govett. MIT License. Source and license metadata: https://github.com/Hopding/fontkit\n

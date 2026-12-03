@@ -1,4 +1,5 @@
 import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js';
+import { embedPdfFont } from './font-catalog.js';
 
 /** Writes one edit-layer object into a PDF page. Coordinates are PDF points; rotation turns about the object's origin. */
 export async function drawMark(document, target, mark, fonts) {
@@ -12,7 +13,7 @@ export async function drawMark(document, target, mark, fonts) {
   const alpha = markAlpha(mark);
   if (mark.type === 'text' || mark.type === 'stamp') {
     const name = objectFont(mark);
-    if (!fonts.has(name)) fonts.set(name, await document.embedFont(name));
+    if (!fonts.has(name)) fonts.set(name, await embedPdfFont(document, name));
     const font = fonts.get(name);
     if (mark.type === 'stamp') {
       const width = font.widthOfTextAtSize(mark.text, size);

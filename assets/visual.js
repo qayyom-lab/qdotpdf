@@ -1,5 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { createObjectEditor, objectFont } from './object-editor.js';
+import { embedPdfFont } from './font-catalog.js';
 import { createWorkLayout } from './work-layout.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js';
 import { drawMark } from './mark-draw.js';
@@ -1283,7 +1284,7 @@ const parseColor = hex => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2)
 async function validateText(text, size, fontName = PDFLib.StandardFonts.Helvetica) {
   if (!text.trim()) throw Error('Enter text first.');
   const probe = await PDFLib.PDFDocument.create();
-  const font = await probe.embedFont(fontName);
+  const font = await embedPdfFont(probe, fontName);
   try {
     return Math.max(...text.split(/\r?\n/).map(line => {
       font.encodeText(line);

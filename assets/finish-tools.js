@@ -2,6 +2,7 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { icon } from './icons.js';
 import { dropUnreferenced } from './pdf-clean.js';
+import { FONT_FAMILIES, fontNameFor, embedPdfFont } from './font-catalog.js';
 import { protectDocument, unlockDocument, isEncrypted, PERMISSIONS } from './pdf-crypto.js';
 
 const vendor = new URL('./vendor/', import.meta.url);
@@ -49,8 +50,7 @@ const colour = (id, value) => (fields[id] = h('input', { type: 'color', id: 'f-'
 const check = (id, label, checked = true) => h('label', { class: 'fcheck' }, (fields[id] = h('input', { type: 'checkbox', id: 'f-' + id, checked })), ' ' + label);
 const row = (...items) => h('div', { class: 'frow' }, items);
 
-const FONTS = [['Helvetica', 'Helvetica'], ['TimesRoman', 'Times'], ['Courier', 'Courier']];
-const FONT_BOLD = { Helvetica: 'HelveticaBold', TimesRoman: 'TimesRomanBold', Courier: 'CourierBold' };
+const FONTS = FONT_FAMILIES.map(font => [font, font]);
 
 const config = {
   numbers: {
@@ -71,7 +71,7 @@ const config = {
       const wanted = parseRange(fields.range.value, count);
       if (fields.skipFirst.checked) wanted.delete(1);
       if (!wanted.size) throw Error('No pages to number.');
-      const font = await doc.embedFont(PDFLib.StandardFonts[fields.font.value]);
+      const font = await embedPdfFont(doc, fontNameFor(fields.font.value, 'regular'));
       const size = Number(fields.size.value) || 11, margin = Number(fields.margin.value) || 28, start = Number(fields.start.value) || 1;
       const [r, g, b] = hexRgb(fields.color.value);
       const total = start + count - 1;
@@ -118,7 +118,7 @@ const config = {
         image = /png/i.test(file.type) ? await doc.embedPng(data) : await doc.embedJpg(data);
       } else {
         if (!fields.text.value.trim()) throw Error('Type the watermark text.');
-        font = await doc.embedFont(PDFLib.StandardFonts[FONT_BOLD[fields.font.value]]);
+        font = await embedPdfFont(doc, fontNameFor(fields.font.value, 'bold'));
       }
       const colourValue = PDFLib.rgb(...hexRgb(fields.color.value));
       doc.getPages().forEach((page, index) => {
