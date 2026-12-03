@@ -55,7 +55,7 @@ const formContent = () => {
     pf('Orientation', select('orientation', [['portrait', 'Portrait'], ['landscape', 'Landscape']], 'portrait')),
     pf('Content fit', select('fit', [['contain', 'Fit entire page'], ['cover', 'Fill page (edges may be clipped)']], 'contain'))),
     resizeDetected,
-    note('The first page size is detected automatically. “Keep each page size” preserves the original dimensions; choose a standard size to resize every page.')];
+    note('“Keep each page size” preserves original dimensions. Choosing A4, A3, Letter or Legal resizes every page; text and vector artwork remain vector-based where supported.')];
 };
 
 const state = { files: [], primary: null, bytes: null, pageCount: 0, currentPage: 1, cropRects: [], sharedCrop: { x: 0, y: 0, w: 1, h: 1 } };
