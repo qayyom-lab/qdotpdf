@@ -30,6 +30,7 @@ body[data-mode='finish'] main { max-width: 860px; }
 #finish-done .btn-primary { border-color: transparent; }
 
 /* Shared live-preview layout and responsive PDF canvas sizing. */
+body[data-mode='finish'] { overflow-x:clip; }
 .finish-workspace { display:grid; gap:16px; align-items:start; }
 .finish-workspace.with-live-preview { grid-template-columns:minmax(270px,.8fr) minmax(300px,1.2fr); }
 .finish-workspace > * { min-width:0; }
@@ -63,7 +64,7 @@ body[data-mode='finish'] main { max-width: 860px; }
 @media (max-width:760px) { .finish-workspace.with-live-preview { grid-template-columns:minmax(0,1fr); } }
 
 /* Draggable text watermark controls in the live page preview. */
-.live-preview-stage:has(.watermark-preview-overlay:not([hidden])) { touch-action:pan-y; }
+.live-preview-stage { touch-action:pan-y; }
 .watermark-preview-overlay { position:absolute; inset:0; z-index:2; pointer-events:none; }
 .watermark-preview-overlay[hidden] { display:none; }
 .watermark-preview-text { position:absolute; max-width:96%; padding:3px 7px; border:1px dashed color-mix(in srgb,var(--accent) 68%,transparent); border-radius:5px; background:color-mix(in srgb,var(--surface) 35%,transparent); font-weight:700; line-height:1.1; white-space:nowrap; text-align:center; cursor:move; user-select:none; touch-action:none; pointer-events:auto; transform-origin:center; }
