@@ -37,6 +37,7 @@ const select = (id, options, value) => {
 };
 const row = (...items) => h('div', { class: 'frow' }, items);
 const note = text => h('p', { class: 'fnote', text });
+const resizeDetected = kind === 'resize' ? note('Upload a PDF to detect its current first-page size.') : null;
 const formContent = () => {
   if (kind === 'images') return [row(pf('Page size', select('size', [['a4', 'A4'], ['letter', 'US Letter'], ['image', 'Match each image']], 'a4')),
     pf('Orientation', select('orientation', [['portrait', 'Portrait'], ['landscape', 'Landscape']], 'portrait')),
@@ -50,10 +51,11 @@ const formContent = () => {
     row(pf('Page size', select('size', [['a4', 'A4'], ['letter', 'US Letter']], 'a4')), pf('Font size (pt)', input('fontSize', { type: 'number', min: 6, max: 48, value: 12 })), pf('Margins (mm)', input('margin', { type: 'number', min: 5, max: 50, value: 20 })))];
   if (kind === 'crop') return [row(pf('Crop setup', select('cropMode', [['shared', 'Same crop on all pages'], ['individual', 'Set crop page by page']], 'shared'))),
     note('Drag the crop box over the live page preview. The outside area is permanently removed; cropped pages become high-resolution images, so their text is no longer selectable.')];
-  return [row(pf('Page size', select('size', [['a4', 'A4'], ['a3', 'A3'], ['letter', 'US Letter'], ['legal', 'US Legal'], ['original', 'Keep each page size']], 'a4')),
+  return [row(pf('Page size', select('size', [['a4', 'A4'], ['a3', 'A3'], ['letter', 'US Letter'], ['legal', 'US Legal'], ['original', 'Keep each page size']], 'original')),
     pf('Orientation', select('orientation', [['portrait', 'Portrait'], ['landscape', 'Landscape']], 'portrait')),
     pf('Content fit', select('fit', [['contain', 'Fit entire page'], ['cover', 'Fill page (edges may be clipped)']], 'contain'))),
-    note('Pages are resized locally. Text and vector artwork remain vector-based where supported.')];
+    resizeDetected,
+    note('The first page size is detected automatically. “Keep each page size” preserves the original dimensions; choose a standard size to resize every page.')];
 };
 
 const state = { files: [], primary: null, bytes: null, pageCount: 0, currentPage: 1, cropRects: [], sharedCrop: { x: 0, y: 0, w: 1, h: 1 } };
@@ -437,6 +439,18 @@ async function loadFiles(files) {
         if (sourcePdf) await sourcePdf.destroy();
         sourcePdf = await viewPdf(data); state.currentPage = 1;
         if (kind === 'crop') { state.cropRects = Array.from({ length: state.pageCount }, () => fullCrop()); state.sharedCrop = fullCrop(); }
+        if (kind === 'resize') {
+          const page = await sourcePdf.getPage(1), viewport = page.getViewport({ scale: 1 });
+          const widthMm = viewport.width * 25.4 / 72, heightMm = viewport.height * 25.4 / 72;
+          const orientation = widthMm > heightMm ? 'landscape' : 'portrait';
+          const short = Math.min(widthMm, heightMm), long = Math.max(widthMm, heightMm);
+          const standards = [['a4', 'A4', 210, 297], ['a3', 'A3', 297, 420], ['letter', 'US Letter', 215.9, 279.4], ['legal', 'US Legal', 215.9, 355.6]];
+          const match = standards.find(([, , w, h]) => Math.abs(short - w) <= 3 && Math.abs(long - h) <= 3);
+          fields.size.value = match?.[0] || 'original'; fields.orientation.value = orientation;
+          resizeDetected.textContent = 'Detected first page: ' + widthMm.toFixed(0) + ' × ' + heightMm.toFixed(0) + ' mm' +
+            (match ? ' (' + match[1] + ', ' + orientation + ').' : ' (custom size, ' + orientation + ').') +
+            ' The PDF may contain mixed page sizes.';
+        }
       }
     }
     catch (error) { fail('This PDF could not be opened. If it is password protected, unlock it first. ' + error.message); return; }
