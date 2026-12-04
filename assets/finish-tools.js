@@ -1,4 +1,6 @@
 // Page numbers, watermark, compress, protect and unlock. One simple page each: choose a PDF, set options, download.
+import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
+import { pageGallery } from './finish-refinements.js';
 import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { icon } from './icons.js';
@@ -283,6 +285,17 @@ function build() {
   const pick = h('input', { type: 'file', id: 'pick', accept: '.pdf,application/pdf', disabled: true });
   const drop = h('div', { id: 'drop' }, h('label', { class: 'pick' }, 'Choose PDF files', pick), h('p', { text: 'or drop PDF files here' }));
   const info = h('div', { class: 'finish-file', hidden: true });
+  const sourceStrip = h('div', { class: 'finish-gallery finish-input-gallery' });
+  const sourceStatus = h('p', { text: '' });
+  const sourcePanel = h('section', { class: 'finish-source-panel', hidden: true, 'aria-label': 'Original PDF pages' },
+    h('div', { class: 'finish-source-zoom-head' }, h('h2', { text: 'Original pages' }),
+      thumbnailZoom(sourceStrip, { initial: matchMedia('(max-width: 760px)').matches ? 86 : 104 })),
+    sourceStatus, sourceStrip);
+  const controls = h('div', { class: 'finish-job-toolbar', hidden: true, 'aria-label': 'File and settings actions' });
+  const changeFile = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => pick.click(), text: '+ Change PDF' });
+  const reset = h('button', { type: 'button', class: 'btn btn-secondary', 'data-job-reset': '', onclick: resetSettings, text: 'Reset' });
+  const restart = h('button', { type: 'button', class: 'btn btn-secondary', 'data-job-start-over': '', onclick: startOver, text: 'Start Over' });
+  controls.append(changeFile, h('div', { class: 'job-reset-group' }, reset, restart));
   const options = h('form', { class: 'finish-form', hidden: true }, ...config.form());
   const run = h('button', { type: 'submit', class: 'btn btn-primary finish-run', hidden: true }, config.action);
   const status = h('p', { id: 'finish-status', role: 'status', 'aria-live': 'polite' });
@@ -301,21 +314,106 @@ function build() {
   const workspace = h('div', { class: config.livePreview ? 'finish-workspace with-live-preview' : 'finish-workspace' }, options, livePanel);
   workspace.hidden = true;
   options.append(h('div', { class: 'bar' }, run));
-  root.append(drop, info, workspace, status, done);
+  root.append(drop, info, controls, sourcePanel, workspace, status, done);
   config.wire?.();
   const setStatus = text => { status.textContent = text || ''; status.classList.remove('error'); };
   const fail = text => { status.textContent = text; status.classList.add('error'); };
   let liveTimer, liveToken = 0, livePdf, livePage = 1, watermarkDrag;
-  let donePdf, donePreviewObserver;
+  let donePdf, sourcePdf, sourceGallery, resultGallery;
+  let loadToken = 0, pageToken = 0, loading = false;
+  let outputAccessed = false;
+  const defaults = new Map(Object.values(fields).map(control => [control,
+    control.type === 'checkbox' ? control.checked : control.value]));
+  const settingsDirty = () => [...defaults].some(([control, value]) =>
+    (control.type === 'checkbox' ? control.checked : control.value) !== value);
+  function resetSettings() {
+    if (run.disabled || loading) return;
+    for (const [control, value] of defaults) {
+      if (control.type === 'checkbox') control.checked = value;
+      else control.value = value;
+    }
+    // Reapply the text/image watermark field visibility and repaint the existing preview.
+    fields.type?.dispatchEvent(new Event('change'));
+    if (state.bytes && config.livePreview) { livePage = 1; sourceGallery?.choose(1); scheduleLivePreview(); }
+  }
+  const safelyDestroy = doc => { if (doc) Promise.resolve(doc.destroy()).catch(() => {}); };
+  function closeSource() {
+    sourceGallery?.destroy();
+    sourceGallery = undefined;
+    safelyDestroy(sourcePdf);
+    sourcePdf = undefined;
+    sourcePanel.hidden = true;
+    sourceStatus.textContent = '';
+  }
+  function closeResult() {
+    resultGallery?.destroy();
+    resultGallery = undefined;
+    safelyDestroy(donePdf);
+    donePdf = undefined;
+    if (resultUrl) URL.revokeObjectURL(resultUrl);
+    resultUrl = undefined;
+    outputAccessed = false;
+    done.replaceChildren();
+  }
+  function startOver() {
+    if (loading || run.disabled) return;
+    const pendingResult = Boolean(resultUrl) && !outputAccessed;
+    if ((pendingResult || (done.hidden && settingsDirty())) && !window.confirm('Start over and discard the current ' + (pendingResult ? 'result' : 'settings') + '?')) return;
+    loadToken++;
+    pageToken++;
+    liveToken++;
+    clearTimeout(liveTimer);
+    safelyDestroy(livePdf);
+    livePdf = undefined;
+    closeSource();
+    closeResult();
+    Object.assign(state, { file: null, bytes: null, pages: 0, openPassword: '' });
+    pick.value = '';
+    watermarkDrag = undefined;
+    if (watermarkOverlay) { watermarkOverlay.hidden = true; watermarkOverlay.querySelector('.watermark-preview-text').textContent = ''; }
+    if (liveCanvas) {
+      liveCanvas.width = 1; liveCanvas.height = 1;
+      livePage = 1;
+      liveStatus.textContent = 'Choose a PDF to preview.';
+    }
+    resetSettings();
+    closeJobResult(done);
+    info.replaceChildren();
+    info.hidden = options.hidden = controls.hidden = run.hidden = workspace.hidden = true;
+    drop.hidden = false;
+    root.classList.remove('has-job-file');
+    document.body.classList.remove('has-files');
+    drop.classList.remove('finish-drag-active'); info.classList.remove('finish-drag-active');
+    setStatus('');
+    pick.focus({ preventScroll: true });
+  }
+  async function navigateLive(number) {
+    if (!state.bytes) return;
+    livePage = number;
+    sourceGallery?.choose(number);
+    if (!livePdf) { scheduleLivePreview(); return; }
+    try {
+      if (await paintPreview(livePdf, number, liveCanvas, livePageLabel, livePrevious, liveNext)) await syncWatermarkOverlay();
+    } catch (error) {
+      if (livePage === number && state.bytes) liveStatus.textContent = error.message || 'Preview unavailable.';
+    }
+  }
   async function paintPreview(pdf, pageNumber, canvas, label, previous, next) {
+    const token = ++pageToken;
     const page = await pdf.getPage(pageNumber);
+    if (token !== pageToken || pdf !== livePdf) return false;
     const unit = page.getViewport({ scale: 1 });
-    const scale = Math.min(560, canvas.parentElement.clientWidth || 560) / unit.width * (window.devicePixelRatio || 1);
+    const scale = Math.min(560, canvas.parentElement.clientWidth || 560) / unit.width * Math.min(2, (window.devicePixelRatio || 1));
     const viewport = page.getViewport({ scale });
-    canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
-    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+    const buffer = document.createElement('canvas');
+    buffer.width = Math.ceil(viewport.width); buffer.height = Math.ceil(viewport.height);
+    await page.render({ canvasContext: buffer.getContext('2d'), viewport }).promise;
+    if (token !== pageToken || pdf !== livePdf) return false;
+    canvas.width = buffer.width; canvas.height = buffer.height;
+    canvas.getContext('2d').drawImage(buffer, 0, 0);
     label.textContent = 'Page ' + pageNumber + ' of ' + pdf.numPages;
     previous.disabled = pageNumber <= 1; next.disabled = pageNumber >= pdf.numPages;
+    return true;
   }
   const syncWatermarkOverlay = async () => {
     if (!watermarkOverlay) return;
@@ -323,7 +421,9 @@ function build() {
     watermarkOverlay.hidden = !visible;
     if (!visible) return;
     const text = watermarkOverlay.querySelector('.watermark-preview-text');
-    const page = await livePdf.getPage(livePage);
+    const pdf = livePdf, currentPage = livePage;
+    const page = await pdf.getPage(currentPage).catch(() => null);
+    if (!page || livePdf !== pdf || livePage !== currentPage) return;
     const unit = page.getViewport({ scale: 1 });
     const size = Math.max(8, Number(fields.size.value) || 64);
     text.textContent = fields.text.value || 'CONFIDENTIAL';
@@ -335,93 +435,75 @@ function build() {
     text.style.fontFamily = fields.font.value === 'TimesRoman' ? 'Georgia,serif' : fields.font.value === 'Courier' ? 'monospace' : 'Arial,sans-serif';
     text.style.transform = 'translate(-50%,-50%) rotate(' + (-(Number(fields.angle.value) || 0)) + 'deg)';
     const rotate = watermarkOverlay.querySelector('.watermark-rotate-handle');
-    rotate.style.left = (Number(fields.wmX.value) * 100) + '%';
-    rotate.style.top = (Number(fields.wmY.value) * 100) + '%';
+    const stage = liveStage.getBoundingClientRect(), bounds = text.getBoundingClientRect();
+    const radius = rotate.offsetWidth / 2, gap = 7;
+    const limit = (n, min, max) => Math.max(min, Math.min(n, max));
+    // Put the handle outside the right edge of the rotated text. If there is
+    // no room there, keep it reachable at the preview's right edge.
+    const right = bounds.right - stage.left + radius + gap;
+    const top = (bounds.top + bounds.bottom) / 2 - stage.top;
+    const above = bounds.top - stage.top - radius - gap;
+    const below = bounds.bottom - stage.top + radius + gap;
+    const edgeY = above >= radius ? above : below;
+    rotate.style.left = limit(right, radius, stage.width - radius) + 'px';
+    rotate.style.top = limit(right <= stage.width - radius ? top : edgeY, radius, stage.height - radius) + 'px';
   };
   if (watermarkOverlay) {
     const textHandle = watermarkOverlay.querySelector('.watermark-preview-text');
     const rotateHandle = watermarkOverlay.querySelector('.watermark-rotate-handle');
     const clamp = value => Math.max(0.03, Math.min(0.97, value));
     const point = event => { const box = liveStage.getBoundingClientRect(); return { x: clamp((event.clientX - box.left) / box.width), y: clamp((event.clientY - box.top) / box.height) }; };
+    const pointerAngle = (event, x, y) => {
+      const box = liveStage.getBoundingClientRect();
+      return Math.atan2(event.clientY - (box.top + y * box.height), event.clientX - (box.left + x * box.width));
+    };
     const begin = (event, mode) => {
+      if (event.button !== 0 || watermarkDrag) return;
       event.preventDefault();
-      const p = point(event);
-      watermarkDrag = { mode, pointerId: event.pointerId, start: p, x: Number(fields.wmX.value), y: Number(fields.wmY.value), angle: Number(fields.angle.value) || 0 };
+      const x = Number(fields.wmX.value), y = Number(fields.wmY.value);
+      watermarkDrag = { mode, pointerId: event.pointerId, x, y, angle: Number(fields.angle.value) || 0,
+        clientX: event.clientX, clientY: event.clientY, startAngle: pointerAngle(event, x, y) };
+      delete rotateHandle.dataset.dragged;
       event.currentTarget.setPointerCapture(event.pointerId);
     };
     textHandle.addEventListener('pointerdown', event => begin(event, 'move'));
     rotateHandle.addEventListener('pointerdown', event => begin(event, 'rotate'));
     liveStage.addEventListener('pointermove', event => {
-      if (!watermarkDrag || watermarkDrag.pointerId !== event.pointerId) return;
-      const p = point(event);
-      if (watermarkDrag.mode === 'move') {
+      const drag = watermarkDrag;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      if (drag.mode === 'move') {
+        const p = point(event);
         fields.wmX.value = p.x; fields.wmY.value = p.y;
       } else {
-        watermarkDrag.moved = true;
-        const center = { x: Number(fields.wmX.value), y: Number(fields.wmY.value) };
-        const startAngle = Math.atan2(watermarkDrag.start.y - center.y, watermarkDrag.start.x - center.x);
-        const nowAngle = Math.atan2(p.y - center.y, p.x - center.x);
-        let angle = watermarkDrag.angle + (nowAngle - startAngle) * 180 / Math.PI;
-        while (angle > 180) angle -= 360; while (angle < -180) angle += 360;
-        fields.angle.value = Math.round(angle);
+        if (!drag.moved && Math.hypot(event.clientX - drag.clientX, event.clientY - drag.clientY) < 3) return;
+        drag.moved = true;
+        // CSS grows clockwise and PDF angles grow counterclockwise. Use screen
+        // pixels (not separately normalized axes) so the handle follows the gesture.
+        const angle = drag.angle - (pointerAngle(event, drag.x, drag.y) - drag.startAngle) * 180 / Math.PI;
+        fields.angle.value = ((Math.round(angle) + 540) % 360) - 180;
       }
       syncWatermarkOverlay();
     });
-    const endWatermarkDrag = event => { if (watermarkDrag?.pointerId === event.pointerId) { if (watermarkDrag.mode === 'rotate' && watermarkDrag.moved) rotateHandle.dataset.dragged = 'true'; watermarkDrag = null; } };
+    const endWatermarkDrag = event => {
+      if (watermarkDrag?.pointerId !== event.pointerId) return;
+      if (event.type === 'pointerup' && watermarkDrag.mode === 'rotate' && watermarkDrag.moved) {
+        rotateHandle.dataset.dragged = 'true';
+      }
+      watermarkDrag = null;
+    };
     liveStage.addEventListener('pointerup', endWatermarkDrag);
     liveStage.addEventListener('pointercancel', endWatermarkDrag);
+    liveStage.addEventListener('lostpointercapture', endWatermarkDrag);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(syncWatermarkOverlay).observe(liveStage);
     textHandle.addEventListener('keydown', event => {
       const step = event.shiftKey ? 0.05 : 0.01, delta = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
       if (!delta) return;
       event.preventDefault(); fields.wmX.value = clamp(Number(fields.wmX.value) + delta[0]); fields.wmY.value = clamp(Number(fields.wmY.value) + delta[1]); syncWatermarkOverlay();
     });
-    rotateHandle.addEventListener('click', () => { if (rotateHandle.dataset.dragged) { delete rotateHandle.dataset.dragged; return; } fields.angle.value = ((Number(fields.angle.value) || 0) + 5 + 180) % 360 - 180; syncWatermarkOverlay(); });
+    rotateHandle.addEventListener('click', event => { if (rotateHandle.dataset.dragged) { delete rotateHandle.dataset.dragged; if (event.detail) return; } fields.angle.value = ((Number(fields.angle.value) || 0) + 5 + 180) % 360 - 180; syncWatermarkOverlay(); });
     for (const id of ['text','font','size','color','opacity','angle','type','where']) fields[id].addEventListener('input', syncWatermarkOverlay);
     fields.type.addEventListener('change', syncWatermarkOverlay);
     fields.where.addEventListener('change', syncWatermarkOverlay);
-  }
-  async function renderDoneThumbnails(pdf, strip) {
-    const doc = pdf;
-    const pages = [];
-    strip.tabIndex = 0;
-    strip.setAttribute('role', 'region');
-    strip.setAttribute('aria-label', 'All pages in the finished PDF. Scroll horizontally to view every page.');
-    for (let number = 1; number <= doc.numPages; number++) {
-      const canvas = h('canvas', { 'aria-label': 'Page ' + number });
-      const figure = h('figure', { 'data-page': number }, canvas, h('figcaption', { text: 'Page ' + number }));
-      strip.append(figure);
-      pages.push({ canvas, figure, number });
-    }
-    const render = async ({ canvas, figure, number }) => {
-      if (canvas.dataset.state) return;
-      canvas.dataset.state = 'loading';
-      try {
-        const page = await doc.getPage(number);
-        if (doc !== donePdf) return;
-        const base = page.getViewport({ scale: 1 });
-        const viewport = page.getViewport({ scale: 170 * 2 / base.width });
-        canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
-        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-        if (doc === donePdf) canvas.dataset.state = 'rendered';
-      } catch {
-        if (doc !== donePdf) return;
-        canvas.dataset.state = 'error';
-        canvas.setAttribute('aria-label', 'Page ' + number + ' preview unavailable');
-        figure.classList.add('preview-error');
-      }
-    };
-    if ('IntersectionObserver' in window) {
-      const observer = new IntersectionObserver(entries => {
-        for (const entry of entries) if (entry.isIntersecting) {
-          observer.unobserve(entry.target);
-          render(pages[Number(entry.target.dataset.page) - 1]);
-        }
-      }, { root: strip, rootMargin: '0px 600px 0px 600px' });
-      donePreviewObserver = observer;
-      pages.forEach(({ figure }) => observer.observe(figure));
-    } else {
-      for (const page of pages) await render(page);
-    }
   }
   const scheduleLivePreview = () => {
     if (!config.livePreview || !state.bytes) return;
@@ -438,12 +520,14 @@ function build() {
         const old = livePdf; livePdf = doc;
         livePage = Math.min(livePage, doc.numPages);
         await paintPreview(doc, livePage, liveCanvas, livePageLabel, livePrevious, liveNext);
-        if (old) await old.destroy();
+        safelyDestroy(old);
+        if (token !== liveToken) return;
         await syncWatermarkOverlay();
+        if (token !== liveToken) return;
         liveStatus.textContent = watermarkTextPreview
           ? 'Drag the text to move it. Drag the round handle to rotate it. The original is unchanged.'
           : 'Preview reflects your current settings. The original file is unchanged.';
-      } catch (error) { liveStatus.textContent = error.message || 'Preview is unavailable with these settings.'; }
+      } catch (error) { if (token === liveToken) liveStatus.textContent = error.message || 'Preview is unavailable with these settings.'; }
     }, 350);
   };
   if (config.livePreview) {
@@ -451,33 +535,75 @@ function build() {
       control.addEventListener('input', scheduleLivePreview);
       control.addEventListener('change', scheduleLivePreview);
     });
-    livePrevious.onclick = async () => { if (livePdf && livePage > 1) { livePage--; await paintPreview(livePdf, livePage, liveCanvas, livePageLabel, livePrevious, liveNext); await syncWatermarkOverlay(); } };
-    liveNext.onclick = async () => { if (livePdf && livePage < livePdf.numPages) { livePage++; await paintPreview(livePdf, livePage, liveCanvas, livePageLabel, livePrevious, liveNext); await syncWatermarkOverlay(); } };
+    livePrevious.onclick = () => { if (livePage > 1) navigateLive(livePage - 1); };
+    liveNext.onclick = () => { if (livePage < state.pages) navigateLive(livePage + 1); };
   }
   const load = async file => {
-    if (!file) return;
+    if (!file || run.disabled || loading) return;
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { fail('Please choose a PDF file.'); return; }
-    done.hidden = true; setStatus('Opening…');
+    loading = true;
+    const token = ++loadToken;
+    setStatus('Opening…');
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const encrypted = await isEncrypted(window.PDFLib, bytes);
+      let pageCount = 0;
       if (kind === 'unlock') {
         if (!encrypted) { fail('This PDF is not password protected, so there is nothing to unlock.'); return; }
-        state.pages = 0;
       } else if (encrypted) { fail(kind === 'protect' ? 'This PDF is already protected. Unlock it first.' : 'This PDF is protected. Unlock it first with the Unlock PDF tool.'); return; }
-      else state.pages = (await window.PDFLib.PDFDocument.load(bytes, { updateMetadata: false })).getPageCount();
-      Object.assign(state, { file, bytes });
-      info.replaceChildren(h('strong', { text: file.name }), h('span', { text: ' · ' + (state.pages ? state.pages + (state.pages === 1 ? ' page · ' : ' pages · ') : '') + sizeText(bytes.length) }),
-        h('label', { class: 'link-button' }, 'Change file', h('input', { type: 'file', accept: '.pdf,application/pdf', hidden: true, onchange: event => load(event.target.files[0]) })));
-      info.hidden = options.hidden = run.hidden = workspace.hidden = false; drop.hidden = true; root.classList.add('has-job-file'); document.body.classList.add('has-files'); setStatus('');
+      else pageCount = (await window.PDFLib.PDFDocument.load(bytes, { updateMetadata: false })).getPageCount();
+      closeSource();
+      closeResult();
+      closeJobResult(done);
+      liveToken++; pageToken++; clearTimeout(liveTimer); safelyDestroy(livePdf); livePdf = undefined;
+      if (liveCanvas) { liveCanvas.width = 1; liveCanvas.height = 1; }
+      for (const control of Object.values(fields)) if (control.type === 'password') control.value = '';
+      Object.assign(state, { file, bytes, pages: pageCount, openPassword: '' });
+      info.replaceChildren(h('strong', { text: file.name }), h('span', { text: ' · ' + (state.pages ? state.pages + (state.pages === 1 ? ' page · ' : ' pages · ') : '') + sizeText(bytes.length) }));
+      info.hidden = options.hidden = controls.hidden = run.hidden = workspace.hidden = false;
+      drop.hidden = true;
+      root.classList.add('has-job-file'); document.body.classList.add('has-files'); setStatus('');
       if (config.livePreview) { livePage = 1; scheduleLivePreview(); }
+      if (kind !== 'unlock') {
+        sourcePanel.hidden = false;
+        sourceStatus.textContent = 'Loading original pages…';
+        view(bytes).then(doc => {
+          if (loadToken !== token || state.file !== file) { safelyDestroy(doc); return; }
+          sourcePdf = doc;
+          sourceStatus.textContent = config.livePreview ? 'Select a page to jump to it, or use the magnifier to enlarge the original.' : 'Select a thumbnail to enlarge it.';
+          sourceGallery = pageGallery({ pdf: doc, strip: sourceStrip, h, jump: config.livePreview ? navigateLive : undefined });
+          sourceGallery.choose(livePage);
+        }).catch(() => {
+          if (loadToken === token && state.file === file) sourceStatus.textContent = 'Page previews are unavailable. You can still use this tool.';
+        });
+      }
     } catch (error) { fail('This file could not be opened: ' + error.message); }
+    finally { loading = false; }
   };
-  pick.onchange = () => load(pick.files[0]);
-  for (const name of ['dragover', 'dragenter']) document.addEventListener(name, event => { if (event.dataTransfer?.types.includes('Files')) event.preventDefault(); });
-  document.addEventListener('drop', event => { if (!event.dataTransfer?.files.length) return; event.preventDefault(); if (run.disabled || !done.hidden) return; load(event.dataTransfer.files[0]); });
+  pick.onchange = () => { const file = pick.files[0]; pick.value = ''; load(file); };
+  const highlightDrop = active => {
+    [drop, info].forEach(zone => zone.classList.toggle('finish-drag-active', active));
+  };
+  const hasFiles = event => event.dataTransfer?.types.includes('Files');
+  for (const name of ['dragover', 'dragenter']) document.addEventListener(name, event => {
+    if (!hasFiles(event)) return;
+    event.preventDefault();
+    if (!done.hidden || run.disabled || loading) return;
+    event.dataTransfer.dropEffect = 'copy';
+    highlightDrop(true);
+  });
+  document.addEventListener('dragleave', event => { if (!event.relatedTarget) highlightDrop(false); });
+  document.addEventListener('dragend', () => highlightDrop(false));
+  document.addEventListener('drop', event => {
+    highlightDrop(false);
+    if (!event.dataTransfer?.files.length) return;
+    event.preventDefault();
+    if (run.disabled || loading || !done.hidden) return;
+    load(event.dataTransfer.files[0]);
+  });
   options.onsubmit = async event => {
     event.preventDefault();
+    if (loading || run.disabled || !state.bytes) return;
     run.disabled = true; done.hidden = true;
     try {
       setStatus('Working…');
@@ -488,14 +614,16 @@ function build() {
     finally { run.disabled = false; }
   };
   async function showResult(out) {
-    if (resultUrl) URL.revokeObjectURL(resultUrl);
-    donePreviewObserver?.disconnect();
-    donePreviewObserver = undefined;
-    if (donePdf) { await donePdf.destroy(); donePdf = null; }
+    closeResult();
     resultUrl = URL.createObjectURL(new Blob([out], { type: 'application/pdf' }));
-    const base = state.file.name.replace(/\.pdf$/i, '');
-    const suffix = { numbers: '-numbered', watermark: '-watermarked', compress: '-compressed', protect: '-protected', unlock: '-unlocked' }[kind];
-    const preview = h('div', { class: 'finish-preview-strip' });
+    const base = state.file.name.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
+    const prefix = { numbers: 'numbered', watermark: 'watermarked', compress: 'compressed', protect: 'protected', unlock: 'unlocked' }[kind];
+    const toolName = { numbers: 'Add Page Numbers to PDF', watermark: 'Watermark PDF', compress: 'Compress PDF', protect: 'Protect PDF', unlock: 'Unlock PDF' }[kind];
+    const download = h('a', { class: 'download', href: resultUrl, download: prefix + '_' + base + '.pdf', text: 'Download PDF' });
+    download.addEventListener('click', () => { outputAccessed = true; });
+    const preview = h('div', { class: 'finish-preview-strip finish-gallery' });
+    const previewZoom = resultThumbnailZoom(preview, { initial: matchMedia('(max-width: 760px)').matches ? 125 : 170 });
+    previewZoom.hidden = true;
     const previewInfo = h('p', { class: 'finish-preview-info', text: 'Check every page before downloading. Scroll horizontally to view the full PDF.' });
     let message = '';
     if (kind === 'compress') {
@@ -504,19 +632,22 @@ function build() {
         : 'This PDF is already well optimised. The result is ' + sizeText(out.length) + ' (original ' + sizeText(state.bytes.length) + ').';
     } else message = sizeText(out.length);
     done.replaceChildren(...[h('div', { class: 'tick', text: '✓' }), h('h2', { text: config.ready + '!' }), h('p', { class: 'finish-size', text: message }),
-      previewInfo, preview,
-      h('div', { class: 'finish-downloads' }, h('a', { class: 'download', href: resultUrl, download: base + suffix + '.pdf', text: 'Download PDF' })),
+      previewInfo, previewZoom, preview,
+      h('div', { class: 'finish-downloads' }, download),
       kind === 'compress' && out.length >= state.bytes.length ? h('p', { class: 'done-note', text: 'You can keep your original file; nothing was gained by compressing it.' }) : null,
       h('p', { class: 'done-note', text: 'Your original file was not changed. Nothing was uploaded; the PDF was made on this device.' }),
-      h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => closeJobResult(done, options.querySelector('textarea, select, input, button')) }, 'Change settings'),
-      h('a', { class: 'btn btn-primary', href: 'index.html', text: 'Back to all tools' })].filter(Boolean));
+      h('div', { class: 'finish-result-actions' },
+        h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => closeJobResult(done, options.querySelector('textarea, select, input, button')) }, '← Back to ' + toolName),
+        h('button', { type: 'button', class: 'btn btn-secondary', 'data-job-start-over': '', onclick: startOver, text: 'Start Over' }),
+        h('a', { class: 'btn btn-primary', href: 'index.html', text: 'Back to All Tools' }))].filter(Boolean));
     openJobResult(done);
     try {
       donePdf = await view(out, kind === 'protect' ? state.openPassword || undefined : undefined);
       const pageCount = donePdf.numPages;
-      await renderDoneThumbnails(donePdf, preview);
+      resultGallery = pageGallery({ pdf: donePdf, strip: preview, h, output: true });
+      previewZoom.hidden = false;
       previewInfo.textContent = pageCount + ' page' + (pageCount === 1 ? '' : 's') + ' in this PDF. Scroll horizontally to view every page.';
-    } catch { preview.remove(); previewInfo.textContent = 'Preview unavailable. You can still download the PDF.'; }
+    } catch { previewZoom.remove(); preview.remove(); previewInfo.textContent = 'Preview unavailable. You can still download the PDF.'; }
   }
   pick.disabled = false;
 }

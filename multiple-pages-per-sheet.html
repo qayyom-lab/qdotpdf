@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Multiple Pages per Sheet | QdotPDF</title>
+<meta name="description" content="Arrange multiple PDF pages on one A4 or US Letter sheet with a live preview. Process PDFs locally in your browser.">
+<link rel="canonical" href="https://qdotpdf.com/multiple-pages-per-sheet.html">
+<meta property="og:title" content="Multiple Pages per Sheet | QdotPDF"><meta property="og:description" content="Combine multiple PDF pages per sheet without uploading your document."><meta property="og:type" content="website"><meta property="og:url" content="https://qdotpdf.com/multiple-pages-per-sheet.html">
+<link rel="icon" href="assets/brand/qdotpdf-mark.svg?v=2" type="image/svg+xml">
+<script src="assets/theme-init.js?v=4"></script>
+<link rel="stylesheet" href="assets/themes.css?v=2">
+<link rel="stylesheet" href="assets/qdot-theme.css?v=2">
+<link rel="stylesheet" href="assets/style.css?v=4">
+<link rel="stylesheet" href="assets/visual.css">
+<link rel="stylesheet" href="assets/finish.css?v=3">
+<link rel="stylesheet" href="assets/qdot-internal.css?v=4">
+<link rel="stylesheet" href="assets/qdot-tool-compact.css?v=1">
+<link rel="stylesheet" href="assets/job-toolbar-revision.css?v=1">
+<link rel="stylesheet" href="assets/pages-per-sheet.css?v=1">
+</head><body class="qdot-compact-tool" data-mode="finish" data-finish="pages-per-sheet">
+<header><a class="brand" href="index.html" aria-label="QdotPDF home"><img class="brand-logo" src="assets/brand/QdotPDF-logo.png?v=1" alt="QdotPDF" width="174" height="58"></a></header>
+<main>
+<div class="qdot-tool-heading"><a class="qdot-tool-back" href="index.html" aria-label="All tools"><span aria-hidden="true">←</span> All tools</a><h1>Multiple Pages per Sheet</h1><span class="qdot-tool-local"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg> Local processing</span></div>
+<p class="lead">Place several PDF pages on one sheet for printing or sharing.</p>
+<section id="finish" class="finish-root">
+  <section class="tool-start-guide" aria-label="How to arrange multiple pages per sheet"><h2>How it works</h2><ol><li><span class="step-index" aria-hidden="true">1</span><span class="step-copy">Choose a PDF.</span></li><li><span class="step-index" aria-hidden="true">2</span><span class="step-copy">Choose a layout, paper size and page order.</span></li><li><span class="step-index" aria-hidden="true">3</span><span class="step-copy">Preview your sheets and download the new PDF.</span></li></ol><p class="tool-start-note">Free to use. Your files are processed in this browser.</p></section>
+  <div id="drop">
+    <img class="tool-drop-mark" src="assets/brand/qdotpdf-mark.svg" alt="">
+    <h2 class="qdot-drop-title" data-pages-per-sheet-drop-label>Drop your PDF here</h2>
+    <p>or click below to select a file from your device</p>
+    <label class="pick">Choose PDF <input id="pick" type="file" accept=".pdf,application/pdf" disabled></label>
+  </div>
+  <div class="finish-file pages-per-sheet-toolbar" id="sheet-file-bar" hidden>
+    <span id="sheet-file-info"></span>
+    <button class="btn btn-secondary" id="sheet-change-file" type="button">Change File</button>
+    <div class="job-reset-group">
+      <button class="btn btn-secondary" id="sheet-reset" type="button" data-job-reset>Reset</button>
+      <button class="btn btn-secondary" id="sheet-start-over" type="button" data-job-start-over>Start Over</button>
+    </div>
+  </div>
+  <div class="finish-workspace with-live-preview" id="sheet-workspace" hidden>
+    <form class="finish-form" id="sheet-form">
+      <h2>Sheet setup</h2>
+      <div class="frow">
+        <label class="ff"><span>Pages per sheet</span><select id="sheet-count"><option value="2">2</option><option value="4" selected>4</option><option value="6">6</option><option value="9">9</option><option value="12">12</option><option value="16">16</option></select></label>
+        <label class="ff"><span>Paper size</span><select id="sheet-paper"><option value="a4" selected>A4</option><option value="letter">US Letter</option></select></label>
+      </div>
+      <div class="frow">
+        <label class="ff"><span>Orientation</span><select id="sheet-orientation"><option value="portrait" selected>Portrait</option><option value="landscape">Landscape</option></select></label>
+        <label class="ff"><span>Page order</span><select id="sheet-order"><option value="row-ltr" selected>Across, left to right</option><option value="row-rtl">Across, right to left</option><option value="col-ltr">Down, left column first</option><option value="col-rtl">Down, right column first</option></select></label>
+      </div>
+      <label class="fcheck"><input type="checkbox" id="sheet-border"> Show borders around pages</label>
+      <p class="fnote">Visible PDF content stays vector where supported. Interactive annotations, form fields, links and bookmarks aren’t copied to the new sheet layout. The source PDF is unchanged. Existing crop boundaries are kept visually, not used as secure redaction.</p>
+      <div class="bar"><button id="sheet-run" type="submit" class="btn btn-primary finish-run">Create PDF</button></div>
+    </form>
+    <section class="live-preview-panel" aria-label="Live sheet preview">
+      <h2>Sheet preview</h2>
+      <div class="live-preview-nav">
+        <button class="btn btn-secondary" id="sheet-previous" type="button" aria-label="Previous sheet">←</button>
+        <span class="live-page-label" id="sheet-number" aria-live="polite">Sheet 1</span>
+        <button class="btn btn-secondary" id="sheet-next" type="button" aria-label="Next sheet">→</button>
+      </div>
+      <canvas id="sheet-canvas" class="live-preview-canvas" aria-label="Arranged sheet preview"></canvas>
+    </section>
+    <section id="sheet-sources" aria-label="Source page thumbnails">
+      <div class="pages-per-sheet-thumb-head"><h2>Source pages</h2><label class="zoom">Zoom <input id="sheet-thumb-zoom" aria-label="Thumbnail zoom" type="range" min="90" max="210" value="108"></label></div>
+      <div id="sheet-thumbnails"></div>
+    </section>
+  </div>
+  <p id="finish-status" role="status" aria-live="polite"></p>
+  <section id="finish-done" hidden>
+    <div class="tick">✓</div><h2>PDF ready!</h2>
+    <div class="pages-per-sheet-thumb-head"><p class="finish-preview-info" id="sheet-result-label"></p><label class="zoom">Zoom <input id="sheet-result-zoom" aria-label="Result thumbnail zoom" type="range" min="90" max="230" value="150"></label></div>
+    <div class="finish-preview-strip" id="sheet-result-strip" aria-label="Output sheet previews" tabindex="0"></div>
+    <div class="finish-downloads"><a class="download" id="sheet-download" download>Download PDF</a></div>
+    <p class="done-note">Your original file was not changed. Nothing was uploaded.</p>
+    <div class="pages-per-sheet-result-actions"><button class="btn btn-secondary" id="sheet-back" type="button">← Back to Multiple Pages per Sheet</button><a class="btn btn-primary" href="index.html">Back to All Tools</a><button class="btn btn-secondary" id="sheet-result-start-over" type="button" data-job-start-over>Start Over</button></div>
+  </section>
+</section>
+<noscript>Enable JavaScript to use this tool.</noscript>
+<section class="seo-copy" aria-label="About Multiple Pages per Sheet"><h2>Arrange multiple PDF pages on one sheet</h2><p>Choose 2, 4, 6, 9, 12 or 16 pages per sheet. Use A4 or US Letter and preview the print order before you download.</p></section>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Multiple Pages per Sheet – QdotPDF","url":"https://qdotpdf.com/multiple-pages-per-sheet.html","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","description":"Arrange multiple PDF pages per sheet locally in a browser.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+</main>
+<script src="assets/vendor/pdf-lib.min.js"></script>
+<script src="assets/home-icons.js?v=3"></script>
+<script type="module" src="assets/theme.js"></script>
+<script type="module" src="assets/pages-per-sheet.js?v=1"></script>
+<script src="assets/scroll-top.js?v=1"></script>
+</body></html>

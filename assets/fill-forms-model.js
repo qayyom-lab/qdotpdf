@@ -1,0 +1,159 @@
+const normalized = text => String(text ?? '').replace(/\r\n?/g, '\n');
+const pdfName = name => PDFLib.PDFName.of(name);
+const single = values => values[0] ?? '';
+const unsupported = reason => ({ type: 'unsupported', reason });
+
+const pdfString = str => PDFLib.PDFHexString.fromText(str);
+const fieldValue = (field, key) => field.acroField.dict.get(pdfName(key));
+function decode(value) { return value?.decodeText?.() ?? ''; }
+
+function choice(field, multiple, dropdown) {
+  const options = field.acroField.getOptions().map(item => ({ value: decode(item.value), label: decode(item.display || item.value) }));
+  if (!options.length) return unsupported('This field does not provide any choices.');
+  if (options.some(option => !option.value) || new Set(options.map(option => option.value)).size !== options.length) {
+    return unsupported('This field has ambiguous or empty option values.');
+  }
+  const values = field.getSelected();
+  const custom = dropdown && field.isEditable() && !multiple;
+  const ids = values.map(value => options.find(option => option.value === value)?.value
+    ?? options.find(option => option.label === value)?.value
+    ?? (custom ? value : undefined));
+  if (ids.includes(undefined) || (!multiple && ids.length > 1)) {
+    return unsupported('This field contains a value that does not match its listed options.');
+  }
+  return { type: custom ? 'combo' : multiple ? 'multi' : 'select', options, initial: multiple ? ids : single(ids), dropdown };
+}
+
+function fieldType(field) {
+  if (field.isReadOnly()) return unsupported('Read-only field.');
+  if (field instanceof PDFLib.PDFTextField) {
+    if (field.isPassword() || field.isFileSelector() || field.isRichFormatted()) {
+      return unsupported('Password, attachment, and rich-text fields are not editable here.');
+    }
+    const type = field.isMultiline() ? 'textarea' : 'text';
+    const initial = normalized(field.getText());
+    if (type === 'text' && initial.includes('\n')) return unsupported('An existing line break cannot be safely edited in this single-line field.');
+    return { type, initial, maxLength: field.getMaxLength() };
+  }
+  if (field instanceof PDFLib.PDFCheckBox) return { type: 'check', initial: field.isChecked() };
+  if (field instanceof PDFLib.PDFRadioGroup) {
+    const options = field.getOptions();
+    if (!options.length || options.some(value => !value) || new Set(options).size !== options.length) {
+      return unsupported('This radio group does not have distinct named options.');
+    }
+    const initial = field.getSelected() ?? '';
+    if (initial && !options.includes(initial)) return unsupported('The selected radio option could not be identified.');
+    return { type: 'radio', options: options.map(value => ({ label: value, value })), initial,
+      canClear: field.isOffToggleable() && !field.isRequired() };
+  }
+  if (field instanceof PDFLib.PDFDropdown || field instanceof PDFLib.PDFOptionList) {
+    return choice(field, field.isMultiselect(), field instanceof PDFLib.PDFDropdown);
+  }
+  if (field instanceof PDFLib.PDFSignature) return unsupported('Signature fields are not filled here.');
+  return unsupported('Buttons and other unsupported field types are left unchanged.');
+}
+
+export async function inspectForm(bytes) {
+  let doc;
+  try { doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false }); }
+  catch (error) {
+    if (/encrypted/i.test(error?.message || '')) throw Error('This PDF is encrypted. Unlock it before filling the form.');
+    throw Error('This file could not be read as a PDF.');
+  }
+  // pdf-lib's getForm() removes XFA automatically; reject it before requesting the form.
+  const acroForm = doc.catalog.lookupMaybe(pdfName('AcroForm'), PDFLib.PDFDict);
+  if (acroForm?.has(pdfName('XFA'))) throw Error('XFA forms are not supported. Open this PDF in a viewer that supports XFA.');
+  const form = doc.getForm();
+  const fields = form.getFields();
+  if (doc.catalog.has(pdfName('Perms')) || fields.some(field =>
+    field instanceof PDFLib.PDFSignature && fieldValue(field, 'V') && fieldValue(field, 'V') !== PDFLib.PDFNull)) {
+    throw Error('This PDF may already be digitally signed or certified. To avoid invalidating it, no changes will be made.');
+  }
+  if (!fields.length) throw Error('No interactive form fields found. For a scanned or flat form, use Edit PDF to place text.');
+  if (doc.getPageCount() > 600 || fields.length > 2500) throw Error('This form exceeds the 600-page or 2,500-field limit.');
+  const pageNumber = new Map(doc.getPages().map((page, index) => [page.ref, index + 1]));
+  const dupe = new Set(), names = new Set();
+  for (const field of fields) { const name = field.getName(); if (names.has(name)) dupe.add(name); names.add(name); }
+  const editable = [], readOnly = [];
+  for (const field of fields) {
+    const name = field.getName();
+    const label = decode(fieldValue(field, 'TU')) || name || 'Unnamed field';
+    try {
+      const widgets = field.acroField.getWidgets().filter(widget => !(widget.dict.lookupMaybe(pdfName('F'), PDFLib.PDFNumber)?.asNumber() & 35));
+      const pages = [...new Set(widgets.map(widget => {
+        try { return pageNumber.get(form.findWidgetPage(widget).ref); } catch { return undefined; }
+      }).filter(Boolean))].sort((a, b) => a - b);
+      const model = widgets.length && name && !dupe.has(name)
+        ? fieldType(field) : unsupported('This field has no visible control or does not have a unique name.');
+      const item = { name, label, pages, required: field.isRequired(), ...model };
+      (model.type === 'unsupported' ? readOnly : editable).push(item);
+    } catch { readOnly.push({ name, label, reason: 'This field could not be safely interpreted.' }); }
+  }
+  if (!editable.length) throw Error('This PDF has no supported editable fields. Read-only fields and unsupported field types are left unchanged.');
+  return { editable, readOnly, pageCount: doc.getPageCount() };
+}
+
+function checkText(font, value) {
+  for (const line of value.split('\n')) font.encodeText(line.replace(/\t/g, ' '));
+}
+
+function applyChoice(field, model, value, font, doc) {
+  const selected = Array.isArray(value) ? value : value ? [value] : [];
+  const labels = selected.map(token => {
+    const option = model.options.find(entry => entry.value === token);
+    if (!option && model.type !== 'combo') throw Error('Choose a listed option.');
+    return option?.label ?? token;
+  });
+  // Save the actual export values, not the labels shown in the browser.
+  const acro = field.acroField;
+  const dict = acro.dict;
+  if (!selected.length) dict.delete(pdfName('V'));
+  else dict.set(pdfName('V'), selected.length === 1 ? pdfString(selected[0]) : doc.context.obj(selected.map(pdfString)));
+  const indices = model.options.map((entry, index) => selected.includes(entry.value) ? index : -1).filter(index => index >= 0);
+  if (indices.length > 1) dict.set(pdfName('I'), doc.context.obj(indices));
+  else dict.delete(pdfName('I'));
+  const provider = model.dropdown ? PDFLib.defaultDropdownAppearanceProvider : PDFLib.defaultOptionListAppearanceProvider;
+  (model.dropdown ? labels : model.options.map(option => option.label)).forEach(text => checkText(font, text));
+  field.updateAppearances(font, (original, widget, appearanceFont) => {
+    const display = Object.create(original);
+    display.getSelected = () => labels;
+    return provider(display, widget, appearanceFont);
+  });
+}
+
+export async function exportForm(bytes, edits) {
+  if (!edits.length) return bytes;
+  const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false });
+  const form = doc.getForm();
+  const fields = new Map(form.getFields().map(field => [field.getName(), field]));
+  let font;
+  for (const { model, value } of edits) {
+    const field = fields.get(model.name);
+    if (!field || field.isReadOnly()) throw Error('The form field “' + model.label + '” is no longer editable.');
+    try {
+      if (model.type === 'check') {
+        value ? field.check() : field.uncheck();
+        // Selecting an existing checkbox state updates the widget without discarding its original art.
+        if (field.needsAppearancesUpdate()) field.defaultUpdateAppearances();
+      } else if (model.type === 'radio') {
+        if (value) field.select(value);
+        else if (model.canClear) field.clear();
+        if (field.needsAppearancesUpdate()) field.defaultUpdateAppearances();
+      } else {
+        font ??= await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+        if (model.type === 'text' || model.type === 'textarea') {
+          checkText(font, value);
+          field.setText(value);
+          field.updateAppearances(font);
+        } else applyChoice(field, model, value, font, doc);
+      }
+    } catch (error) {
+      if (/WinAnsi|cannot encode|encode.*character/i.test(error?.message || '')) {
+        throw Error('“' + model.label + '” contains characters the standard PDF font cannot display. Use Western European text or common punctuation.');
+      }
+      throw Error('“' + model.label + '” could not be saved safely: ' + (error?.message || 'invalid value'));
+    }
+  }
+  // Do not rewrite untouched widgets or flatten the form.
+  return doc.save({ updateFieldAppearances: false });
+}

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Fill PDF Forms – QdotPDF</title>
+  <meta name="description" content="Fill interactive PDF forms in your browser and download an editable PDF. No uploads.">
+  <link rel="canonical" href="https://qdotpdf.com/fill-pdf-forms.html">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Fill PDF Forms – QdotPDF">
+  <meta property="og:description" content="Fill interactive PDF forms privately in your browser.">
+  <meta property="og:url" content="https://qdotpdf.com/fill-pdf-forms.html">
+  <link rel="icon" href="assets/brand/qdotpdf-mark.svg?v=1" type="image/svg+xml">
+  <script src="assets/theme-init.js?v=4"></script>
+  <link rel="stylesheet" href="assets/themes.css?v=2">
+  <link rel="stylesheet" href="assets/qdot-theme.css?v=2">
+  <link rel="stylesheet" href="assets/style.css?v=4">
+  <link rel="stylesheet" href="assets/visual.css">
+  <link rel="stylesheet" href="assets/qdot-internal.css?v=4">
+  <link rel="stylesheet" href="assets/finish.css?v=3">
+  <link rel="stylesheet" href="assets/qdot-tool-compact.css?v=1">
+  <link rel="stylesheet" href="assets/finish-refinements.css?v=2">
+  <link rel="stylesheet" href="assets/job-toolbar-revision.css?v=1">
+  <link rel="stylesheet" href="assets/thumbnail-zoom.css?v=1">
+  <link rel="stylesheet" href="assets/fill-forms.css?v=1">
+</head>
+<body class="qdot-compact-tool finish-refinements fill-forms" data-mode="finish" data-finish="fillforms">
+<header><a class="brand" href="index.html" aria-label="QdotPDF home"><img class="brand-logo" src="assets/brand/QdotPDF-logo.png?v=1" alt="QdotPDF" width="174" height="58"></a></header>
+<main>
+  <div class="qdot-tool-heading">
+    <a class="qdot-tool-back" href="index.html" aria-label="All tools"><span aria-hidden="true">←</span> All tools</a>
+    <h1>Fill PDF Forms</h1>
+    <span class="qdot-tool-local"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg> Local processing</span>
+  </div>
+  <p class="lead">Fill interactive PDF form fields and download a copy that stays editable.</p>
+  <section id="finish">
+    <section class="tool-start-guide"><h2>How it works</h2><ol>
+      <li><span class="step-index">1</span><span class="step-copy">Choose an interactive PDF form.</span></li>
+      <li><span class="step-index">2</span><span class="step-copy">Enter or update the values in the form fields.</span></li>
+      <li><span class="step-index">3</span><span class="step-copy">Download the completed, editable PDF.</span></li>
+    </ol><p class="tool-start-note">Your files stay on this device.</p></section>
+    <div id="drop"><label class="pick">Choose PDF<input id="pick" type="file" accept=".pdf,application/pdf" disabled></label><p>or drop a PDF here</p></div>
+    <p id="finish-status" role="status" aria-live="polite"></p>
+    <div id="fill-workspace" hidden></div>
+    <section id="finish-done" hidden></section>
+    <noscript>Enable JavaScript to use this tool.</noscript>
+  </section>
+  <section class="seo-copy" aria-label="About this tool">
+    <h2>What can I fill?</h2><p>Standard interactive PDF fields include text, checkboxes, radio choices, dropdowns, and lists. Read-only and unsupported fields are left unchanged. Check your saved PDF before submitting it. PDF scripts and form calculations are not run here.</p>
+    <h2>What is not supported?</h2><p>Scanned or flat forms have no interactive fields. Use <a href="edit-pdf.html">Edit PDF</a> to place text on those pages. XFA forms, encrypted PDFs, and digitally signed PDFs cannot be edited here. This tool does not add signatures. Text edits support characters available in the standard PDF font (Western European text and common punctuation).</p>
+  </section>
+</main>
+<script src="assets/vendor/pdf-lib.min.js"></script>
+<script type="module" src="assets/theme.js"></script>
+<script src="assets/home-icons.js?v=3"></script>
+<script src="assets/tool-branding.js?v=2"></script>
+<script type="module" src="assets/fill-forms.js?v=1"></script>
+<script src="assets/scroll-top.js"></script>
+</body>
+</html>

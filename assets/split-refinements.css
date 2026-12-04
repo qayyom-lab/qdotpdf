@@ -1,0 +1,26 @@
+/* Keep scissors in their original hit zones; only widen the workspace where there is room. */
+body[data-mode='split'].has-files main { max-width: 1840px; }
+body[data-mode='split'] .sp-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--sp-w, 160px), calc((100% - 168px) / 15))), 1fr));
+}
+.sp-job-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-block-end: 13px; }
+.sp-job-top .sp-fileline { flex: 1 1 320px; margin: 0; }
+.sp-job-controls { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; margin-inline-start:auto; max-width:100%; }
+.sp-change-file::before { content: '+ '; text-decoration: none; }
+body[data-mode='split'] .split-start #drop.sp-drop-active {
+  background: var(--accent-soft-2); border-color: var(--brand); outline: 2px solid var(--brand); outline-offset: -2px;
+}
+.sp-preview-toggle {
+  position: absolute; inset: 4px auto auto 5px; z-index: 1; min-width: 27px; min-height: 24px;
+  display: grid; place-items: center; padding: 1px 5px;
+  background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: 5px;
+  cursor: zoom-in;
+}
+.sp-preview-toggle:focus-visible { outline: 2px solid var(--accent); }
+.sp-full-preview {
+  width: min(94vw, 900px); max-height: 94vh; padding: 12px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line-input); border-radius: 12px;
+}
+.sp-full-preview::backdrop { background: rgb(12 25 36 / .64); }
+.sp-full-preview-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.sp-full-preview canvas { display: block; max-width: 100%; max-height: 78vh; width: auto; height: auto; margin: auto; }

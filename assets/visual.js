@@ -2,7 +2,8 @@ import * as pdfjs from './vendor/pdf.min.mjs';
 import { createObjectEditor, objectFont } from './object-editor.js';
 import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js';
 import { sendToSplit } from './split-handoff.js';
-import { createWorkLayout } from './work-layout.js';
+import { createWorkLayout } from './work-layout.js?v=thumb-zoom-1';
+import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js';
 import { drawMark } from './mark-draw.js';
 import { createMediaPanel } from './media-panel.js';
@@ -25,7 +26,10 @@ const tools = {
   blank: ['Add blank pages', 'blank', 'Save Changes']
 };
 
-let mode = document.body.dataset.mode;
+const initialMode = document.body.dataset.mode;
+let mode = initialMode;
+const mergeRefinements = () => mode === 'merge' && document.body.hasAttribute('data-merge-refinements');
+const toolRefinements = () => document.body.hasAttribute('data-visual-refinements') || mergeRefinements();
 let pages = [], selection = new Set(), active, firstName;
 let past = [], future = [], serial = 0, revision = 0, saved = 0, nextRevision = 0;
 let busy = false, filesView = mode === 'merge';
@@ -40,7 +44,7 @@ const toolColors = { text: '#111827', stamp: '#c92a2a', rectangle: '#2563eb', el
 const userColors = {};
 const sourceColors = [[209, 45], [168, 37], [278, 39], [31, 67], [334, 47], [105, 36], [232, 46], [47, 65]];
 let focusAfterTask;
-let results = [], downloads = [];
+let results = [], downloads = [], mergeOutputDownloaded = false;
 const thumbnails = new WeakMap();
 const status = (message, important = false) => {
   $('status').textContent = message;
@@ -63,10 +67,38 @@ const overflow = $('overflow');
 const visibleActions = $('toolbar-actions');
 const hiddenActions = $('overflow-actions');
 const toolbarActions = [...visibleActions.children].filter(control => control.id !== 'switch-tool');
+let lastToolbarFit;
 function fitToolbar() {
   if (!$('work').getClientRects().length || document.body.dataset.layout === 'editor') return;
   const focused = document.activeElement;
   const actions = toolbarActions.filter(action => !action.hidden);
+  if (toolRefinements()) {
+    const host = visibleActions.closest('.toolbar');
+    if (!host.clientWidth) return;
+    const ordered = ['add-pages', 'undo', 'redo', 'blank', 'left', 'right', 'remove', 'remove-blank-pages', 'dup']
+      .map($).filter(action => actions.includes(action));
+    const key = [mode, host.clientWidth, document.body.dataset.layout, ...ordered.map(action => action.id)].join('|');
+    if (key === lastToolbarFit) return;
+    lastToolbarFit = key;
+
+    // Measure the actual toolbar using the actual buttons and then reserve space for More only when it is needed.
+    visibleActions.append(...ordered);
+    overflow.hidden = true;
+    if (visibleActions.scrollWidth > visibleActions.clientWidth + 1) {
+      overflow.hidden = false;
+      for (const control of [...ordered].reverse()) {
+        if (visibleActions.scrollWidth <= visibleActions.clientWidth + 1) break;
+        hiddenActions.prepend(control);
+      }
+    }
+    if (!hiddenActions.childElementCount) overflow.hidden = true;
+    if (overflow.hidden) overflow.open = false;
+    if (toolbarActions.includes(focused) && focused !== document.activeElement) {
+      if (hiddenActions.contains(focused) && !overflow.open) overflow.firstElementChild.focus({ preventScroll: true });
+      else if (!focused.hidden) focused.focus({ preventScroll: true });
+    }
+    return;
+  }
   visibleActions.append(...actions);
   overflow.hidden = true;
   if (visibleActions.scrollWidth > visibleActions.clientWidth) {
@@ -87,6 +119,7 @@ function fitToolbar() {
   }
 }
 new ResizeObserver(fitToolbar).observe(visibleActions.closest('.toolbar'));
+document.fonts?.ready.then(() => { lastToolbarFit = undefined; fitToolbar(); });
 document.addEventListener('click', event => {
   if (!overflow.contains(event.target) || event.target.closest('#overflow-actions button')) {
     const returnFocus = overflow.open && hiddenActions.contains(document.activeElement);
@@ -189,7 +222,9 @@ async function add(files, after) {
   change(next);
   firstName ??= name;
   active ??= incoming[0].id;
-  rememberStart();
+  if (toolRefinements() && startingPages) {
+    startingPages = { ...startingPages, pages: [...startingPages.pages, ...incoming] };
+  } else rememberStart();
   await render();
   status(pages.length + ' pages loaded.');
 }
@@ -207,7 +242,8 @@ function addBlank(after) {
 }
 function showAddPages(after) {
   const dialog = document.createElement('dialog');
-  dialog.setAttribute('aria-label', after === undefined ? 'Add Pages' : 'Add Pages After');
+  const label = mergeRefinements() ? 'Add Files' : 'Add Pages';
+  dialog.setAttribute('aria-label', after === undefined ? label : label + ' After');
   const title = document.createElement('h2');
   title.textContent = dialog.getAttribute('aria-label');
   dialog.append(title, button('Choose PDF files', () => {
@@ -400,7 +436,7 @@ function refreshSelection() {
   $('document-count').textContent = mode === 'merge' && pages.length
     ? new Set(pages.map(page => page.source || page)).size + ' files · ' + pages.length + ' pages' : '';
   const byId = new Set([...selection].map(String));
-  for (const card of $('pages').children) {
+  for (const card of $('pages').querySelectorAll(':scope > .thumb')) {
     const ids = card.dataset.pages.split(',');
     const count = ids.filter(id => byId.has(id)).length;
     const check = card.querySelector('input');
@@ -426,7 +462,9 @@ async function preview(page) {
       const link = document.createElement('a');
       link.href = url;
       const source = page.source?.name || firstName || 'untitled';
-      link.download = 'qpdf-page-' + (pages.indexOf(page) + 1) + '_' + fileStem(source) + '.pdf';
+      const number = pages.indexOf(page) + 1;
+      link.download = toolRefinements() ? 'page_' + fileStem(source) + '-' + number + '.pdf'
+        : 'qpdf-page-' + number + '_' + fileStem(source) + '.pdf';
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
@@ -501,6 +539,10 @@ function createCard(block, number) {
     : filesView ? 'Select ' + source : 'Select page ' + number);
   const canvas = document.createElement('canvas');
   open.append(canvas);
+  if (toolRefinements()) open.ondblclick = event => {
+    event.preventDefault();
+    if (!busy && !drag) void preview(first);
+  };
   const caption = document.createElement('small');
   caption.className = 'file-caption';
   caption.textContent = source;
@@ -520,8 +562,8 @@ function createCard(block, number) {
   }
   const actions = document.createElement('div');
   actions.className = 'card-actions';
-  if (!filesView) actions.append(iconButton('Preview', '⌕', () => preview(first)));
-  else actions.append(iconButton('Show pages of ' + source, '▤', () => task(async () => {
+  if (!filesView || mergeRefinements()) actions.append(iconButton('Preview', '⌕', () => preview(first)));
+  if (filesView) actions.append(iconButton('Show pages of ' + source, '▤', () => task(async () => {
     filesView = false;
     await render();
     $('pages').querySelector('[data-pages="' + first.id + '"]')?.scrollIntoView({ block: 'nearest' });
@@ -533,7 +575,7 @@ function createCard(block, number) {
     await render();
   })));
   if (mode === 'merge' || mode === 'organize') {
-    actions.append(iconButton('Add Pages After', '+', () => showAddPages(block.at(-1).id)));
+    actions.append(iconButton(mergeRefinements() ? 'Add Files After' : 'Add Pages After', '+', () => showAddPages(block.at(-1).id)));
   }
   if (mode !== 'workspace') actions.append(iconButton('Move to position', '⠿', () => choosePosition(block)),
     iconButton(filesView ? 'Delete file' : 'Delete page', '×', () => task(async () => {
@@ -563,7 +605,7 @@ function createCard(block, number) {
   } else if (!filesView) card.append(label, open, captionWrap, actions);
   card.ondragstart = event => {
     if (busy || mode === 'workspace') { event.preventDefault(); return; }
-    const cards = [...$('pages').children];
+    const cards = [...$('pages').querySelectorAll(':scope > .thumb')];
     const picked = card.classList.contains('selected') ? cards.filter(item => item.classList.contains('selected')) : [];
     const group = picked.length > 1 ? picked : [card];
     drag = {
@@ -688,6 +730,18 @@ function removePages(ids) {
   selection.clear();
   armed = false;
 }
+const blankPagesButton = $('remove-blank-pages');
+if (blankPagesButton) blankPagesButton.onclick = () => task(async () => {
+  if (mode !== 'delete' || pages.length < 2) return;
+  const { reviewBlankPages } = await import('./blank-pages-review.js?v=1');
+  const ids = await reviewBlankPages({ pages, paint, ops: pdfjs.OPS });
+  focusAfterTask = hiddenActions.contains(blankPagesButton)
+    ? overflow.querySelector('summary') : blankPagesButton;
+  if (!ids?.size) return;
+  // The regular Delete workflow creates a download and records Undo history.
+  if (pages.every(page => ids.has(page.id))) throw Error('At least one page must remain.');
+  await runJob(ids);
+});
 const splitActions = document.createElement('div');
 splitActions.className = 'bar';
 const groupSelected = button('Group selected pages', () => task(async () => {
@@ -715,12 +769,17 @@ const extractSelected = button('Extract selected pages', () => task(async () => 
   status('Selected pages are ready to download.');
 }));
 $('groups').append(extractSelected);
+function alreadyAtStart() {
+  if (!startingPages || pages === startingPages.pages) return true;
+  return toolRefinements() && pages.length === startingPages.pages.length
+    && pages.every((page, i) => page === startingPages.pages[i]);
+}
 function refreshControls() {
   syncWorkLayout();
   document.body.classList.toggle('multiple-sources', sourceCount > 1);
   $('undo').disabled = !past.length;
   $('redo').disabled = !future.length;
-  $('reset').disabled = !startingPages || pages === startingPages.pages;
+  $('reset').disabled = alreadyAtStart();
   $('run').disabled = !pages.length;
   $('run').textContent = tools[mode][2] || tools[mode][0];
   $('switch-tool').hidden = mode !== 'workspace' && mode !== 'organize';
@@ -736,9 +795,27 @@ function refreshControls() {
   $('thumbnails-view').setAttribute('aria-pressed', !listView);
   $('pages').classList.toggle('list-view', listView && mode !== 'workspace');
   $('pages').classList.toggle('files-view', filesView);
-  for (const id of ['add-pages', 'blank', 'left', 'right', 'remove', 'dup']) {
-    $(id).hidden = mode === 'workspace' && (id !== 'add-pages' || pages.length > 0);
+  const actionsByTool = {
+    merge: ['blank', 'left', 'right', 'remove', 'dup'],
+    organize: ['add-pages', 'blank', 'left', 'right', 'remove', 'dup'],
+    rotate: ['add-pages', 'left', 'right'],
+    extract: ['add-pages'],
+    delete: ['add-pages', 'remove'],
+    blank: ['add-pages', 'blank'],
+    workspace: pages.length ? [] : ['add-pages']
+  };
+  const jobActions = ['add-pages', 'blank', 'left', 'right', 'remove', 'dup'];
+  for (const id of jobActions) {
+    $(id).hidden = toolRefinements() ? !(actionsByTool[mode] ?? jobActions).includes(id)
+      : mode === 'workspace' && (id !== 'add-pages' || pages.length > 0);
   }
+  const blankReview = $('remove-blank-pages');
+  if (blankReview) {
+    blankReview.hidden = mode !== 'delete' || pages.length < 2;
+    blankReview.disabled = pages.length < 2;
+  }
+  $('merge-start-over')?.toggleAttribute('hidden', !toolRefinements() || !pages.length || mode === 'workspace');
+  $('editor-start-over')?.toggleAttribute('hidden', !toolRefinements() || !pages.length || mode !== 'workspace');
   $('hint').textContent = !pages.length ? 'No pages. Add a PDF or a blank page to start, or undo the last change.'
     : mode === 'split' ? 'Select thumbnails to group pages or split after them. Drag pages to change output order.'
     : filesView ? 'Drag files to move them as groups. Moving a file gathers its pages together. Open a file to see its pages.'
@@ -755,7 +832,9 @@ async function render() {
   if (mode === 'workspace' && !pages.some(page => page.id === active)) active = pages[0]?.id;
   const groups = blocks();
   const cards = groups.map((block, index) => createCard(block, index + 1));
-  $('pages').replaceChildren(...cards.map(item => item.card));
+  const elements = cards.map(item => item.card);
+  if (toolRefinements() && pages.length) elements.push(addMoreFilesTile());
+  $('pages').replaceChildren(...elements);
   refreshSelection();
   let failures = 0;
   for (let offset = 0; offset < cards.length; offset += 8) {
@@ -798,6 +877,48 @@ $('pick').closest('label').addEventListener('click', event => {
   if (event.target !== $('pick')) insertAfter = undefined;
 });
 $('add-pages').onclick = () => showAddPages();
+
+function setupMergeDrop(zone, activeLabel) {
+  const label = zone.querySelector('[data-merge-drop-label]') ?? zone.querySelector('.qdot-drop-title, .merge-drop-title, :scope > p');
+  if (!label) return;
+  const restingLabel = label.textContent;
+  const isFileDrag = event => Array.from(event.dataTransfer?.types ?? []).includes('Files');
+  const highlight = enabled => {
+    zone.classList.toggle('merge-drop-active', enabled);
+    label.textContent = enabled ? activeLabel : restingLabel;
+  };
+  zone.addEventListener('dragover', event => {
+    if (!toolRefinements() || busy || !isFileDrag(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    highlight(true);
+  });
+  zone.addEventListener('dragleave', event => {
+    if (!event.relatedTarget || !zone.contains(event.relatedTarget)) highlight(false);
+  });
+  zone.addEventListener('drop', event => {
+    if (isFileDrag(event)) highlight(false);
+    // The existing work area owns the file loading; let this event bubble to it.
+  });
+}
+
+function addMoreFilesTile() {
+  const tile = button('', () => {
+    insertAfter = undefined;
+    $('pick').click();
+  });
+  tile.className = 'merge-add-tile';
+  tile.innerHTML = '<svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M31 15h-7V8M31 15l-7-7H11a3 3 0 0 0-3 3v25a3 3 0 0 0 3 3h13M31 15v7M6 15H5a3 3 0 0 0-3 3v21a4 4 0 0 0 4 4h17" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="34" cy="32" r="10" fill="var(--surface)" stroke="currentColor" stroke-width="2.4"/><path d="M34 27v10M29 32h10" stroke="#ed9100" stroke-width="2.8" stroke-linecap="round"/></svg><strong data-merge-drop-label>Add More Files</strong><small>Click or drop PDFs</small>';
+  setupMergeDrop(tile, 'Drop PDFs here');
+  return tile;
+}
+if (toolRefinements()) {
+  const drop = $('drop');
+  const label = drop.querySelector('.qdot-drop-title') ?? drop.querySelector('[data-merge-drop-label], .merge-drop-title') ?? drop.querySelector(':scope > p');
+  drop.querySelectorAll('[data-merge-drop-label]').forEach(old => old.removeAttribute('data-merge-drop-label'));
+  label?.setAttribute('data-merge-drop-label', '');
+  setupMergeDrop(drop, 'Drop PDFs here');
+}
 $('work').ondragover = event => {
   if (event.dataTransfer.types.includes('Files')) event.preventDefault();
 };
@@ -806,7 +927,16 @@ $('work').ondrop = event => {
   event.preventDefault();
   task(() => add([...event.dataTransfer.files]));
 };
-$('zoom').oninput = event => $('pages').style.setProperty('--thumb', event.target.value + 'px');
+$('zoom').oninput = event => {
+  const grid = $('pages'), slider = event.target, size = Number(slider.value);
+  grid.style.setProperty('--thumb', size + 'px');
+  const delta = (size - Number(slider.defaultValue)) * .28;
+  const listWidth = Math.round(Math.max(28, 50 + delta - (matchMedia('(max-width: 545px)').matches ? 12 : 0)));
+  grid.style.setProperty('--qdot-list-thumb', listWidth + 'px');
+  grid.style.setProperty('--qdot-list-thumb-height', Math.round(Math.max(40, 58 + delta)) + 'px');
+};
+$('zoom').setAttribute('aria-label', 'Thumbnail zoom');
+$('zoom').setAttribute('aria-controls', 'pages');
 action('files-view', () => { filesView = true; });
 action('pages-view', () => { filesView = false; });
 action('list-view', () => { listView = true; });
@@ -837,10 +967,11 @@ action('blank', () => {
   addBlank(pages.findLast(page => selection.has(page.id) || page.id === active)?.id);
 });
 action('reset', () => {
-  if (!startingPages || pages === startingPages.pages) return;
+  if (alreadyAtStart()) return;
   const added = pages.some(page => !startingPages.pages.some(original => original.id === page.id));
   const message = 'Restore the original page order, rotation, and content?'
-    + (added ? ' Pages added after the initial load will be removed.' : '')
+    + (toolRefinements() ? ' Your loaded PDF files will be kept.'
+      : added ? ' Pages added after the initial load will be removed.' : '')
     + ' You can undo this reset.';
   if (!confirm(message)) return;
   change(startingPages.pages);
@@ -1173,10 +1304,42 @@ propHeader.className = 'prop-header';
   propHeader.append(title);
 }
 const workLayout = createWorkLayout({ get: $, makeButton: button, chooseTool: chooseEditTool, setZoom: stepZoom });
+let resetGroup, editResetGroup;
+if (document.body.hasAttribute('data-visual-toolbar')) {
+  resetGroup = document.createElement('div');
+  resetGroup.className = 'job-reset-group';
+  const start = $('merge-start-over');
+  const zoom = start.closest('.toolbar').querySelector('.zoom');
+  const selectionBar = $('selection-bar');
+  const thumbnailZoom = zoom || selectionBar.querySelector('.zoom');
+  if (thumbnailZoom) {
+    selectionBar.classList.add('has-thumbnail-zoom');
+    selectionBar.append(thumbnailZoom);
+  }
+  start.before(resetGroup);
+  resetGroup.append(start);
+  const editStart = button('Start Over', startOverJob);
+  editStart.id = 'editor-start-over';
+  editStart.setAttribute('data-job-start-over', '');
+  editResetGroup = document.createElement('div');
+  editResetGroup.className = 'job-reset-group';
+  editResetGroup.append(editStart);
+  document.querySelector('.edit-title-actions').append(editResetGroup);
+  $('reset').setAttribute('data-job-reset', '');
+  start.setAttribute('data-job-start-over', '');
+  $('merge-start-over-result').setAttribute('data-job-start-over', '');
+}
 function syncWorkLayout() {
   const kind = pages.length && !$('work').hidden
     ? { workspace: 'editor', merge: 'merge', organize: 'organize' }[mode] : undefined;
   workLayout.sync(kind || 'default', firstName);
+  if (!resetGroup) return;
+  const editor = kind === 'editor';
+  const group = editor ? editResetGroup : resetGroup;
+  if ($('reset').parentElement !== group) group.prepend($('reset'));
+  if (editor && group.parentElement.lastElementChild !== group) group.parentElement.append(group);
+  resetGroup.hidden = editor || !pages.length;
+  editResetGroup.hidden = !editor;
 }
 function chooseEditTool(tool) {
   $('status').dataset.important = 'false';
@@ -1730,7 +1893,7 @@ function fileStem(name) {
 }
 function filename(index, count, prefix = tools[mode][1]) {
   const stem = fileStem(firstName || 'untitled');
-  return 'qpdf-' + prefix + '_' + stem + (count > 1 ? '-' + (index + 1) : '') + '.pdf';
+  return (toolRefinements() ? '' : 'qpdf-') + prefix + '_' + stem + (count > 1 ? '-' + (index + 1) : '') + '.pdf';
 }
 async function generate(list, split = mode === 'split', prefix) {
   if (!list.length) throw Error('Add at least one page to save a PDF.');
@@ -1755,6 +1918,7 @@ function links(files) {
     const link = document.createElement('a');
     link.href = downloads[index];
     link.download = file.name;
+    if (toolRefinements()) link.addEventListener('click', () => { mergeOutputDownloaded = true; });
     const size = file.size > 1048576 ? (file.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(file.size / 1024)) + ' KB';
     link.textContent = (files.length === 1 ? 'Download PDF' : 'Download ' + file.name) + ' · ' + size;
     link.className = 'download';
@@ -1765,6 +1929,8 @@ const next = document.createElement('div');
 next.className = 'bar next-tools';
 $('downloads').after(next);
 function showResults() {
+  mergeOutputDownloaded = false;
+  $('merge-start-over-result')?.toggleAttribute('hidden', !toolRefinements());
   $('result-preview').hidden = false;
   showPreview(0);
   $('downloads').replaceChildren(...links(results));
@@ -1809,11 +1975,48 @@ function showWork() {
   fitToolbar();
 }
 $('back').onclick = () => { showWork(); status('Returned to the current job.'); };
-$('run').onclick = () => task(async () => {
+function startOverJob() {
+  if (!toolRefinements() || busy) return;
+  if ((dirty() || (results.length && !mergeOutputDownloaded)) &&
+      !confirm('Start over? This clears the current job and discards any unsaved work.')) return;
+  task(async () => {
+    const retained = [pages, startingPages?.pages ?? [], ...past.map(state => state.pages), ...future.map(state => state.pages)];
+    const sources = new Set(retained.flatMap(list => list.map(page => page.source?.pdf).filter(Boolean)));
+    pages = []; selection = new Set(); past = []; future = [];
+    active = firstName = startingPages = insertAfter = selectionAnchor = undefined;
+    results = []; downloads.forEach(url => URL.revokeObjectURL(url)); downloads = [];
+    const clearPreview = releasePreview();
+    $('result-preview').replaceChildren();
+    $('downloads').replaceChildren(); next.replaceChildren();
+    $('overflow').open = false;
+    $('pick').value = '';
+    sourceCount = 0;
+    persisted = 0; revision = saved = ++nextRevision; clearSession();
+    $('work').previousElementSibling?.matches('.restore-banner') && $('work').previousElementSibling.remove();
+    setMode(initialMode);
+    listView = false;
+    $('page-zoom').value = 'fit';
+    $('zoom').value = $('zoom').defaultValue;
+    $('zoom').oninput({ target: $('zoom') });
+    showWork();
+    await render();
+    status('');
+    window.scrollTo(0, 0);
+    focusAfterTask = $('pick');
+    await Promise.allSettled([clearPreview, ...[...sources].map(pdf => pdf.destroy())]);
+  });
+}
+if (toolRefinements()) {
+  $('merge-start-over').onclick = startOverJob;
+  $('merge-start-over-result').onclick = startOverJob;
+}
+$('run').onclick = () => task(runJob);
+async function runJob(reviewedBlankPages) {
   let list = pages;
   if (mode === 'extract' || mode === 'delete') {
-    requireSelection();
-    list = pages.filter(page => selection.has(page.id) === (mode === 'extract'));
+    if (!reviewedBlankPages) requireSelection();
+    const chosen = reviewedBlankPages ?? selection;
+    list = pages.filter(page => chosen.has(page.id) === (mode === 'extract'));
   }
   if (mode === 'delete' && !list.length) {
     removePages(selection);
@@ -1831,7 +2034,7 @@ $('run').onclick = () => task(async () => {
   if (mode !== 'extract' || list.length === pages.length) { saved = revision; persisted = 0; clearSession(); }
   status(results.length + ' PDF file(s) ready.');
   showResults();
-});
+}
 
 const exitDialog = document.createElement('dialog');
 exitDialog.setAttribute('aria-label', 'Unsaved changes');
@@ -1994,12 +2197,70 @@ document.addEventListener('keydown', event => {
 });
 
 // ---- Preview of the finished PDF ---------------------------------------------------------------------------
-let previewDoc;
+let previewDoc, mergePreviewObserver, mergePreviewEpoch = 0;
+
+async function releasePreview() {
+  mergePreviewEpoch++;
+  mergePreviewObserver?.disconnect();
+  mergePreviewObserver = undefined;
+  const previous = previewDoc;
+  previewDoc = undefined;
+  try { await previous?.destroy(); } catch { /* already gone */ }
+}
+
+function mergeResultStrip(pdf, box) {
+  const strip = document.createElement('div');
+  strip.className = 'preview-strip merge-result-strip';
+  strip.tabIndex = 0;
+  strip.setAttribute('aria-label', 'Scroll horizontally to preview all ' + pdf.numPages + ' pages');
+  mergePreviewObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const figure = entry.target;
+      figure.toggleAttribute('data-near', entry.isIntersecting);
+      if (!entry.isIntersecting) { figure.firstChild.replaceChildren(); continue; }
+      if (figure.dataset.loading || figure.querySelector('canvas')) continue;
+      figure.dataset.loading = 'true';
+      (async () => {
+        try {
+          const sheet = await pdf.getPage(Number(figure.dataset.number));
+          if (!strip.isConnected || previewDoc !== pdf) return;
+          const base = sheet.getViewport({ scale: 1 });
+          const view = sheet.getViewport({ scale: Math.min(340 / base.width, 440 / base.height) });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.ceil(view.width); canvas.height = Math.ceil(view.height);
+          canvas.setAttribute('aria-label', 'Page ' + figure.dataset.number);
+          await sheet.render({ canvasContext: canvas.getContext('2d'), viewport: view }).promise;
+          if (strip.isConnected && previewDoc === pdf && figure.hasAttribute('data-near')) figure.firstChild.append(canvas);
+        } catch {
+          if (strip.isConnected && previewDoc === pdf && figure.hasAttribute('data-near')) figure.firstChild.textContent = 'Preview unavailable';
+        } finally { delete figure.dataset.loading; }
+      })();
+    }
+  }, { root: strip, rootMargin: '0px 190px' });
+  const figures = document.createDocumentFragment();
+  for (let number = 1; number <= pdf.numPages; number++) {
+    const figure = document.createElement('figure');
+    figure.dataset.number = String(number);
+    const placeholder = document.createElement('div');
+    placeholder.className = 'merge-result-page';
+    const caption = document.createElement('figcaption');
+    caption.textContent = 'Page ' + number;
+    figure.append(placeholder, caption);
+    figures.append(figure);
+    mergePreviewObserver.observe(figure);
+  }
+  strip.append(figures);
+  const initial = Math.min(170, Math.max(108, window.innerWidth * .18));
+  box.append(resultThumbnailZoom(strip, { initial }), strip);
+}
+
 async function showPreview(index) {
   const box = $('result-preview');
   box.replaceChildren();
-  try { await previewDoc?.destroy(); } catch { /* already gone */ }
-  previewDoc = undefined;
+  const released = releasePreview();
+  const epoch = mergePreviewEpoch;
+  await released;
+  if (epoch !== mergePreviewEpoch) return;
   const file = results[index];
   if (!file) return;
   const heading = document.createElement('p');
@@ -2015,7 +2276,17 @@ async function showPreview(index) {
     box.append(choice);
   }
   try {
-    previewDoc = await pdfView(new Uint8Array(await file.arrayBuffer()));
+    const pdf = await pdfView(new Uint8Array(await file.arrayBuffer()));
+    if (epoch !== mergePreviewEpoch) { await pdf.destroy(); return; }
+    previewDoc = pdf;
+    if (toolRefinements()) {
+      mergeResultStrip(pdf, box);
+      const info = document.createElement('p');
+      info.className = 'preview-info';
+      info.textContent = file.name + ' · ' + pdf.numPages + (pdf.numPages === 1 ? ' page' : ' pages');
+      box.append(info);
+      return;
+    }
     const strip = document.createElement('div');
     strip.className = 'preview-strip';
     const shown = Math.min(previewDoc.numPages, 6);
@@ -2037,9 +2308,9 @@ async function showPreview(index) {
     info.className = 'preview-info';
     info.textContent = file.name + ' · ' + previewDoc.numPages + ' page' + (previewDoc.numPages === 1 ? '' : 's')
       + (previewDoc.numPages > shown ? ' (first ' + shown + ' shown)' : '');
-    box.append(strip, info);
+    box.append(resultThumbnailZoom(strip, { initial: 170 }), strip, info);
   } catch {
-    box.hidden = true;
+    if (epoch === mergePreviewEpoch) box.hidden = true;
   }
 }
 setMode(mode);

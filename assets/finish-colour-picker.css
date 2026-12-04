@@ -1,0 +1,11 @@
+/* Reuse the Edit PDF palette; neutralize only the finishing form's native input sizing. */
+body.finish-refinements .finish-form .ff input[type="color"].color-native {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+}
+body.finish-refinements .finish-form .ff .swatch-button {
+  align-self: flex-start;
+  min-height: 32px;
+}

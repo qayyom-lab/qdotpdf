@@ -1,4 +1,5 @@
 // Split PDF: click the scissors between pages (or pick a ready-made mode), review the sections, download the new PDFs.
+import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
 
 const vendor = new URL('./vendor/', import.meta.url);
@@ -42,7 +43,7 @@ const sizeText = bytes => bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1
 const range = (from, to) => (from === to ? String(from) : from + '–' + to);
 
 const state = { file: null, bytes: null, count: 0, mode: 'cuts', every: 2, cuts: new Set(), names: new Map(), open: null, thumbs: [] };
-let renderDoc, resultUrls = [], resultObserver, busy = false;
+let renderDoc, resultUrls = [], resultObserver, busy = false, downloaded = false;
 
 // ---- sections ---------------------------------------------------------------------------------
 function derivedCuts(mode) {
@@ -73,14 +74,15 @@ function sections() {
 const sectionOf = page => sections().findIndex(section => section.pages.includes(page));
 const cleanName = text => text.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\.pdf$/i, '').trim().slice(0, 120);
 const baseName = () => state.file.name.replace(/\.pdf$/i, '');
-const defaultName = section => baseName() + '-' + section.file;
+const defaultName = section => 'split_' + (cleanName(baseName()) || 'document') + '-' + section.file;
 function fileNames(list) {
-  const used = new Map();
+  const used = new Set();
   return list.map(section => {
-    let name = cleanName(state.names.get(section.key) || '') || defaultName(section);
-    const seen = used.get(name.toLowerCase()) || 0;
-    used.set(name.toLowerCase(), seen + 1);
-    return (seen ? name + ' (' + (seen + 1) + ')' : name) + '.pdf';
+    const stem = cleanName(state.names.get(section.key) || '') || defaultName(section);
+    let name = stem, count = 2;
+    while (used.has(name.toLowerCase())) name = stem + ' (' + count++ + ')';
+    used.add(name.toLowerCase());
+    return name + '.pdf';
   });
 }
 
@@ -96,13 +98,16 @@ function build() {
   const changeInput = h('input', { type: 'file', accept: '.pdf,application/pdf', hidden: true, onchange: () => pickFile(changeInput) });
   ui = {
     file: h('div', { class: 'sp-fileline' }),
+    controls: h('div', { class: 'sp-job-controls job-reset-group', 'aria-label': 'Current job' },
+      h('button', { type: 'button', class: 'btn btn-secondary sp-reset', 'data-job-reset': '', onclick: resetSplit }, 'Reset'),
+      h('button', { type: 'button', class: 'btn btn-secondary', 'data-job-start-over': '', onclick: startOverSplit }, 'Start Over')),
     modes: h('div', { class: 'sp-modes', role: 'radiogroup', 'aria-label': 'Split method' }, MODES.map(([id, title, hint]) =>
       h('button', { type: 'button', class: 'sp-mode', role: 'radio', 'data-mode': id, onclick: () => setMode(id) }, h('span', { class: 'sp-mode-icon', html: MODE_ICONS[id] }),
         h('span', { class: 'sp-mode-text' }, h('strong', { text: title }), h('small', { text: hint }))))),
     every: h('label', { class: 'sp-every', hidden: true }, 'Start a new file every ', h('input', { type: 'number', id: 'sp-n', min: 1, value: 2, 'aria-label': 'Pages per file',
       oninput: event => { state.every = Math.max(1, parseInt(event.target.value, 10) || 1); refresh(); } }), ' pages'),
     help: h('p', { class: 'sp-help' }),
-    zoom: h('label', { class: 'sp-zoom' }, h('span', { text: 'Zoom' }), h('input', { type: 'range', min: 100, max: 300, value: 160, 'aria-label': 'Thumbnail size',
+    zoom: h('label', { class: 'sp-zoom qdot-thumb-zoom' }, h('span', { text: 'Zoom' }), h('input', { type: 'range', min: 100, max: 300, value: matchMedia('(max-width: 560px)').matches ? 120 : 160, 'aria-label': 'Thumbnail zoom', 'aria-controls': 'sp-grid',
       oninput: event => root.style.setProperty('--sp-w', event.target.value + 'px') })),
     grid: h('div', { id: 'sp-grid', class: 'sp-grid' }),
     card: h('div', { id: 'sp-card', class: 'sp-card', role: 'dialog', 'aria-label': 'Section details', hidden: true }),
@@ -112,13 +117,30 @@ function build() {
   };
   ui.changeInput = changeInput;
   const work = h('div', { id: 'sp-work', hidden: true },
-    ui.file, ui.modes, h('div', { class: 'sp-options' }, ui.every, ui.help, ui.zoom),
+    h('div', { class: 'sp-job-top' }, ui.file, ui.controls), ui.modes, h('div', { class: 'sp-options' }, ui.every, ui.help, ui.zoom),
     h('div', { class: 'sp-wrap', id: 'sp-wrap' }, ui.grid, ui.card),
     h('section', { class: 'sp-summary', 'aria-label': 'Files that will be created' }, h('h2', { id: 'sp-count' }), ui.list, h('div', { class: 'sp-actions' }, ui.run)));
   root.append(work, status, ui.done);
   ui.work = work;
   pick.disabled = false;
   pick.onchange = () => pickFile(pick);
+  const drop = document.getElementById('drop');
+  const dragLabel = (() => {
+    const existing = drop.querySelector('.qdot-drop-title, p');
+    return existing || drop.appendChild(h('p', { text: 'Drop a PDF here' }));
+  })();
+  const originalDropText = dragLabel.textContent;
+  const highlight = on => {
+    drop.classList.toggle('sp-drop-active', on);
+    dragLabel.textContent = on ? 'Drop PDF here' : originalDropText;
+  };
+  drop.addEventListener('dragover', event => {
+    if (event.dataTransfer?.types.includes('Files') && !busy) {
+      event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; highlight(true);
+    }
+  });
+  drop.addEventListener('dragleave', event => { if (!drop.contains(event.relatedTarget)) highlight(false); });
+  drop.addEventListener('drop', () => highlight(false));
   for (const name of ['dragover', 'dragenter']) document.addEventListener(name, event => { if (event.dataTransfer?.types.includes('Files')) event.preventDefault(); });
   document.addEventListener('drop', event => { if (!event.dataTransfer?.files.length) return; event.preventDefault(); load(event.dataTransfer.files[0]); });
   document.addEventListener('keydown', event => { if (event.key === 'Escape' && state.open !== null) closeCard(); });
@@ -132,6 +154,7 @@ function pickFile(input) {
 }
 
 function clearResult() {
+  downloaded = false;
   document.body.classList.remove('qdot-job-complete');
   ui.done.hidden = true;
   resultObserver?.disconnect(); resultObserver = undefined;
@@ -146,6 +169,42 @@ function backToSplitting() {
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
+function editedSplit() {
+  return state.mode !== 'cuts' || state.cuts.size > 0 || state.every !== 2
+    || [...state.names.values()].some(name => name.trim());
+}
+function resetSplit() {
+  if (busy || !state.file || !editedSplit()) return;
+  if (!confirm('Reset the cuts, split method and output names? Your PDF will stay loaded.')) return;
+  closeCard();
+  Object.assign(state, { mode: 'cuts', every: 2, cuts: new Set(), names: new Map() });
+  ui.every.querySelector('input').value = 2;
+  setMode('cuts');
+}
+function startOverSplit() {
+  if (busy || !state.file) return;
+  if ((ui.done.hidden ? editedSplit() : !downloaded)
+      && !confirm('Start over? This clears the current split job.')) return;
+  clearResult();
+  closeCard();
+  observer?.disconnect();
+  queue = [];
+  const previous = renderDoc;
+  renderDoc = undefined;
+  previous?.destroy().catch(() => {});
+  Object.assign(state, { file: null, bytes: null, count: 0, mode: 'cuts', every: 2,
+    cuts: new Set(), names: new Map(), open: null, thumbs: [] });
+  ui.grid.replaceChildren(); ui.list.replaceChildren(); ui.file.replaceChildren();
+  ui.every.querySelector('input').value = 2;
+  const zoom = ui.zoom.querySelector('input');
+  zoom.value = zoom.defaultValue;
+  root.style.removeProperty('--sp-w');
+  ui.work.hidden = true; start.hidden = false;
+  document.body.classList.remove('has-files');
+  say('');
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  document.getElementById('pick').focus({ preventScroll: true });
+}
 async function load(file) {
   if (!file || busy) return;
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { say('Please choose a PDF file.', 'error'); return; }
@@ -160,10 +219,11 @@ async function load(file) {
     const wasComplete = document.body.classList.contains('qdot-job-complete');
     clearResult();
     if (renderDoc) renderDoc.destroy().catch(() => {});
-    Object.assign(state, { file, bytes, count: doc.getPageCount(), cuts: new Set(), names: new Map(), open: null, mode: 'cuts' });
+    Object.assign(state, { file, bytes, count: doc.getPageCount(), cuts: new Set(), names: new Map(), open: null, mode: 'cuts', every: 2 });
+    ui.every.querySelector('input').value = 2;
     renderDoc = await openForRender(bytes).catch(() => null);
     ui.file.replaceChildren(h('span', { text: 'Selected: ' }), h('strong', { text: file.name }), h('span', { class: 'sp-dim', text: ' · ' + state.count + ' pages · ' + sizeText(bytes.length) }),
-      h('label', { class: 'link-button' }, 'Change file', ui.changeInput));
+      h('label', { class: 'link-button sp-change-file' }, 'Change file', ui.changeInput));
     start.hidden = true; ui.work.hidden = false;
     document.body.classList.add('has-files');
     say(''); buildGrid(); setMode('cuts');
@@ -183,12 +243,17 @@ function buildGrid() {
   state.thumbs = [];
   for (let page = 1; page <= state.count; page++) {
     const canvas = h('canvas', { class: 'sp-canvas', 'aria-hidden': 'true' });
-    const thumb = h('div', { class: 'sp-thumb' }, canvas);
+    const thumb = h('div', { class: 'sp-thumb', ondblclick: event => {
+      event.stopPropagation();
+      previewSplitPage(page);
+    } }, canvas);
     const pageBox = h('div', { class: 'sp-page', tabindex: 0, role: 'button', 'data-page': page, 'aria-label': 'Page ' + page + '. Click to name this section\'s file.',
       onclick: () => openCard(page), onkeydown: event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openCard(page); } },
       onmouseenter: () => hot(page, true), onmouseleave: () => hot(page, false), onfocus: () => hot(page, true), onblur: () => hot(page, false) },
       h('span', { class: 'sp-num', text: 'Page ' + page }), thumb, h('small', { class: 'sp-section-name' }));
-    const cell = h('div', { class: 'sp-cell', 'data-page': page }, pageBox);
+    const cell = h('div', { class: 'sp-cell', 'data-page': page }, pageBox,
+      h('button', { type: 'button', class: 'sp-preview-toggle', 'aria-label': 'Preview page ' + page,
+        title: 'Full-page preview', onclick: () => previewSplitPage(page) }, '⌕'));
     if (page < state.count) cell.append(h('div', { class: 'sp-cut', 'data-after': page },
       h('button', { type: 'button', class: 'sp-scissors', 'aria-label': 'Cut after page ' + page, 'aria-pressed': 'false', onclick: event => { event.stopPropagation(); toggleCut(page); }, html: SCISSORS })));
     ui.grid.append(cell);
@@ -279,6 +344,29 @@ function refresh() {
   else say('');
 }
 
+async function previewSplitPage(number) {
+  if (!renderDoc || busy) return;
+  const source = renderDoc;
+  closeCard();
+  const canvas = h('canvas', { 'aria-label': 'Page ' + number });
+  const dialog = h('dialog', { class: 'sp-full-preview', 'aria-label': 'Full-page preview' });
+  const close = h('button', { type: 'button', class: 'btn btn-secondary', 'aria-label': 'Close preview', onclick: () => dialog.close() }, 'Close');
+  dialog.append(h('div', { class: 'sp-full-preview-head' }, h('strong', { text: 'Page ' + number }), close), canvas);
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+  try {
+    const sheet = await source.getPage(number);
+    if (!dialog.open || source !== renderDoc) return;
+    const base = sheet.getViewport({ scale: 1 });
+    const viewport = sheet.getViewport({ scale: Math.min(1200 / base.width, 1500 / base.height) });
+    canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+    await sheet.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+  } catch {
+    if (dialog.open) dialog.append(h('p', { text: 'Page preview unavailable.' }));
+  }
+}
+
 // ---- section card (name + page range) ---------------------------------------------------------
 function openCard(page) {
   const list = sections();
@@ -355,7 +443,9 @@ function makeZip(files) {
 function showResult(outputs) {
   resultObserver?.disconnect(); resultObserver = undefined;
   resultUrls.forEach(url => URL.revokeObjectURL(url)); resultUrls = [];
-  const link = (href, name, text, primary) => h('a', { class: primary ? 'download' : 'sp-link', href, download: name, text });
+  const link = (href, name, text, primary) => h('a', {
+    class: primary ? 'download' : 'sp-link', href, download: name, text, onclick: () => { downloaded = true; }
+  });
   const rows = outputs.map(output => {
     const url = URL.createObjectURL(new Blob([output.bytes], { type: 'application/pdf' })); resultUrls.push(url);
     const strip = h('div', { class: 'sp-result-pages', tabindex: 0, role: 'region', 'aria-label': 'Pages in ' + output.name + '. Scroll horizontally to view every page.' });
@@ -369,11 +459,13 @@ function showResult(outputs) {
   const heading = h('h2', { tabindex: -1, text: outputs.length > 1 ? outputs.length + ' PDFs are ready!' : 'PDF ready!' });
   const head = [h('div', { class: 'tick', 'aria-hidden': 'true', text: '✓' }), heading];
   const zipUrl = outputs.length > 1 ? URL.createObjectURL(makeZip(outputs)) : null; if (zipUrl) resultUrls.push(zipUrl);
+  const resultPages = h('div', { class: 'sp-results' }, rows);
   ui.done.replaceChildren(...head,
-    zipUrl ? h('div', { class: 'finish-downloads' }, link(zipUrl, baseName() + '-split.zip', 'Download all as ZIP', true)) : null,
-    h('div', { class: 'sp-results' }, rows),
+    zipUrl ? h('div', { class: 'finish-downloads' }, link(zipUrl, 'split_' + (cleanName(baseName()) || 'document') + '.zip', 'Download all as ZIP', true)) : null,
+    resultThumbnailZoom(resultPages, { initial: 112 }), resultPages,
     h('p', { class: 'done-note', text: 'Your original file was not changed. Nothing was uploaded; the PDFs were made on this device.' }),
     h('button', { type: 'button', class: 'btn btn-secondary', onclick: backToSplitting }, 'Back to splitting'),
+    h('button', { type: 'button', class: 'btn btn-secondary', 'data-job-start-over': '', onclick: startOverSplit }, 'Start Over'),
     h('a', { class: 'btn btn-primary', href: 'index.html', text: 'Back to all tools' }));
   ui.done.hidden = false;
   document.body.classList.add('qdot-job-complete');

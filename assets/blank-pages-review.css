@@ -1,0 +1,29 @@
+.blank-review {
+  width: min(720px, calc(100% - 24px));
+  max-height: min(85dvh, 720px);
+  padding: clamp(14px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  overflow: auto;
+}
+.blank-review::backdrop { background: #102b3d80; }
+.blank-review h2, .blank-review h3 { margin: 0 0 10px; }
+.blank-review p { margin: 8px 0; }
+.blank-review-progress { color: var(--ink-2); min-height: 1.4em; }
+.blank-review-body { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(0, 1.25fr); gap: 12px; }
+.blank-review-list { grid-column: 1; margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; max-height: 40dvh; overflow: auto; align-content: start; }
+.blank-review-list li { display: flex; gap: 8px; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.blank-review-list label { display: flex; align-items: center; gap: 4px; min-height: 36px; }
+.blank-review-list input { width: 18px; height: 18px; accent-color: var(--accent); }
+.blank-review-preview { grid-column: 2; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.blank-review-preview canvas { display: block; width: min(100%, 240px); height: auto; max-height: 35dvh; margin: 0 auto; object-fit: contain; }
+.blank-review-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.blank-review button { min-height: 36px; cursor: pointer; }
+.blank-review button:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 520px) {
+  .blank-review-body { grid-template-columns: minmax(0, 1fr); }
+  .blank-review-preview { grid-column: 1; }
+  .blank-review-list { max-height: 25dvh; }
+}

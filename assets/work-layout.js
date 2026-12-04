@@ -1,3 +1,4 @@
+import { thumbnailZoom } from './thumbnail-zoom.js';
 import { icon } from './icons.js';
 export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   const $ = get;
@@ -86,7 +87,10 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   editorTop.prepend(actionRow, options);
   const rail = element('nav', 'edit-pages-rail');
   rail.setAttribute('aria-label', 'Document pages');
-  rail.append(element('h2', '', 'Pages'));
+  const smallRail = matchMedia('(max-width: 760px)').matches;
+  const railZoom = thumbnailZoom($('pages'), { name: 'Editor thumbnail zoom', initial: smallRail ? 49 : 72, min: 26, max: smallRail ? 52 : 96 });
+  railZoom.classList.add('edit-rail-zoom');
+  rail.append(element('h2', '', 'Pages'), railZoom);
   editorBody.prepend(rail);
 
   const footer = element('div', 'edit-footer');

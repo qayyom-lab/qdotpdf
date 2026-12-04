@@ -1,0 +1,60 @@
+/* Arrangement and editor controls; Split and the converters keep their own layouts. */
+body[data-visual-refinements]:not([data-mode='workspace']).has-files main {
+  max-width: 1840px;
+}
+body[data-visual-refinements] #controls .toolbar { flex-wrap: wrap; }
+body[data-visual-refinements] #toolbar-actions { display: contents; }
+body[data-visual-refinements] #controls .toolbar #merge-start-over { margin-inline-start: auto; }
+body[data-visual-refinements] #controls .toolbar #add-pages:not([hidden]) {
+  background: var(--brand); color: var(--on-brand); border-color: var(--brand);
+}
+body[data-visual-refinements] #overflow-actions button { text-align: start; }
+body[data-visual-refinements] #merge-start-over-result,
+body[data-visual-refinements] #editor-start-over {
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line-input);
+}
+body[data-visual-refinements] :is(#merge-start-over-result, #editor-start-over):hover { background: var(--hover); }
+body[data-visual-refinements]:not([data-layout='editor']) #pages:not(.list-view) {
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--thumb, 104px), calc((100% - 112px) / 15))), 1fr));
+}
+body[data-visual-refinements]:not([data-layout='editor']) #pages:not(.list-view) .thumb {
+  display: flex; flex-direction: column; padding: clamp(5px, .55vw, 9px);
+}
+body[data-visual-refinements]:not([data-layout='editor']) #pages:not(.list-view) .thumb > label {
+  font-size: .68rem; align-items: center; white-space: nowrap; gap: 2px;
+}
+body[data-visual-refinements] #pages:not(.list-view) .source-badge {
+  flex: none; margin-inline-start: 0; padding-inline: 3px;
+}
+body[data-visual-refinements] #pages:not(.list-view) .card-actions { margin-top: auto; }
+body[data-visual-refinements] #pages:not(.list-view) .card-actions button {
+  min-width: 22px; min-height: 25px; padding: 2px 4px;
+}
+body[data-visual-refinements] #pages .thumb[draggable='true'] .thumbnail-preview { cursor: grab; }
+body[data-visual-refinements] #pages .thumb[draggable='true'] .thumbnail-preview:active { cursor: grabbing; }
+body[data-visual-refinements] #pages .thumb[draggable='false'] .thumbnail-preview { cursor: pointer; }
+body[data-visual-refinements] :is(.merge-add-tile, .tool-start-screen #drop).merge-drop-active {
+  background: var(--accent-soft-2); border-color: var(--brand); outline: 2px solid var(--brand); outline-offset: -2px;
+}
+body[data-visual-refinements] .edit-pages-rail .merge-add-tile {
+  width: 100%; min-height: 69px; margin-block: 6px; gap: 3px;
+}
+body[data-visual-refinements] .edit-pages-rail .merge-add-tile svg { width: 24px; }
+body[data-visual-refinements] .edit-pages-rail .merge-add-tile strong { font-size: .64rem; }
+body[data-visual-refinements] .edit-pages-rail .merge-add-tile small { display: none; }
+@media (max-width: 640px) {
+  body[data-visual-refinements] .edit-titlebar { grid-template-columns: minmax(60px, auto) minmax(0, 1fr); }
+  body[data-visual-refinements] .edit-filename { display: none; }
+  body[data-visual-refinements] .edit-title-actions { flex-wrap: wrap; gap: 3px; }
+  body[data-visual-refinements] .edit-title-actions button { padding-inline: 6px; font-size: .7rem; }
+  body[data-visual-refinements] .edit-title-actions .edit-exit { padding-inline: 4px; }
+}
+@media (pointer: coarse) {
+  body[data-visual-refinements]:not([data-layout='editor']) #pages:not(.list-view) {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(116px, var(--thumb, 104px), calc((100% - 112px) / 15))), 1fr));
+  }
+  body[data-visual-refinements]:not([data-layout='editor']) #pages:not(.list-view) .card-actions button {
+    min-width: 30px; min-height: 33px;
+  }
+}

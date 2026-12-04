@@ -1,6 +1,8 @@
 // Local conversion tools. PDF.js renders/extracts; pdf-lib creates and adjusts PDFs.
+import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
 import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
+import { isFileDrag, emphasizeDrop, paintPdfPage, lazyPaint, showConversionPreview, rangeText } from './conversion-refinements.js';
 
 const vendor = new URL('./vendor/', import.meta.url);
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
@@ -62,8 +64,37 @@ const formContent = () => {
 const state = { files: [], primary: null, bytes: null, pageCount: 0, currentPage: 1, cropRects: [], sharedCrop: { x: 0, y: 0, w: 1, h: 1 } };
 const pick = h('input', { type: 'file', id: 'pick', accept: config.accept, multiple: config.multiple || false, disabled: true });
 const drop = h('div', { id: 'drop' }, h('label', { class: 'pick' }, kind === 'images' ? 'Choose images' : kind === 'textpdf' ? 'Choose a text file (optional)' : 'Choose PDF', pick), h('p', { text: 'or drop files here' }));
-const info = h('div', { class: 'finish-file', hidden: true });
+const info = h('div', { class: 'finish-file conversion-toolbar', hidden: true });
+const makeButton = (text, onClick, attrs = {}) => h('button', { type: 'button', class: 'btn btn-secondary', text, onclick: onClick, ...attrs });
+const changePick = h('input', { type: 'file', accept: config.accept, multiple: config.multiple || false, hidden: true });
+const addPick = h('input', { type: 'file', accept: config.accept, multiple: true, hidden: true });
+const thumbTitle = h('h2', { text: kind === 'images' ? 'Image order' : kind === 'textpdf' ? 'PDF preview' : 'Page thumbnails' });
+const thumbStatus = h('p', { role: 'status' });
+const thumbGrid = h('div', { class: ['crop', 'resize'].includes(kind) ? 'conversion-strip' : 'conversion-grid', 'aria-label': 'Thumbnails' });
+if (thumbGrid.classList.contains('conversion-strip')) thumbGrid.tabIndex = 0;
+const thumbPanel = h('section', { class: 'conversion-thumb-panel', hidden: true, 'aria-label': 'Conversion thumbnails' });
+const thumbHead = h('div', { class: 'conversion-thumb-head' }, thumbTitle);
 const options = h('form', { class: 'finish-form', hidden: true }, ...formContent());
+const imageSelection = new Set();
+const hasSelectionTools = !!fields.range || kind === 'images';
+const rangeMaster = hasSelectionTools ? h('input', { type: 'checkbox', 'aria-label': kind === 'images' ? 'Select all images' : 'Select all pages' }) : null;
+const rangeCount = hasSelectionTools ? h('span', { role: 'status', class: 'conversion-selection-count' }) : null;
+const rangeClear = hasSelectionTools ? makeButton('Clear', () => {
+  setSelectionAll(false);
+  rangeMaster.focus();
+}, { class: 'conversion-selection-clear' }) : null;
+if (rangeMaster) rangeMaster.onchange = () => setSelectionAll(rangeMaster.checked);
+function setSelectionAll(selectAll) {
+  if (kind === 'images') {
+    imageSelection.clear();
+    if (selectAll) state.files.forEach(file => imageSelection.add(file));
+    syncImageChecks();
+    return;
+  }
+  fields.range.value = selectAll ? '' : 'none';
+  syncRangeChecks();
+}
+thumbPanel.append(thumbHead, thumbStatus, thumbGrid);
 const run = h('button', { type: 'submit', class: 'btn btn-primary finish-run', hidden: true }, config.action);
 const status = h('p', { id: 'finish-status', role: 'status', 'aria-live': 'polite' });
 const done = h('section', { id: 'finish-done', hidden: true });
@@ -83,15 +114,23 @@ const previewPanel = ['crop', 'resize'].includes(kind) ? h('section', { class: '
 const workspace = h('div', { class: previewPanel ? 'finish-workspace with-live-preview' : 'finish-workspace' }, options, previewPanel);
 workspace.hidden = true;
 if (kind === 'textpdf') {
-  drop.append(h('button', { type: 'button', class: 'btn btn-secondary', text: 'Type or paste text', onclick: () => {
-    options.hidden = run.hidden = workspace.hidden = false;
-    drop.hidden = true;
-    root.classList.add('has-job-file');
-    document.body.classList.add('has-files');
+  drop.append(makeButton('Type or paste text', () => {
+    showInput();
     fields.text.focus();
-  } }));
+  }));
 }
-options.append(h('div', { class: 'bar' }, run)); root.append(drop, info, workspace, status, done);
+options.append(h('div', { class: 'bar' }, run));
+if (kind === 'textpdf') thumbHead.append(makeButton('Preview PDF', refreshTextPreview));
+if (rangeMaster) {
+  thumbHead.prepend(h('div', { class: 'conversion-selection-tools' },
+    h('label', { class: 'conversion-master-label' }, rangeMaster, document.createTextNode('Select all')),
+    rangeCount, rangeClear));
+}
+const inputZoomDefault = thumbGrid.classList.contains('conversion-strip') ? 112 : matchMedia('(pointer: coarse)').matches ? 116 : 102;
+thumbHead.append(thumbnailZoom(thumbGrid, { initial: inputZoomDefault, min: 88 }));
+root.append(drop, info, workspace, thumbPanel, status, done);
+if (previewPanel) previewPanel.append(thumbPanel);
+emphasizeDrop(drop, kind === 'images' ? 'Drop images here' : kind === 'textpdf' ? 'Drop a text file here' : 'Drop PDF here');
 const fail = text => { status.textContent = text; status.classList.add('error'); };
 const setStatus = text => { status.textContent = text || ''; status.classList.remove('error'); };
 const sizeText = bytes => bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / 1048576).toFixed(bytes < 10485760 ? 2 : 1) + ' MB';
@@ -145,6 +184,7 @@ async function renderDoneThumbnails(pdf, strip) {
 const pageRange = (text, count) => {
   const selected = new Set(), value = String(text || '').trim();
   if (!value || /^all$/i.test(value)) { for (let n = 1; n <= count; n++) selected.add(n); return selected; }
+  if (/^none$/i.test(value)) return selected;
   for (const part of value.split(',')) {
     const match = part.trim().match(/^(\d+)\s*(?:-\s*(\d+))?$/);
     if (!match) throw Error('Pages: enter numbers such as 1-3, 5, or leave empty for all pages.');
@@ -192,7 +232,9 @@ async function imageCanvas(file) {
 function fileBlob(name, blob) { return { name, blob }; }
 
 const fullCrop = () => ({ x: 0, y: 0, w: 1, h: 1 });
-let sourcePdf, resizePdf, resizeTimer, resizeToken = 0, dragCrop, drawNewCrop = true, doneOutputPdf, donePreviewObserver;
+let sourcePdf, resizeTimer, resizeToken = 0, cropToken = 0, dragCrop, drawNewCrop = true, doneOutputPdf, donePreviewObserver;
+let clearThumbnailObserver = () => {}, textPreviewPdf, textPreviewToken = 0, imageStartOrder = [], startSettings = {};
+let resultUrls = [], imageUrls = new Map(), working = false, fileToken = 0, thumbEpoch = 0;
 function currentCrop() {
   return fields.cropMode?.value === 'shared' ? state.sharedCrop : (state.cropRects[state.currentPage - 1] || fullCrop());
 }
@@ -213,47 +255,56 @@ function drawCropSelection() {
 }
 async function updateCropReadout() {
   if (kind !== 'crop' || !sourcePdf) return;
-  const page = await sourcePdf.getPage(state.currentPage), unit = page.getViewport({ scale: 1 }), rect = currentCrop();
+  const pdf = sourcePdf, number = state.currentPage;
+  const page = await pdf.getPage(number), unit = page.getViewport({ scale: 1 }), rect = currentCrop();
+  if (pdf !== sourcePdf || number !== state.currentPage) return;
   const wmm = unit.width * rect.w * 25.4 / 72, hmm = unit.height * rect.h * 25.4 / 72;
   cropReadout.textContent = Math.round(wmm) + ' × ' + Math.round(hmm) + ' mm crop area. Drag inside the box to move it; drag a handle to resize.';
 }
 async function renderCropPreview() {
   if (!sourcePdf) return;
-  const page = await sourcePdf.getPage(state.currentPage), unit = page.getViewport({ scale: 1 });
-  const scale = Math.min(760 / unit.width, 900 / unit.height) * (window.devicePixelRatio || 1);
-  const viewport = page.getViewport({ scale });
-  previewCanvas.width = Math.ceil(viewport.width); previewCanvas.height = Math.ceil(viewport.height);
-  await page.render({ canvasContext: previewCanvas.getContext('2d'), viewport, background: '#ffffff' }).promise;
-  previewPageLabel.textContent = 'Page ' + state.currentPage + ' of ' + state.pageCount;
-  previewPrevious.disabled = state.currentPage <= 1; previewNext.disabled = state.currentPage >= state.pageCount;
-  drawCropSelection(); await updateCropReadout();
-  previewStatus.textContent = fields.cropMode.value === 'shared' ? 'This crop will be used on every page.' : 'Adjust this page, then move through the document to crop other pages.';
+  const token = ++cropToken, pdf = sourcePdf, number = state.currentPage;
+  const canvas = document.createElement('canvas');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  try {
+    await paintPdfPage(pdf, number, canvas, 760 * dpr, 900 * dpr);
+    if (token !== cropToken || pdf !== sourcePdf) return;
+    commitLiveCanvas(canvas, number, pdf.numPages);
+    drawCropSelection();
+    await updateCropReadout();
+    if (token !== cropToken) return;
+    previewStatus.textContent = fields.cropMode.value === 'shared' ? 'This crop will be used on every page.' : 'Adjust this page, then move through the document to crop other pages.';
+  } catch (error) { if (token === cropToken) previewStatus.textContent = error.message || 'Preview unavailable.'; }
+}
+function commitLiveCanvas(canvas, number, count) {
+  previewCanvas.width = canvas.width; previewCanvas.height = canvas.height;
+  previewCanvas.getContext('2d').drawImage(canvas, 0, 0);
+  previewPageLabel.textContent = 'Page ' + number + ' of ' + count;
+  previewPrevious.disabled = number <= 1; previewNext.disabled = number >= count;
+  syncCurrentPage();
 }
 async function renderResizePreview() {
   if (!state.bytes) return;
-  const token = ++resizeToken;
+  const token = ++resizeToken, number = state.currentPage;
   previewStatus.textContent = 'Updating resized preview…';
+  let doc;
   try {
     const result = await process(window.PDFLib, state.bytes, () => {});
     if (token !== resizeToken) return;
-    const doc = await viewPdf(new Uint8Array(await result.blob.arrayBuffer()));
-    if (token !== resizeToken) { await doc.destroy(); return; }
-    const old = resizePdf; resizePdf = doc;
-    state.currentPage = Math.min(state.currentPage, doc.numPages);
-    const page = await doc.getPage(state.currentPage), unit = page.getViewport({ scale: 1 });
-    const scale = Math.min(620, previewCanvas.parentElement.clientWidth || 620) / unit.width * (window.devicePixelRatio || 1);
-    const viewport = page.getViewport({ scale });
-    previewCanvas.width = Math.ceil(viewport.width); previewCanvas.height = Math.ceil(viewport.height);
-    await page.render({ canvasContext: previewCanvas.getContext('2d'), viewport }).promise;
-    previewPageLabel.textContent = 'Page ' + state.currentPage + ' of ' + doc.numPages;
-    previewPrevious.disabled = state.currentPage <= 1; previewNext.disabled = state.currentPage >= doc.numPages;
+    doc = await viewPdf(new Uint8Array(await result.blob.arrayBuffer()));
+    if (token !== resizeToken) return;
+    const canvas = document.createElement('canvas');
+    const size = Math.min(620, previewCanvas.parentElement.clientWidth || 620) * Math.min(window.devicePixelRatio || 1, 2);
+    await paintPdfPage(doc, Math.min(number, doc.numPages), canvas, size, size * 1.7);
+    if (token !== resizeToken) return;
+    commitLiveCanvas(canvas, number, doc.numPages);
     previewStatus.textContent = 'Preview reflects the selected page size and fit settings.';
-    if (old) await old.destroy();
-  } catch (error) { previewStatus.textContent = error.message || 'Preview unavailable.'; }
+  } catch (error) { if (token === resizeToken) previewStatus.textContent = error.message || 'Preview unavailable.'; }
+  finally { await doc?.destroy().catch(() => {}); }
 }
 function scheduleResizePreview() {
   if (kind !== 'resize' || !state.bytes) return;
-  clearTimeout(resizeTimer); resizeTimer = setTimeout(renderResizePreview, 350);
+  ++resizeToken; clearTimeout(resizeTimer); resizeTimer = setTimeout(renderResizePreview, 140);
 }
 function setupCropInteraction() {
   if (kind !== 'crop') return;
@@ -298,10 +349,12 @@ function setupCropInteraction() {
 
 async function process(PDFLib, bytes, setProgress) {
   if (kind === 'images') {
+    const files = state.files.filter(file => imageSelection.has(file));
+    if (!files.length) throw Error('Choose at least one image to convert.');
     const doc = await PDFLib.PDFDocument.create(), margin = mm(fields.margin.value), orientation = fields.orientation.value;
-    for (let i = 0; i < state.files.length; i++) {
-      setProgress('Adding image ' + (i + 1) + ' of ' + state.files.length + '.');
-      const canvas = await imageCanvas(state.files[i]);
+    for (let i = 0; i < files.length; i++) {
+      setProgress('Adding image ' + (i + 1) + ' of ' + files.length + '.');
+      const canvas = await imageCanvas(files[i]);
       let width, height;
       if (fields.size.value === 'image') { width = canvas.width * 0.75 + margin * 2; height = canvas.height * 0.75 + margin * 2; }
       else { [width, height] = pageSizes[fields.size.value]; if (orientation === 'landscape') [width, height] = [height, width]; }
@@ -313,7 +366,7 @@ async function process(PDFLib, bytes, setProgress) {
       const embedded = await doc.embedJpg(jpg);
       page.drawImage(embedded, { x: (width - scaledW) / 2, y: (height - scaledH) / 2, width: scaledW, height: scaledH });
     }
-    return fileBlob(baseName(state.files[0]) + '-converted.pdf', new Blob([await doc.save()], { type: 'application/pdf' }));
+    return fileBlob('converted_' + baseName(state.primary || files[0]) + '.pdf', new Blob([await doc.save()], { type: 'application/pdf' }));
   }
   if (kind === 'textpdf') {
     const text = fields.text.value;
@@ -321,7 +374,7 @@ async function process(PDFLib, bytes, setProgress) {
     const [w, hgt] = pageSizes[fields.size.value], margin = mm(fields.margin.value), fontSize = Number(fields.fontSize.value) || 12;
     if (margin * 2 >= Math.min(w, hgt) || fontSize < 6 || fontSize > 48) throw Error('Check the page margins and font size.');
     const doc = await PDFLib.PDFDocument.create(), font = await doc.embedFont(PDFLib.StandardFonts.Helvetica), maxWidth = w - margin * 2;
-    try { font.encodeText(text); } catch { throw Error('The selected standard font cannot encode some characters. Remove unsupported scripts or emoji and try again.'); }
+    try { font.encodeText(text.replace(/[\r\n\t]/g, ' ')); } catch { throw Error('The selected standard font cannot encode some characters. Remove unsupported scripts or emoji and try again.'); }
     const lines = [];
     for (const paragraph of text.replace(/\r/g, '').split('\n')) {
       if (!paragraph) { lines.push(''); continue; }
@@ -343,7 +396,7 @@ async function process(PDFLib, bytes, setProgress) {
       const page = doc.addPage([w, hgt]);
       lines.slice(start, start + perPage).forEach((line, i) => { if (line) page.drawText(line, { x: margin, y: hgt - margin - fontSize - i * lineHeight, size: fontSize, font }); });
     }
-    return fileBlob((state.primary ? baseName(state.primary) : 'text') + '-converted.pdf', new Blob([await doc.save()], { type: 'application/pdf' }));
+    return fileBlob('converted_' + (state.primary ? baseName(state.primary) : 'text') + '.pdf', new Blob([await doc.save()], { type: 'application/pdf' }));
   }
   if (kind === 'crop') {
     const source = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false });
@@ -375,7 +428,7 @@ async function process(PDFLib, bytes, setProgress) {
         canvas.width = canvas.height = cut.width = cut.height = 0;
       }
     } finally { await sourceView.destroy(); }
-    return fileBlob(baseName(state.primary) + '-cropped.pdf', new Blob([await output.save()], { type: 'application/pdf' }));
+    return fileBlob('cropped_' + baseName(state.primary) + '.pdf', new Blob([await output.save()], { type: 'application/pdf' }));
   }
   if (kind === 'resize') {
     const source = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false });
@@ -390,10 +443,11 @@ async function process(PDFLib, bytes, setProgress) {
       const drawW = item.width * scale, drawH = item.height * scale, page = output.addPage([width, height]);
       page.drawPage(item, { x: (width - drawW) / 2, y: (height - drawH) / 2, width: drawW, height: drawH });
     }
-    return fileBlob(baseName(state.primary) + '-resized.pdf', new Blob([await output.save()], { type: 'application/pdf' }));
+    return fileBlob('resized_' + baseName(state.primary) + '.pdf', new Blob([await output.save()], { type: 'application/pdf' }));
   }
   if (kind === 'text') {
-    const pdf = await viewPdf(bytes), selected = pageRange(fields.range.value, pdf.numPages), pages = [];
+    const selected = pageRange(fields.range.value, state.pageCount);
+    const pdf = await viewPdf(bytes), pages = [];
     try {
       for (let n = 1; n <= pdf.numPages; n++) {
         if (!selected.has(n)) continue;
@@ -410,9 +464,10 @@ async function process(PDFLib, bytes, setProgress) {
       }
     } finally { await pdf.destroy(); }
     if (!pages.length) throw Error('Choose at least one page to extract.');
-    return fileBlob(baseName(state.primary) + '-text.txt', new Blob([pages.join('\n\n') + '\n'], { type: 'text/plain;charset=utf-8' }));
+    return fileBlob('extracted_' + baseName(state.primary) + '.txt', new Blob([pages.join('\n\n') + '\n'], { type: 'text/plain;charset=utf-8' }));
   }
-  const pdf = await viewPdf(bytes), selected = pageRange(fields.range.value, pdf.numPages), entries = [];
+  const selected = pageRange(fields.range.value, state.pageCount);
+  const pdf = await viewPdf(bytes), entries = [], thumbs = [];
   const ext = kind === 'jpg' ? 'jpg' : kind;
   const mime = kind === 'jpg' ? 'image/jpeg' : 'image/' + kind;
   const quality = kind === 'jpg' ? 0.9 : undefined;
@@ -427,58 +482,474 @@ async function process(PDFLib, bytes, setProgress) {
       const canvas = document.createElement('canvas'); canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
       await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
       const blob = await canvasBlob(canvas, mime, quality), data = new Uint8Array(await blob.arrayBuffer());
-      entries.push({ name: baseName(state.primary) + '-page-' + String(n).padStart(3, '0') + '.' + ext, bytes: data });
-      canvas.width = canvas.height = 0; completed++;
+      entries.push({ name: ext + '_' + baseName(state.primary) + '-page-' + String(n).padStart(3, '0') + '.' + ext, bytes: data });
+      const thumb = document.createElement('canvas'), thumbScale = Math.min(160 / canvas.width, 210 / canvas.height, 1);
+      thumb.width = Math.max(1, Math.round(canvas.width * thumbScale)); thumb.height = Math.max(1, Math.round(canvas.height * thumbScale));
+      thumb.getContext('2d').drawImage(canvas, 0, 0, thumb.width, thumb.height);
+      try { thumbs.push({ page: n, blob: await canvasBlob(thumb, 'image/jpeg', .8) }); } catch { /* Preview is optional. */ }
+      thumb.width = thumb.height = canvas.width = canvas.height = 0;
+      completed++;
     }
     if (!completed) throw Error('Choose at least one page to convert.');
   } finally { await pdf.destroy(); }
   const archive = zipStore(entries);
-  return fileBlob(baseName(state.primary) + '-' + ext + '.zip', archive);
+  return { ...fileBlob(ext + '_' + baseName(state.primary) + '.zip', archive), thumbs };
 }
 
-async function loadFiles(files) {
-  if (!files.length) return;
+function syncRangeChecks() {
+  if (!fields.range || !state.pageCount) return;
+  try {
+    const selected = pageRange(fields.range.value, state.pageCount);
+    fields.range.removeAttribute('aria-invalid');
+    for (const box of thumbGrid.querySelectorAll('input[data-page]')) box.checked = selected.has(Number(box.dataset.page));
+    rangeMaster.checked = selected.size === state.pageCount;
+    rangeMaster.indeterminate = selected.size > 0 && !rangeMaster.checked;
+    rangeClear.disabled = !selected.size;
+    rangeCount.textContent = selected.size + ' of ' + state.pageCount + ' pages selected';
+    thumbStatus.textContent = '';
+  } catch (error) {
+    fields.range.setAttribute('aria-invalid', 'true');
+    rangeClear.disabled = false;
+    thumbStatus.textContent = error.message;
+  }
+}
+fields.range?.addEventListener('input', syncRangeChecks);
+fields.range?.addEventListener('change', syncRangeChecks);
+
+function syncCurrentPage() {
+  if (!previewPanel) return;
+  for (const card of thumbGrid.children) {
+    const current = Number(card.dataset.page) === state.currentPage;
+    card.toggleAttribute('data-is-current', current);
+    const button = card.querySelector('.conversion-thumb-button');
+    if (current) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+}
+
+function jumpToSourcePage(number) {
+  if (number === state.currentPage) return;
+  state.currentPage = number;
+  drawNewCrop = false;
+  syncCurrentPage();
+  if (kind === 'crop') void renderCropPreview();
+  else scheduleResizePreview();
+}
+
+function pdfThumbCards(pdf, { allowSelection = false, navigate = false } = {}) {
+  clearThumbnailObserver();
+  thumbGrid.replaceChildren();
+  const epoch = ++thumbEpoch;
+  const cards = document.createDocumentFragment(), entries = [];
+  for (let page = 1; page <= pdf.numPages; page++) {
+    const canvas = h('canvas', { width: 0, height: 0, 'aria-hidden': 'true' });
+    const inspect = () => {
+      const full = h('canvas', { 'aria-label': 'Page ' + page });
+      showConversionPreview('Page ' + page, full, () => paintPdfPage(pdf, page, full, 1250, 1550));
+    };
+    const button = makeButton('', navigate ? () => jumpToSourcePage(page) : inspect, {
+      class: 'conversion-thumb-button', 'aria-label': (navigate ? 'Go to page ' : 'Preview page ') + page, ondblclick: navigate ? inspect : undefined
+    });
+    button.append(canvas);
+    const check = allowSelection ? h('input', { type: 'checkbox', 'data-page': page, 'aria-label': 'Include page ' + page }) : null;
+    if (check) check.onchange = () => {
+      let selected;
+      try { selected = pageRange(fields.range.value, state.pageCount); }
+      catch { selected = new Set([...thumbGrid.querySelectorAll('input[data-page]:checked')].map(item => Number(item.dataset.page))); }
+      if (check.checked) selected.add(page); else selected.delete(page);
+      fields.range.value = selected.size === state.pageCount ? '' : selected.size ? rangeText(selected) : 'none';
+      syncRangeChecks();
+    };
+    const chip = allowSelection ? h('label', { class: 'conversion-checkbox' }, check, document.createTextNode('Page ' + page))
+      : h('span', { class: 'conversion-caption', text: 'Page ' + page });
+    const controls = navigate ? h('div', { class: 'conversion-card-actions' }, makeButton('⌕', inspect, { 'aria-label': 'Preview page ' + page })) : null;
+    const card = h('article', { class: 'conversion-card', 'data-page': page }, chip, button, controls);
+    cards.append(card);
+    entries.push({ card, canvas, page });
+  }
+  thumbGrid.append(cards);
+  thumbPanel.hidden = false;
+  thumbStatus.textContent = pdf.numPages + (pdf.numPages === 1 ? ' page' : ' pages') + (navigate ? ' · select a thumbnail to jump to that page' : '');
+  clearThumbnailObserver = lazyPaint(thumbGrid, pdf, entries, { visible: () => epoch === thumbEpoch });
+  if (allowSelection) syncRangeChecks();
+  if (navigate) syncCurrentPage();
+}
+
+function imageUrl(file) {
+  if (!imageUrls.has(file)) imageUrls.set(file, URL.createObjectURL(file));
+  return imageUrls.get(file);
+}
+
+const imageDragType = 'application/x-qdot-image-order';
+let imageDrag;
+
+function startImageDrag(event, card, index) {
+  if (working || event.target.closest('.conversion-card-actions, .conversion-checkbox')) { event.preventDefault(); return; }
+  stopImageDrag();
+  const cards = [...thumbGrid.querySelectorAll(':scope > .conversion-card')];
+  const gridRect = thumbGrid.getBoundingClientRect();
+  const slots = cards.map(element => {
+    const rect = element.getBoundingClientRect();
+    return { left: rect.left - gridRect.left, top: rect.top - gridRect.top, width: rect.width, height: rect.height };
+  });
+  const marker = h('span', { class: 'conversion-insertion-gap', 'aria-hidden': 'true' });
+  thumbGrid.append(marker);
+  imageDrag = { cards, slots, marker, from: index, target: index };
+  const active = imageDrag;
+  event.dataTransfer.setData(imageDragType, String(index));
+  event.dataTransfer.effectAllowed = 'move';
+  // Leave the native drag image intact; hide the source card after its snapshot.
+  requestAnimationFrame(() => {
+    if (imageDrag !== active) return;
+    card.dataset.imageDragSource = '';
+    placeImageGap(active.target);
+  });
+}
+
+function placeImageGap(index) {
+  if (!imageDrag) return;
+  const slot = imageDrag.slots[index];
+  Object.assign(imageDrag.marker.style, {
+    left: slot.left + 'px', top: slot.top + 'px', width: slot.width + 'px', height: slot.height + 'px'
+  });
+  imageDrag.marker.dataset.visible = '';
+}
+
+function stopImageDrag() {
+  if (!imageDrag) return;
+  const { marker, cards } = imageDrag;
+  imageDrag = undefined;
+  marker.remove();
+  for (const card of cards) {
+    card.removeAttribute('data-image-drag-source');
+    card.removeAttribute('data-image-shift');
+    card.style.removeProperty('translate');
+  }
+}
+
+function hoverImageSlot(event) {
+  const drag = imageDrag;
+  if (!drag || !Array.from(event.dataTransfer.types).includes(imageDragType)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+  const rect = thumbGrid.getBoundingClientRect();
+  const x = event.clientX - rect.left, y = event.clientY - rect.top;
+  const dist = slot => Math.max(slot.top - y, y - (slot.top + slot.height), 0) * (rect.width + 1)
+    + Math.abs(slot.left + slot.width / 2 - x);
+  // Hit-test the original positions, not the shifted cards, to avoid oscillation.
+  const target = event.target.closest('.conversion-add-tile') ? drag.slots.length - 1
+    : drag.slots.reduce((best, slot, index) => dist(slot) + 6 < dist(drag.slots[best]) ? index : best, drag.target);
+  if (target === drag.target) return;
+  drag.target = target;
+  for (const [index, card] of drag.cards.entries()) {
+    if (index === drag.from) continue;
+    const destination = drag.from < target && index > drag.from && index <= target ? index - 1
+      : drag.from > target && index >= target && index < drag.from ? index + 1 : index;
+    const start = drag.slots[index], end = drag.slots[destination];
+    if (destination === index && !card.hasAttribute('data-image-shift')) continue;
+    card.dataset.imageShift = '';
+    card.style.translate = (end.left - start.left) + 'px ' + (end.top - start.top) + 'px';
+  }
+  placeImageGap(target);
+}
+
+if (kind === 'images') {
+  thumbGrid.addEventListener('dragover', hoverImageSlot);
+  thumbGrid.addEventListener('drop', event => {
+    if (!imageDrag || !Array.from(event.dataTransfer.types).includes(imageDragType)) return;
+    event.preventDefault(); event.stopPropagation();
+    hoverImageSlot(event);
+    const { from, target } = imageDrag;
+    stopImageDrag();
+    moveImage(from, target);
+  });
+  window.addEventListener('resize', stopImageDrag);
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') stopImageDrag(); }, true);
+}
+
+function moveImage(from, to, direction) {
+  if (working || from === to || from < 0 || to < 0 || from >= state.files.length || to >= state.files.length) return;
+  const [image] = state.files.splice(from, 1);
+  state.files.splice(to, 0, image);
+  renderImageThumbs();
+  if (direction) thumbGrid.querySelector('[data-index="' + to + '"] [data-direction="' + direction + '"]')?.focus();
+}
+
+function removeImage(index) {
+  if (working) return;
+  const [removed] = state.files.splice(index, 1);
+  imageSelection.delete(removed);
+  renderImageThumbs();
+  (thumbGrid.querySelector('[data-index="' + index + '"] .conversion-thumb-button') || thumbGrid.querySelector('.conversion-add-tile'))?.focus();
+}
+
+function syncImageChecks() {
+  const total = state.files.length;
+  let selected = 0;
+  for (const [index, file] of state.files.entries()) {
+    const card = thumbGrid.children[index], include = imageSelection.has(file);
+    if (include) selected++;
+    card.querySelector('input[data-image-index]').checked = include;
+    card.querySelector('[data-output-page]').textContent = include ? 'Page ' + selected : 'Not included';
+    card.toggleAttribute('data-image-excluded', !include);
+  }
+  rangeMaster.checked = total > 0 && selected === total;
+  rangeMaster.indeterminate = selected > 0 && selected < total;
+  rangeMaster.disabled = !total;
+  rangeClear.disabled = !selected;
+  rangeCount.textContent = selected + ' of ' + total + ' images selected · ' + selected + (selected === 1 ? ' PDF page' : ' PDF pages');
+  thumbStatus.textContent = '';
+}
+function renderImageThumbs() {
+  stopImageDrag();
+  clearThumbnailObserver();
+  thumbGrid.replaceChildren();
+  ++thumbEpoch;
+  const present = new Set(state.files);
+  for (const [file, url] of imageUrls) {
+    if (!present.has(file)) { URL.revokeObjectURL(url); imageUrls.delete(file); }
+  }
+  for (const [index, file] of state.files.entries()) {
+    const src = imageUrl(file);
+    const view = () => showConversionPreview(file.name, h('img', { src, alt: file.name }));
+    const thumbnail = makeButton('', null, { class: 'conversion-thumb-button', 'aria-label': 'Image ' + (index + 1) + ': ' + file.name, ondblclick: view, onkeydown: event => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); view(); }
+    } });
+    thumbnail.append(h('img', { src, alt: '', loading: 'lazy', draggable: 'false' }));
+    thumbnail.draggable = false;
+    const actions = h('div', { class: 'conversion-card-actions' },
+      makeButton('⌕', view, { 'aria-label': 'Preview image ' + (index + 1) }),
+      makeButton('←', () => moveImage(index, index - 1, 'previous'), { 'aria-label': 'Move image ' + (index + 1) + ' earlier', 'data-direction': 'previous', disabled: index === 0 }),
+      makeButton('→', () => moveImage(index, index + 1, 'next'), { 'aria-label': 'Move image ' + (index + 1) + ' later', 'data-direction': 'next', disabled: index === state.files.length - 1 }),
+      makeButton('×', () => removeImage(index), { 'aria-label': 'Remove image ' + (index + 1) }));
+    const check = h('input', { type: 'checkbox', 'data-image-index': index, 'aria-label': 'Include image ' + (index + 1) + ': ' + file.name });
+    check.onchange = () => {
+      if (check.checked) imageSelection.add(file); else imageSelection.delete(file);
+      syncImageChecks();
+    };
+    const card = h('article', { class: 'conversion-card', draggable: 'true', 'data-index': index },
+      h('label', { class: 'conversion-checkbox' }, check, h('span', { 'data-output-page': true })), thumbnail,
+      h('span', { class: 'conversion-caption', title: file.name, text: file.name }), actions);
+    card.ondragstart = event => startImageDrag(event, card, index);
+    card.ondragend = stopImageDrag;
+    thumbGrid.append(card);
+  }
+  const tile = makeButton('', () => addPick.click(), { class: 'conversion-add-tile' });
+  tile.innerHTML = '<svg viewBox="0 0 44 44" fill="none" aria-hidden="true"><path d="M8 9a3 3 0 0 1 3-3h12l8 8v6m-8-14v9h8M8 9v24a3 3 0 0 0 3 3h11M5 13a2 2 0 0 0-2 2v21a4 4 0 0 0 4 4h15" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="30" r="9" stroke="currentColor" stroke-width="2.1"/><path d="M32 25v10m-5-5h10" stroke="#ed9100" stroke-width="2.3" stroke-linecap="round"/></svg><strong data-conversion-drop-label>Add More Images</strong><small>Click or drop images</small>';
+  emphasizeDrop(tile, 'Drop images here');
+  tile.addEventListener('drop', event => {
+    if (!isFileDrag(event)) return;
+    event.preventDefault(); event.stopPropagation();
+    if (!working) void loadFiles([...event.dataTransfer.files], true);
+  });
+  thumbGrid.append(tile);
+  thumbPanel.hidden = false;
+  const n = state.files.length;
+  syncImageChecks();
+  run.disabled = !n;
+  syncInfo();
+}
+
+function releaseTextPreview() {
+  ++textPreviewToken;
+  const previous = textPreviewPdf; textPreviewPdf = undefined;
+  if (previous) void previous.destroy().catch(() => {});
+}
+
+async function refreshTextPreview() {
+  if (working) return;
+  releaseTextPreview();
+  clearThumbnailObserver();
+  thumbGrid.replaceChildren();
+  thumbStatus.textContent = 'Preparing preview…';
+  const token = textPreviewToken;
+  let pdf;
+  try {
+    const preview = await process(window.PDFLib, null, () => {});
+    if (token !== textPreviewToken) return;
+    pdf = await viewPdf(new Uint8Array(await preview.blob.arrayBuffer()));
+    if (token !== textPreviewToken) { await pdf.destroy(); return; }
+    textPreviewPdf = pdf;
+    pdfThumbCards(pdf);
+  } catch (error) {
+    if (token === textPreviewToken) thumbStatus.textContent = error.message;
+  }
+}
+
+function markTextPreviewStale() {
+  if (kind !== 'textpdf') return;
+  releaseTextPreview();
+  ++thumbEpoch;
+  clearThumbnailObserver();
+  thumbGrid.replaceChildren();
+  thumbStatus.textContent = 'Use Preview PDF to see exactly how this text will paginate.';
+}
+if (kind === 'textpdf') options.addEventListener('input', markTextPreviewStale);
+
+function syncInfo() {
+  const meta = info.querySelector('.conversion-meta');
+  if (!meta) return;
+  if (kind === 'images') {
+    const n = state.files.length;
+    meta.textContent = n + (n === 1 ? ' image' : ' images') + (n ? ' · ' + sizeText(state.files.reduce((sum, file) => sum + file.size, 0)) : '');
+  } else {
+    meta.textContent = state.primary ? state.primary.name + ' · ' + sizeText(state.primary.size) : 'Pasted text';
+  }
+}
+
+function resetSettings() {
+  if (working) return;
+  for (const [key, value] of Object.entries(startSettings)) if (key !== 'text') fields[key].value = value;
+  if (fields.range) syncRangeChecks();
+  if (kind === 'crop') {
+    state.sharedCrop = fullCrop(); state.cropRects = Array.from({ length: state.pageCount }, fullCrop);
+    state.currentPage = 1; drawNewCrop = true;
+    void renderCropPreview();
+  }
+  if (kind === 'resize') { state.currentPage = 1; scheduleResizePreview(); }
+  if (kind === 'images') {
+    state.files = [...imageStartOrder];
+    imageSelection.clear();
+    state.files.forEach(file => imageSelection.add(file));
+    renderImageThumbs();
+  }
+  if (kind === 'textpdf') markTextPreviewStale();
+  setStatus('Settings reset. Your input is still loaded.');
+}
+
+function startOver() {
+  if (working) return;
+  if (!confirm('Clear this job and start over? Download any results you want to keep first.')) return;
+  ++fileToken; ++cropToken; ++resizeToken; ++thumbEpoch;
+  clearTimeout(resizeTimer);
+  clearThumbnailObserver(); donePreviewObserver?.disconnect(); donePreviewObserver = undefined;
+  releaseTextPreview();
+  if (sourcePdf) void sourcePdf.destroy().catch(() => {});
+  if (doneOutputPdf) void doneOutputPdf.destroy().catch(() => {});
+  sourcePdf = doneOutputPdf = undefined;
+  for (const url of imageUrls.values()) URL.revokeObjectURL(url);
+  imageUrls.clear();
+  resultUrls.forEach(URL.revokeObjectURL); resultUrls = [];
+  if (outputUrl) URL.revokeObjectURL(outputUrl);
+  outputUrl = undefined;
+  Object.assign(state, { files: [], primary: null, bytes: null, pageCount: 0, currentPage: 1, cropRects: [], sharedCrop: fullCrop() });
+  imageStartOrder = [];
+  imageSelection.clear();
+  dragCrop = null; drawNewCrop = true;
+  for (const [key, value] of Object.entries(defaultSettings)) fields[key].value = value;
+  fields.range?.removeAttribute('aria-invalid');
+  if (previewCanvas) previewCanvas.width = previewCanvas.height = 0;
+  thumbGrid.replaceChildren(); thumbPanel.hidden = true;
+  info.hidden = options.hidden = run.hidden = workspace.hidden = true;
+  run.disabled = false;
+  pick.value = changePick.value = addPick.value = '';
+  done.replaceChildren();
+  closeJobResult(done);
+  drop.hidden = false;
+  root.classList.remove('has-job-file'); document.body.classList.remove('has-files');
+  setStatus('');
+  pick.closest('label')?.focus();
+}
+
+function showInput() {
+  info.hidden = options.hidden = workspace.hidden = run.hidden = false;
+  drop.hidden = true; done.hidden = true;
+  root.classList.add('has-job-file'); document.body.classList.remove('qdot-job-complete'); document.body.classList.add('has-files');
+  startSettings = Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value]));
+  info.replaceChildren(...[h('strong', { class: 'conversion-meta' }),
+    makeButton(kind === 'images' ? 'Change Images' : 'Change File', () => changePick.click()),
+    kind === 'images' ? makeButton('+ Add Images', () => addPick.click()) : null,
+    h('div', { class: 'job-reset-group conversion-reset-group' },
+      makeButton('Reset', resetSettings, { 'data-job-reset': true }),
+      makeButton('Start Over', startOver, { 'data-job-start-over': true })),
+    changePick, addPick].filter(Boolean));
+  syncInfo(); setStatus('');
+  if (kind === 'textpdf') { thumbPanel.hidden = false; markTextPreviewStale(); }
+}
+
+async function loadFiles(files, append = false) {
+  if (!files.length || working) return;
+  const token = ++fileToken;
   const accepted = kind === 'images' ? [...files].filter(file => /^image\/(jpeg|png|webp)$/.test(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name)) : [...files].slice(0, 1);
   if (!accepted.length) { fail('Choose supported image files (JPG, PNG or WebP).'); return; }
   if (kind !== 'images' && kind !== 'textpdf') {
-    const file = accepted[0]; if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { fail('Please choose a PDF file.'); return; }
+    const file = accepted[0];
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { fail('Please choose a PDF file.'); return; }
+    let pdf;
     try {
-      const data = new Uint8Array(await file.arrayBuffer()); const doc = await PDFLib.PDFDocument.load(data, { updateMetadata: false });
-      state.bytes = data; state.primary = file; state.pageCount = doc.getPageCount();
-      if (['crop', 'resize'].includes(kind)) {
-        if (sourcePdf) await sourcePdf.destroy();
-        sourcePdf = await viewPdf(data); state.currentPage = 1;
-        if (kind === 'crop') { state.cropRects = Array.from({ length: state.pageCount }, () => fullCrop()); state.sharedCrop = fullCrop(); }
-        if (kind === 'resize') {
-          const page = await sourcePdf.getPage(1), viewport = page.getViewport({ scale: 1 });
-          const widthMm = viewport.width * 25.4 / 72, heightMm = viewport.height * 25.4 / 72;
-          const orientation = widthMm > heightMm ? 'landscape' : 'portrait';
-          const short = Math.min(widthMm, heightMm), long = Math.max(widthMm, heightMm);
-          const standards = [['a4', 'A4', 210, 297], ['a3', 'A3', 297, 420], ['letter', 'US Letter', 215.9, 279.4], ['legal', 'US Legal', 215.9, 355.6]];
-          const match = standards.find(([, , w, h]) => Math.abs(short - w) <= 3 && Math.abs(long - h) <= 3);
-          fields.size.value = match?.[0] || 'original'; fields.orientation.value = orientation;
-          resizeDetected.textContent = 'Detected first page: ' + widthMm.toFixed(0) + ' × ' + heightMm.toFixed(0) + ' mm' +
-            (match ? ' (' + match[1] + ', ' + orientation + ').' : ' (custom size, ' + orientation + ').') +
-            ' The PDF may contain mixed page sizes.';
-        }
+      const data = new Uint8Array(await file.arrayBuffer());
+      const doc = await PDFLib.PDFDocument.load(data, { updateMetadata: false });
+      pdf = await viewPdf(data);
+      if (token !== fileToken) { await pdf.destroy(); return; }
+      let detected;
+      if (kind === 'resize') {
+        const page = await pdf.getPage(1), viewport = page.getViewport({ scale: 1 });
+        const widthMm = viewport.width * 25.4 / 72, heightMm = viewport.height * 25.4 / 72;
+        const orientation = widthMm > heightMm ? 'landscape' : 'portrait';
+        const short = Math.min(widthMm, heightMm), long = Math.max(widthMm, heightMm);
+        const standards = [['a4', 'A4', 210, 297], ['a3', 'A3', 297, 420], ['letter', 'US Letter', 215.9, 279.4], ['legal', 'Legal', 215.9, 355.6]];
+        const match = standards.find(([, , w, h]) => Math.abs(short - w) <= 3 && Math.abs(long - h) <= 3);
+        detected = { size: match?.[0] || 'original', orientation,
+          description: 'Detected first page: ' + widthMm.toFixed(0) + ' × ' + heightMm.toFixed(0) + ' mm' + (match ? ' (' + match[1] + ', ' + orientation + ').' : ' (custom size, ' + orientation + ').') + ' The PDF may contain mixed page sizes.' };
       }
+      if (token !== fileToken) { await pdf.destroy(); return; }
+      ++cropToken; ++resizeToken;
+      state.bytes = data; state.primary = file; state.pageCount = doc.getPageCount(); state.currentPage = 1;
+      clearThumbnailObserver(); ++thumbEpoch;
+      const previous = sourcePdf; sourcePdf = pdf;
+      if (previous) void previous.destroy().catch(() => {});
+      if (fields.range && token === 1) fields.range.value = '';
+      if (kind === 'crop') {
+        state.cropRects = Array.from({ length: state.pageCount }, fullCrop);
+        drawNewCrop = true;
+      }
+      if (detected) {
+        fields.size.value = detected.size; fields.orientation.value = detected.orientation;
+        resizeDetected.textContent = detected.description;
+      }
+      showInput();
+      pdfThumbCards(pdf, { allowSelection: !!fields.range, navigate: !!previewPanel });
+      if (kind === 'crop') void renderCropPreview();
+      if (kind === 'resize') scheduleResizePreview();
+    } catch (error) {
+      if (pdf && pdf !== sourcePdf) void pdf.destroy().catch(() => {});
+      if (token === fileToken) fail('This PDF could not be opened. If it is password protected, unlock it first. ' + error.message);
     }
-    catch (error) { fail('This PDF could not be opened. If it is password protected, unlock it first. ' + error.message); return; }
-  } else if (kind === 'textpdf') {
+    return;
+  }
+  if (kind === 'textpdf') {
     if (!/\.txt$/i.test(accepted[0].name) && accepted[0].type !== 'text/plain') { fail('Choose a .txt file, or type or paste your text.'); return; }
-    fields.text.value = await accepted[0].text(); state.primary = accepted[0]; state.bytes = null;
-  } else if (kind === 'images') { state.files = accepted; state.primary = accepted[0]; }
-  const label = kind === 'images' ? state.files.length + (state.files.length === 1 ? ' image' : ' images') : state.primary.name;
-  info.replaceChildren(h('strong', { text: label }), h('span', { text: ' · ' + sizeText(accepted.reduce((n, file) => n + file.size, 0)) }),
-    h('label', { class: 'link-button' }, 'Change file', h('input', { type: 'file', accept: config.accept, multiple: config.multiple || false, hidden: true, onchange: event => loadFiles([...event.target.files]) })));
-  info.hidden = options.hidden = run.hidden = workspace.hidden = false; drop.hidden = true; done.hidden = true;
-  root.classList.add('has-job-file'); document.body.classList.remove('qdot-job-complete'); document.body.classList.add('has-files'); setStatus('');
-  if (kind === 'crop') renderCropPreview();
-  if (kind === 'resize') scheduleResizePreview();
+    const text = await accepted[0].text();
+    if (token !== fileToken) return;
+    fields.text.value = text; state.primary = accepted[0]; state.bytes = null;
+    showInput(); void refreshTextPreview();
+  } else {
+    if (append) {
+      state.files.push(...accepted); imageStartOrder.push(...accepted);
+    } else {
+      state.files = accepted; state.primary = accepted[0]; imageStartOrder = [...accepted];
+      imageSelection.clear();
+      showInput();
+    }
+    accepted.forEach(file => imageSelection.add(file));
+    renderImageThumbs();
+  }
 }
-pick.onchange = () => loadFiles([...pick.files]);
-for (const name of ['dragover', 'dragenter']) document.addEventListener(name, event => { if (event.dataTransfer?.types.includes('Files')) event.preventDefault(); });
-document.addEventListener('drop', event => { if (!event.dataTransfer?.files.length) return; event.preventDefault(); if (run.disabled || !done.hidden) return; loadFiles([...event.dataTransfer.files]); });
+const defaultSettings = Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value]));
+function pickFiles(input, append = false) {
+  const files = [...input.files]; input.value = '';
+  void loadFiles(files, append);
+}
+pick.onchange = () => pickFiles(pick);
+changePick.onchange = () => pickFiles(changePick);
+addPick.onchange = () => pickFiles(addPick, true);
+for (const name of ['dragover', 'dragenter']) document.addEventListener(name, event => { if (isFileDrag(event)) event.preventDefault(); });
+document.addEventListener('drop', event => {
+  if (!event.dataTransfer?.files.length) return;
+  event.preventDefault();
+  if (working || !done.hidden) return;
+  void loadFiles([...event.dataTransfer.files]);
+});
 
 if (kind === 'crop') setupCropInteraction();
 if (kind === 'resize') {
@@ -488,30 +959,47 @@ if (kind === 'resize') {
 }
 let outputUrl;
 options.onsubmit = async event => {
-  event.preventDefault(); run.disabled = true; done.hidden = true;
+  event.preventDefault();
+  if (working) return;
+  working = true; run.disabled = true; done.hidden = true;
+  workspace.inert = info.inert = thumbPanel.inert = true;
   try {
     if (kind !== 'textpdf' && !state.primary) throw Error(kind === 'images' ? 'Choose one or more images first.' : 'Choose a file first.');
     if (kind === 'images' && !state.files.length) throw Error('Choose one or more images first.');
     setStatus('Working.'); const result = await process(window.PDFLib, state.bytes, setStatus);
     if (outputUrl) URL.revokeObjectURL(outputUrl);
     const url = outputUrl = URL.createObjectURL(result.blob), ext = result.name.split('.').pop();
-    const preview = ext === 'pdf' ? h('div', { class: 'finish-preview-strip' }) : h('p', { class: 'fnote', text: ext === 'zip' ? 'The ZIP contains one image file for each selected page.' : 'Extracted text is ready to download.' });
-    const previewInfo = ext === 'pdf' ? h('p', { class: 'finish-preview-info', text: 'Preparing page previews…' }) : document.createTextNode('');
+    resultUrls.forEach(URL.revokeObjectURL); resultUrls = [];
+    const preview = ext === 'pdf' ? h('div', { class: 'finish-preview-strip' })
+      : ext === 'zip' && result.thumbs.length ? h('div', { class: 'finish-preview-strip conversion-strip conversion-image-results', tabindex: 0, 'aria-label': 'Scroll horizontally to preview converted images' })
+      : document.createTextNode('');
+    if (ext === 'zip' && result.thumbs.length) {
+      for (const entry of result.thumbs) {
+        const thumbUrl = URL.createObjectURL(entry.blob); resultUrls.push(thumbUrl);
+        preview.append(h('figure', { class: 'conversion-card' }, h('div', { class: 'conversion-thumb-button' }, h('img', { alt: '', src: thumbUrl, loading: 'lazy' })), h('figcaption', { text: 'Page ' + entry.page })));
+      }
+    }
+    const previewZoom = preview.nodeType === 1 ? resultThumbnailZoom(preview, { initial: ext === 'pdf' ? 170 : 112 }) : null;
+    if (previewZoom && ext === 'pdf') previewZoom.hidden = true;
+    const previewInfo = h('p', { class: 'finish-preview-info', text: ext === 'pdf' ? 'Preparing page previews…' : ext === 'zip' ? 'The ZIP contains one image for each selected page.' : 'Extracted text is ready to download.' });
     donePreviewObserver?.disconnect();
     donePreviewObserver = undefined;
     if (doneOutputPdf) { await doneOutputPdf.destroy(); doneOutputPdf = null; }
-    done.replaceChildren(h('div', { class: 'tick', text: '✓' }), h('h2', { text: config.ready + '!' }), h('p', { class: 'finish-size', text: sizeText(result.blob.size) }), previewInfo, preview,
+    done.replaceChildren(h('div', { class: 'tick', text: '✓' }), h('h2', { text: config.ready + '!' }), h('p', { class: 'finish-size', text: sizeText(result.blob.size) }), previewInfo, ...(previewZoom ? [previewZoom] : []), preview,
       h('div', { class: 'finish-downloads' }, h('a', { class: 'download', href: url, download: result.name, text: 'Download ' + ext.toUpperCase() })),
       h('p', { class: 'done-note', text: 'Your original file was not changed. Processing happened on this device; nothing was uploaded.' }),
-      h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => closeJobResult(done, options.querySelector('textarea, select, input, button')) }, 'Change settings'),
-      h('a', { class: 'btn btn-primary', href: 'index.html', text: 'Back to all tools' }));
+      h('div', { class: 'conversion-result-actions' },
+        makeButton(kind === 'crop' ? '← Back to Crop PDF' : kind === 'resize' ? '← Back to Resize PDF' : '← Back to Conversion', () => closeJobResult(done, options.querySelector('textarea, select, input, button'))),
+        h('a', { class: 'btn btn-primary', href: 'index.html', text: 'Back to All Tools' }),
+        makeButton('Start Over', startOver, { 'data-job-start-over': true })));
     setStatus(''); openJobResult(done);
     if (ext === 'pdf') try {
       doneOutputPdf = await viewPdf(new Uint8Array(await result.blob.arrayBuffer()));
       previewInfo.textContent = doneOutputPdf.numPages + ' page' + (doneOutputPdf.numPages === 1 ? '' : 's') + ' in this PDF. Scroll horizontally to view every page.';
       await renderDoneThumbnails(doneOutputPdf, preview);
-    } catch { preview.remove(); previewInfo.textContent = 'Preview unavailable. You can still download the PDF.'; }
+      previewZoom.hidden = false;
+    } catch { previewZoom?.remove(); preview.remove(); previewInfo.textContent = 'Preview unavailable. You can still download the PDF.'; }
   } catch (error) { fail(error.message || 'Something went wrong.'); }
-  finally { run.disabled = false; }
+  finally { working = false; workspace.inert = info.inert = thumbPanel.inert = false; run.disabled = kind === 'images' && !state.files.length; }
 };
 pick.disabled = false;

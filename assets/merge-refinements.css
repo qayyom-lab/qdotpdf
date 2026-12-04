@@ -1,0 +1,121 @@
+/* Merge-only review build. Keep the upload and result shells otherwise intact. */
+body.merge-pilot[data-merge-refinements][data-mode='merge']:is([data-layout='merge'], .qdot-job-complete) main {
+  max-width: 1840px;
+}
+body.merge-pilot[data-merge-refinements][data-mode='merge'] .merge-topbar .toolbar {
+  flex-wrap: wrap;
+  align-items: center;
+}
+body.merge-pilot[data-merge-refinements][data-mode='merge'] #toolbar-actions {
+  display: contents;
+}
+body[data-merge-refinements][data-mode='merge'] .toolbar #merge-start-over {
+  margin-inline-start: auto;
+}
+body[data-merge-refinements][data-mode='merge'] .toolbar #overflow:not([hidden]) {
+  margin-inline-end: 5px;
+}
+body[data-merge-refinements][data-mode='merge'] .toolbar #overflow-actions button {
+  text-align: start;
+}
+body[data-merge-refinements][data-mode='merge'] #merge-start-over-result {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-input);
+}
+body[data-merge-refinements][data-mode='merge'] #merge-start-over-result:hover {
+  background: var(--hover);
+}
+body.merge-pilot[data-merge-refinements][data-mode='merge'][data-layout='merge'] #pages:not(.list-view) {
+  --merge-gap: 8px;
+  gap: var(--merge-gap);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(var(--thumb, 104px), calc((100% - 112px) / 15))), 1fr));
+}
+body.merge-pilot[data-merge-refinements][data-mode='merge'][data-layout='merge'] #pages:not(.list-view) .thumb {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: clamp(5px, .55vw, 9px);
+  gap: 4px;
+}
+body.merge-pilot[data-merge-refinements][data-mode='merge'][data-layout='merge'] #pages:not(.list-view) .thumb label {
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  font-size: .68rem; white-space: nowrap;
+}
+body[data-merge-refinements][data-mode='merge'] #pages:not(.list-view) .source-badge {
+  margin-inline-start: 0; flex: none; padding-inline: 3px;
+}
+body.merge-pilot[data-merge-refinements][data-mode='merge'][data-layout='merge'] #pages:not(.list-view) .thumbnail-preview {
+  width: 100%; max-height: 255px;
+}
+body[data-merge-refinements][data-mode='merge'] #pages .thumb .thumbnail-preview { cursor: grab; }
+body[data-merge-refinements][data-mode='merge'] #pages .thumb .thumbnail-preview:active { cursor: grabbing; }
+body[data-merge-refinements][data-mode='merge'] #pages:not(.list-view) .card-actions {
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: auto;
+}
+body[data-merge-refinements][data-mode='merge'] #pages:not(.list-view) .card-actions button {
+  min-width: 22px; min-height: 25px; padding: 2px 4px;
+}
+body[data-merge-refinements][data-mode='merge'] #pages:not(.list-view) .file-caption { font-size: .7rem; }
+body[data-merge-refinements][data-mode='merge'] #pages:not(.list-view) .thumb > small { font-size: .68rem; }
+.merge-add-tile {
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 7px;
+  min-inline-size: 0; min-block-size: 140px; padding: 8px 5px;
+  border: 2px dashed var(--accent-edge-soft, #82c8c1); border-radius: 10px;
+  color: var(--accent-ink); background: var(--surface-2); text-align: center;
+  line-height: 1.2; overflow-wrap: break-word; transition: background-color .16s, border-color .16s;
+}
+.merge-add-tile svg { width: clamp(32px, 3.5vw, 50px); height: auto; }
+.merge-add-tile strong { font-size: clamp(.72rem, .95vw, .88rem); }
+.merge-add-tile small { font-size: .68rem; color: var(--ink-2); }
+#pages.list-view > .merge-add-tile { flex-direction: row; min-block-size: 58px; }
+#pages.list-view > .merge-add-tile svg { width: 31px; }
+.merge-add-tile:hover, .merge-add-tile:focus-visible {
+  background: var(--accent-soft); border-color: var(--accent-edge);
+}
+body[data-merge-refinements][data-mode='merge'] :is(.merge-add-tile, .tool-start-screen #drop).merge-drop-active {
+  background: var(--accent-soft-2); border-color: var(--brand);
+  outline: 2px solid var(--brand); outline-offset: -2px;
+}
+body[data-merge-refinements][data-mode='merge'] .tool-start-screen #drop.merge-drop-active::before {
+  border-color: var(--accent-dark);
+}
+.merge-result-strip {
+  overflow-x: auto; overflow-y: hidden; max-width: 100%;
+  scrollbar-width: auto; scrollbar-color: var(--accent-ink) var(--surface-2);
+  padding-block-end: 13px; overscroll-behavior-x: contain;
+}
+.merge-result-strip::-webkit-scrollbar { display: block; height: 13px; }
+.merge-result-strip::-webkit-scrollbar-track { background: var(--surface-2); border-radius: 8px; }
+.merge-result-strip::-webkit-scrollbar-thumb {
+  background: var(--accent-ink); border: 2px solid var(--surface-2); border-radius: 8px;
+}
+.merge-result-strip:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.merge-result-page {
+  width: clamp(108px, 18vw, 170px); height: clamp(140px, 23vw, 220px);
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px;
+  display: grid; place-items: center;
+}
+.merge-result-page canvas {
+  width: auto; height: auto; max-width: 100%; max-height: 100%; border: 0; border-radius: 0;
+}
+@media (max-width: 760px) {
+  body.merge-pilot[data-merge-refinements][data-mode='merge'][data-layout='merge'] .merge-topbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.merge-pilot[data-merge-refinements][data-mode='merge'][data-layout='merge'] .merge-topbar #page-heading { grid-area: 2 / 1; }
+  body.merge-pilot[data-merge-refinements][data-mode='merge'][data-layout='merge'] .merge-topbar #selection-bar { grid-area: 3 / 1; }
+  body[data-merge-refinements][data-mode='merge'] .toolbar #overflow { position: static; }
+  body[data-merge-refinements][data-mode='merge'] .toolbar #overflow-actions { inset: calc(100% + 4px) auto auto 0; }
+}
+@media (pointer: coarse) {
+  body.merge-pilot[data-merge-refinements][data-mode='merge'][data-layout='merge'] #pages:not(.list-view) {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(116px, var(--thumb, 104px), calc((100% - 112px) / 15))), 1fr));
+  }
+  body[data-merge-refinements][data-mode='merge'] #pages:not(.list-view) .card-actions button { min-width: 30px; min-height: 33px; }
+}
+@media (prefers-reduced-motion: reduce) { .merge-add-tile { transition: none; } }

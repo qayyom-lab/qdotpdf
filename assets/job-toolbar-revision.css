@@ -1,0 +1,25 @@
+/* Quiet at rest; indicate different consequences on hover or keyboard focus. */
+:root {
+  --job-reset-fill: #fff3d4; --job-reset-edge: #bd7b0e; --job-reset-ink: #694400;
+  --job-restart-fill: #fff0ef; --job-restart-edge: #c45555; --job-restart-ink: #872422;
+}
+:root[data-theme='dark'] {
+  --job-reset-fill: #493707; --job-reset-edge: #e9b654; --job-reset-ink: #ffe5a5;
+  --job-restart-fill: #4d2125; --job-restart-edge: #ed8d8a; --job-restart-ink: #ffd6d4;
+}
+button[data-job-reset]:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--job-reset-fill) !important; border-color: var(--job-reset-edge) !important; color: var(--job-reset-ink) !important;
+}
+button[data-job-start-over]:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--job-restart-fill) !important; border-color: var(--job-restart-edge) !important; color: var(--job-restart-ink) !important;
+}
+button[data-job-reset]:not(:disabled):focus-visible { outline: 2px solid var(--job-reset-edge); outline-offset: 2px; }
+button[data-job-start-over]:not(:disabled):focus-visible { outline: 2px solid var(--job-restart-edge); outline-offset: 2px; }
+.job-reset-group:not([hidden]) {
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-inline-start: auto; flex: 0 0 auto;
+}
+.job-reset-group > button { white-space: nowrap; }
+.job-reset-group[hidden] { display: none; }
+@media (max-width: 640px) {
+  .job-reset-group:not([hidden]) { flex-basis: 100%; }
+}
