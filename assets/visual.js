@@ -491,8 +491,8 @@ function createCard(block, number) {
       armed = false;
       document.querySelector('.thumb.current')?.classList.remove('current');
       card.classList.add('current');
-      await renderEditor();
-      scrollEditor();
+      await renderEditor(true);
+      if (!continuousEditor) scrollEditor();
     });
   });
   open.className = 'thumbnail-preview';
@@ -987,6 +987,180 @@ function editAddedText(index) {
   });
 }
 const documentScroll = paper.closest('.document-scroll');
+const continuousEditor = document.body.hasAttribute('data-continuous-editor');
+let continuousPages = new Map();
+let continuousActiveId;
+let scrollTimer;
+let continuousJumpTop;
+let previewFrame;
+let previewQueue = Promise.resolve();
+
+function editorPageSize(page) {
+  const original = page.source?.doc.getPage(page.index);
+  const media = original?.getMediaBox() ?? { x: 0, y: 0, width: 595.28, height: 841.89 };
+  const crop = original?.getCropBox() ?? media;
+  let width = Math.min(media.x + media.width, crop.x + crop.width) - Math.max(media.x, crop.x);
+  let height = Math.min(media.y + media.height, crop.y + crop.height) - Math.max(media.y, crop.y);
+  if (!(width > 0 && height > 0)) ({ width, height } = media);
+  return Math.abs(page.rotation % 180) === 90 ? [height, width] : [width, height];
+}
+
+function continuousWidth(width, height) {
+  const zoom = $('page-zoom').value;
+  const available = Math.min(1150, Math.max(100, documentScroll.clientWidth - 36));
+  return zoom === 'fit' ? available : zoom === 'fit-page'
+    ? Math.min(available, Math.max(85, documentScroll.clientHeight - 32) * width / height)
+    : width * Number(zoom) * 96 / 72;
+}
+
+function syncContinuousPages(current) {
+  if (!continuousEditor) return;
+  const old = [...continuousPages.values()];
+  const sameOrder = old.length === pages.length && pages.every((page, i) => old[i].page.id === page.id);
+  if (!sameOrder) {
+    const previousScroll = documentScroll.scrollTop;
+    const next = new Map();
+    const fragment = document.createDocumentFragment();
+    for (const [index, page] of pages.entries()) {
+      const slot = document.createElement('section');
+      slot.className = 'continuous-page';
+      slot.setAttribute('aria-label', 'PDF page ' + (index + 1));
+      const preview = document.createElement('canvas');
+      preview.width = preview.height = 0;
+      preview.className = 'continuous-preview';
+      preview.setAttribute('aria-hidden', 'true');
+      slot.append(preview);
+      slot.onclick = event => {
+        if (event.target !== preview && event.target !== slot) return;
+        if (active !== page.id) openContinuousPage(page.id);
+      };
+      next.set(page.id, { slot, preview, page });
+      fragment.append(slot);
+    }
+    next.get(current.id).slot.append(paperFrame);
+    documentScroll.replaceChildren(fragment);
+    continuousPages = next;
+    layoutContinuousPages();
+    documentScroll.scrollTop = previousScroll;
+  } else {
+    for (const page of pages) {
+      const entry = continuousPages.get(page.id);
+      if (entry.page !== page) {
+        entry.page = page;
+        entry.rendered = null;
+      }
+    }
+    continuousPages.get(current.id).slot.append(paperFrame);
+  }
+  for (const [id, entry] of continuousPages) {
+    entry.slot.toggleAttribute('data-current-page', id === current.id);
+  }
+  layoutContinuousPages();
+  scheduleContinuousPreviews();
+}
+
+function layoutContinuousPages() {
+  if (!continuousEditor || !documentScroll.clientWidth) return;
+  for (const entry of continuousPages.values()) {
+    const page = entry.page;
+    const [width, height] = editorPageSize(page);
+    entry.slot.style.width = continuousWidth(width, height) + 'px';
+    entry.slot.style.aspectRatio = width + ' / ' + height;
+  }
+}
+
+function nearestContinuousPage(x) {
+  let lo = 0, hi = documentScroll.children.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (documentScroll.children[mid].getBoundingClientRect().bottom < x) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function scheduleContinuousPreviews() {
+  if (!continuousEditor) return;
+  cancelAnimationFrame(previewFrame);
+  previewFrame = requestAnimationFrame(() => {
+    if (mode !== 'workspace' || $('editor').hidden || !documentScroll.clientHeight) return;
+    const rect = documentScroll.getBoundingClientRect();
+    const near = new Set();
+    const slots = documentScroll.children;
+    for (let i = nearestContinuousPage(rect.top - rect.height); i < slots.length; i++) {
+      if (slots[i].getBoundingClientRect().top > rect.bottom + rect.height) break;
+      near.add(slots[i]);
+    }
+    for (const [id, entry] of continuousPages) {
+      entry.near = near.has(entry.slot);
+      if (!entry.near) {
+        if (entry.rendered) { entry.preview.width = 0; entry.preview.height = 0; entry.rendered = null; }
+        continue;
+      }
+      if (id === active || entry.rendered === entry.page || entry.queued) continue;
+      const model = entry.page;
+      const thumb = thumbnails.get(model);
+      if (thumb && !entry.preview.width) {
+        entry.preview.width = thumb.width;
+        entry.preview.height = thumb.height;
+        entry.preview.getContext('2d').drawImage(thumb, 0, 0);
+      }
+      entry.queued = true;
+      previewQueue = previewQueue.then(async () => {
+        try {
+          if (!entry.near || entry.page !== model || id === active || !entry.slot.isConnected) return;
+          const canvas = document.createElement('canvas');
+          await paint(model, canvas, Math.max(360, Math.min(1100, entry.slot.clientWidth)));
+          if (!entry.near || entry.page !== model || id === active || !entry.slot.isConnected) return;
+          entry.preview.width = canvas.width;
+          entry.preview.height = canvas.height;
+          entry.preview.getContext('2d').drawImage(canvas, 0, 0);
+          entry.rendered = model;
+        } catch { /* The existing page thumbnail remains available if the larger preview fails. */ }
+        finally {
+          entry.queued = false;
+          if (entry.near && entry.page !== model) scheduleContinuousPreviews();
+        }
+      });
+    }
+  });
+}
+
+function jumpContinuousPage(id) {
+  const entry = continuousPages.get(id);
+  if (!entry) return;
+  const rect = documentScroll.getBoundingClientRect();
+  documentScroll.scrollTop += entry.slot.getBoundingClientRect().top - rect.top - 8;
+  continuousJumpTop = documentScroll.scrollTop;
+  clearTimeout(scrollTimer);
+  scheduleContinuousPreviews();
+}
+
+function openContinuousPage(id) {
+  if (busy || mode !== 'workspace' || !$('inline-text').hidden || sketch) return;
+  task(async () => {
+    active = id;
+    selectedObject = -1;
+    await renderEditor();
+  });
+}
+
+if (continuousEditor) documentScroll.addEventListener('scroll', () => {
+  scheduleContinuousPreviews();
+  clearTimeout(scrollTimer);
+  if (documentScroll.scrollTop === continuousJumpTop) return;
+  continuousJumpTop = undefined;
+  scrollTimer = setTimeout(() => {
+    if (busy || mode !== 'workspace' || $('editor').hidden || !documentScroll.clientHeight) return;
+    const rect = documentScroll.getBoundingClientRect();
+    const slots = documentScroll.children;
+    const slot = slots[Math.min(slots.length - 1, nearestContinuousPage(rect.top + rect.height * .42))];
+    if (!slot || slot.hasAttribute('data-current-page')) return;
+    for (const [id, entry] of continuousPages) {
+      if (entry.slot === slot) { openContinuousPage(id); break; }
+    }
+  }, 120);
+}, { passive: true });
 const formatBar = document.createElement('div');
 formatBar.className = 'bar object-format';
 formatBar.setAttribute('aria-label', 'Selected object formatting');
@@ -1136,6 +1310,8 @@ const objectEditor = createObjectEditor({
 });
 function updateZoom() {
   if (!viewport || $('editor').hidden) return;
+  layoutContinuousPages();
+  scheduleContinuousPreviews();
   const zoom = $('page-zoom').value;
   const available = Math.min(1150, Math.max(100, documentScroll.clientWidth - 36));
   const width = zoom === 'fit' ? available : zoom === 'fit-page'
@@ -1158,8 +1334,21 @@ function sharpen() {
     const ratio = viewport.height / viewport.width;
     const want = Math.min(Math.ceil(paperFrame.clientWidth * Math.max(1, window.devicePixelRatio || 1)), Math.floor(Math.sqrt(30e6 / ratio)), 8000);
     if (want <= paper.width * 1.04 || key !== page.id + ':' + page.rotation) return;
-    const view = await paint({ ...page, marks: [] }, paper, want);
-    if (paper.dataset.page === key) { viewport = view; updateZoom(); }
+    if (!continuousEditor) {
+      const view = await paint({ ...page, marks: [] }, paper, want);
+      if (paper.dataset.page === key) { viewport = view; updateZoom(); }
+      return;
+    }
+    const sharper = document.createElement('canvas');
+    try {
+      const view = await paint({ ...page, marks: [] }, sharper, want);
+      if (activePage()?.id !== page.id || paper.dataset.page !== key || sharper.width <= paper.width) return;
+      paper.width = sharper.width;
+      paper.height = sharper.height;
+      paper.getContext('2d').drawImage(sharper, 0, 0);
+      viewport = view;
+      updateZoom();
+    } catch { /* Retain the current canvas if sharpening fails. */ }
   }, 180);
 }
 $('page-zoom').onchange = () => { updateZoom(); sharpen(); };
@@ -1185,10 +1374,25 @@ paperFrame.addEventListener('drop', event => {
 });
 new ResizeObserver(() => { updateZoom(); sharpen(); }).observe(documentScroll);
 window.addEventListener('resize', sharpen);
-async function renderEditor() {
+async function renderEditor(jump = false) {
   const page = activePage() || pages[0];
   $('editor').hidden = mode !== 'workspace' || !page;
-  if ($('editor').hidden) return;
+  if ($('editor').hidden) {
+    if (continuousEditor && !pages.length) {
+      documentScroll.replaceChildren(paperFrame);
+      continuousPages.clear();
+      continuousActiveId = undefined;
+      delete paper.dataset.page;
+    }
+    return;
+  }
+  const changedPage = page.id !== continuousActiveId;
+  continuousActiveId = page.id;
+  syncContinuousPages(page);
+  if (continuousEditor) {
+    $('pages').querySelector('.thumb.current')?.classList.remove('current');
+    $('pages').querySelector('[data-pages="' + page.id + '"]')?.classList.add('current');
+  }
   if (!armed && editTool !== 'select') chooseEditTool('select');
   active = page.id;
   if (selectedObject >= page.marks.length) selectedObject = -1;
@@ -1209,6 +1413,7 @@ async function renderEditor() {
   workLayout.tool(editTool, selectedObject !== -1);
   objectEditor.render();
   updateTextTargets();
+  if (continuousEditor && (jump || changedPage && !documentScroll.scrollTop)) jumpContinuousPage(page.id);
 }
 for (const [buttonId, delta] of [['previous-page', -1], ['next-page', 1]]) {
   $(buttonId).onclick = () => task(async () => {
@@ -1217,7 +1422,8 @@ for (const [buttonId, delta] of [['previous-page', -1], ['next-page', 1]]) {
     active = page.id;
     selectedObject = -1;
     armed = false;
-    await render();
+    if (continuousEditor) await renderEditor(true);
+    else await render();
     focusAfterTask = $(buttonId);
   });
 }
