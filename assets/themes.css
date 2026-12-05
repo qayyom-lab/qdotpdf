@@ -1,4 +1,4 @@
-/* QPDF.Tools themes. Every colour in the UI comes from these tokens.
+/* QdotPDF themes. Every colour in the UI comes from these tokens.
    To add a theme, copy a block, change data-theme and its values, then add it to THEMES in theme.js. */
 :root,
 :root[data-theme='signature'] {

@@ -36,3 +36,13 @@ header a.brand{display:inline-flex;align-items:center;gap:9px;text-decoration:no
 @media(max-width:1100px){.qd-tag{display:none}}
 @media(max-width:560px){.qd-mark{width:30px;height:30px}.qd-name{font-size:21px}}
 .home-eyebrow{margin:0 0 8px;text-align:center;font-size:15px;font-weight:800;letter-spacing:.02em;color:var(--logo-tools,#087b82)}
+/* Stage 1.22: how-to guides */
+.seo-guide{margin-top:14px!important;font-weight:600}
+.guide-crumbs{font-size:.9rem;opacity:.75;margin-bottom:6px}
+.guide-main ol>li,.guide-main ul>li{margin:6px 0}
+.guide-main ol ul{margin-top:6px}
+.guide-cta{margin:18px 0}
+.static-main a.btn-primary{color:var(--on-brand,#fff);background:var(--accent,#087b82);text-decoration:none}
+.guide-list{list-style:none;padding:0}
+.guide-list li{display:grid;gap:4px;padding:14px 0;border-bottom:1px solid var(--line,#d6e3e1)}
+.guide-list span{opacity:.75}

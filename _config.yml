@@ -1,0 +1,15 @@
+# GitHub Pages publishes this repository as the live site.
+# Files listed here stay in the repository but are not published.
+exclude:
+  - README.md
+  - REVIEW.md
+  - QA-QC.md
+  - OFFLINE-UPDATE.md
+  - CHANGELOG-MILESTONE-1A.md
+  - Milestone-1A-QA-Report.md
+  - Start-QdotPDF.cmd
+  - serve.mjs
+  - build-pages.mjs
+  - tools-src
+  - Gemfile
+  - Gemfile.lock
