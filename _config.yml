@@ -9,6 +9,7 @@ exclude:
   - Milestone-1A-QA-Report.md
   - Start-QdotPDF.cmd
   - serve.mjs
+  - serve.ps1
   - build-pages.mjs
   - tools-src
   - Gemfile
