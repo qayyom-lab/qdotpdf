@@ -13,6 +13,13 @@ This file is kept in the repository and is not published on qdotpdf.com (see `_c
 - OCR recognises printed English only. Office conversion (Word, Excel, PowerPoint) is not available.
 - Tested in Chromium-based browsers (Chrome, Edge) only. Firefox, Safari and native touch input are untested.
 
+## Stage 1.23 checks (Chromium, 5 December 2026), Claude's part
+- Job buttons hidden before a PDF opens on Merge, Organize, Delete, Edit and Sign; shown after loading; still shown (with Undo) when every page is deleted.
+- Merge Files view: Show pages expands only that file (2 cards became 4), Hide pages collapses it; merged output still had all 153 pages.
+- Continue work lists 22 tools in two groups; Merge result handed to Compress PDF opened there as merged_small.pdf, 153 pages, with no re-upload.
+- Edit PDF: Properties has no object dropdown when the Objects list is shown; Filled/Outline icon buttons and an opacity slider work; a second rectangle took the last colour, outline style and opacity, and the choice survived a reload.
+- All 55 pages load with no console errors or broken internal links.
+
 ## Stage 1.22 checks (Chromium, 5 December 2026)
 - GitHub Pages build reproduced locally with the `github-pages` gem: README, review and QA notes, launchers, `serve.mjs`, `build-pages.mjs` and `tools-src` are no longer in the published site; every HTML, CSS, JS, image and vendor file is published byte-for-byte unchanged.
 - All site pages load with no console errors or failed requests, including the five new guide pages.

@@ -1,6 +1,18 @@
 import { icon } from './icons.js';
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
 import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js';
+
+// Stage 1.23: the editor toolbar listens for this and uses the same style for the next object.
+function rememberStyle(type, patch) {
+  const detail = { type };
+  for (const key of ['color', 'fill', 'opacity', 'stroke']) if (key in patch) detail[key] = patch[key];
+  if (Object.keys(detail).length > 1) document.dispatchEvent(new CustomEvent('qdot-style', { detail }));
+}
+function fillIcon(shape, filled) {
+  const body = shape === 'ellipse' ? '<ellipse cx="10" cy="10" rx="7.5" ry="5.5"' : '<rect x="3" y="5" width="14" height="10" rx="1.5"';
+  return '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">' + body +
+    ' fill="' + (filled ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.6"/></svg>';
+}
 export const LINE_HEIGHT = 1.2;
 const BOX = new Set(['rectangle', 'highlight', 'whiteout', 'ellipse']);
 const LINE = new Set(['line', 'arrow']);
@@ -373,8 +385,10 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     formatBar.replaceChildren();
     if (header) panel.append(header);
     const mark = page?.marks[index];
-    if (page?.marks.length) {
+    const objectList = document.body.hasAttribute('data-object-list');
+    if (page?.marks.length && !objectList) {
       const choices = document.createElement('select');
+      choices.className = 'object-choice';
       choices.setAttribute('aria-label', 'Select object');
       choices.add(new Option('Select an object', -1));
       page.marks.forEach((item, i) => choices.add(new Option((i + 1) + '. ' + markName(item), i)));
@@ -385,7 +399,8 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     if (!mark) {
       const note = document.createElement('p');
       note.textContent = page?.marks.length
-        ? 'Select an object on the page, or choose one from the list, to edit it.'
+        ? (objectList ? 'Select an object on the page or in the Objects list above to edit it.'
+          : 'Select an object on the page, or choose one from the list, to edit it.')
         : 'Nothing added to this page yet. Choose a tool above, then click or drag on the page.';
       panel.append(note);
       return;
@@ -424,8 +439,9 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
           const latest = getState();
           if (!patch || latest.page?.id !== state.page.id || latest.page.marks[index] !== current) return;
           replace(index, { ...current, ...patch }, true);
+          rememberStyle(current.type, patch);
           if (patch.text) {
-            const option = panel.querySelector('select')?.options[index + 1];
+            const option = panel.querySelector('select.object-choice')?.options[index + 1];
             if (option) option.textContent = (index + 1) + '. ' + markName({ ...current, ...patch });
           }
         }
@@ -548,7 +564,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       field(colourLabel, 'color', colourValue, applyColour, {}, format);
     } else if (hasColour) {
       if (mark.type === 'rectangle' || mark.type === 'ellipse') {
-        choice('Style', 'fill', [['true', 'Filled'], ['false', 'Outline']], true);
+        fillToggle();
         if (mark.fill === false) number('Outline (pt)', 'stroke', { min: 0.25, max: 40 }, undefined, 1.5);
       }
       const row = grid('colour-row');
@@ -557,10 +573,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       caption.textContent = colourLabel;
       row.append(caption);
       field(colourLabel, 'color', colourValue, applyColour, {}, row);
-      if (mark.type !== 'whiteout') {
-        field('Opacity (%)', 'number', Math.round(markAlpha(mark) * 100), input => ({ opacity: Number(input.value) / 100 }),
-          { min: 5, max: 100, step: 5 }, section);
-      }
+      if (mark.type !== 'whiteout') opacitySlider();
     }
 
     group('Arrange');
@@ -579,6 +592,58 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       row.append(item);
     }
     section.append(row);
+    function fillToggle() {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'fill-toggle';
+      wrapper.setAttribute('role', 'group');
+      wrapper.setAttribute('aria-label', 'Fill style');
+      const caption = document.createElement('span');
+      caption.textContent = 'Style';
+      wrapper.append(caption);
+      const shape = mark.type === 'ellipse' ? 'ellipse' : 'rect';
+      for (const [filled, label] of [[true, 'Filled'], [false, 'Outline only']]) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'fill-choice';
+        item.title = label;
+        item.setAttribute('aria-label', label);
+        item.setAttribute('aria-pressed', String((mark.fill !== false) === filled));
+        item.disabled = Boolean(mark.locked);
+        item.innerHTML = fillIcon(shape, filled) + '<span>' + (filled ? 'Filled' : 'Outline') + '</span>';
+        item.onclick = () => {
+          const current = getState().page?.marks[index];
+          if (!current || current.locked || (current.fill !== false) === filled) return;
+          replace(index, { ...current, fill: filled, stroke: current.stroke ?? 1.5 });
+          rememberStyle(current.type, { fill: filled });
+        };
+        wrapper.append(item);
+      }
+      section.append(wrapper);
+    }
+    function opacitySlider() {
+      const wrapper = document.createElement('label');
+      wrapper.className = 'pf-range';
+      const caption = document.createElement('span');
+      const value = Math.round(markAlpha(mark) * 100);
+      caption.textContent = 'Opacity';
+      const readout = document.createElement('output');
+      readout.textContent = value + '%';
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.min = 5; input.max = 100; input.step = 5; input.value = value;
+      input.disabled = Boolean(mark.locked);
+      input.setAttribute('aria-label', 'Opacity (%)');
+      input.oninput = () => { readout.textContent = input.value + '%'; };
+      input.onchange = () => {
+        const current = getState().page?.marks[index];
+        if (!current || current.locked) return;
+        const patch = { opacity: Number(input.value) / 100 };
+        replace(index, { ...current, ...patch }, true);
+        rememberStyle(current.type, patch);
+      };
+      wrapper.append(caption, readout, input);
+      section.append(wrapper);
+    }
     function editHint(container) {
       const note = document.createElement('small');
       note.className = 'prop-hint';

@@ -1,0 +1,25 @@
+/* Stage 1.23 */
+/* No job buttons until a PDF is open. They come back if every page is deleted, so Undo stays in reach. */
+body:not(.has-files) #work:has(#undo:disabled) > #controls{display:none!important}
+
+/* Filled / Outline icon buttons: toolbar and Properties */
+#fill-field{display:inline-flex;align-items:center;gap:4px}
+.fill-choice{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:34px;min-height:32px;padding:4px 8px;border:1px solid var(--line-2,#cbd5e1);border-radius:8px;background:var(--surface,#fff);color:var(--ink,#152437);cursor:pointer}
+.fill-choice[aria-pressed="true"]{border-color:var(--accent,#087b82);background:var(--accent-soft,#e6f4f3);color:var(--accent,#087b82);box-shadow:inset 0 0 0 1px var(--accent,#087b82)}
+.fill-choice:disabled{opacity:.5;cursor:not-allowed}
+.fill-toggle{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 10px}
+.fill-toggle > span{min-width:52px;font-size:.85rem}
+.fill-toggle .fill-choice span{font-size:.82rem;font-weight:600}
+
+/* Opacity slider */
+#opacity-field{display:inline-flex;align-items:center;gap:6px}
+#opacity-field input[type=range]{width:96px;accent-color:var(--accent,#087b82)}
+.opacity-readout{min-width:3.2em;font-size:.82rem;font-variant-numeric:tabular-nums}
+.pf-range{display:grid!important;grid-template-columns:1fr auto;align-items:center;gap:4px 8px;margin:4px 0 10px}
+.pf-range input[type=range]{grid-column:1 / -1;width:100%;accent-color:var(--accent,#087b82)}
+.pf-range output{font-size:.85rem;font-variant-numeric:tabular-nums}
+
+/* Merge: pages of one file shown in Files view */
+#pages.files-view .thumb.expanded-page{outline:2px dashed var(--source-edge,#82c8c1);outline-offset:-2px}
+.pf-range > span{font-size:.85rem}
+.pf-range output{justify-self:end}

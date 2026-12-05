@@ -1,8 +1,9 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=119';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-19';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-23';
 import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js';
 import { sendToSplit } from './split-handoff.js';
+import { moreTools, sendToTool } from './continue-handoff.js?v=1';
 import { createWorkLayout } from './work-layout.js?v=thumb-zoom-1';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js';
@@ -34,6 +35,8 @@ const toolRefinements = () => document.body.hasAttribute('data-visual-refinement
 let pages = [], selection = new Set(), active, firstName;
 let past = [], future = [], serial = 0, revision = 0, saved = 0, nextRevision = 0;
 let busy = false, filesView = mode === 'merge';
+// Files view: files whose pages are shown one by one (Show pages), keyed by source.
+const expandedFiles = new Set();
 let startingPages, insertAfter;
 let listView = false, selectionAnchor;
 let armed = false, viewport, drag, leaving = false, guard = false;
@@ -43,6 +46,18 @@ let sourceCount = 0;
 const runCache = new WeakMap();
 const toolColors = { text: '#111827', stamp: '#c92a2a', rectangle: '#2563eb', ellipse: '#2563eb', line: '#e03131', arrow: '#e03131', highlight: '#ffe14d', whiteout: '#ffffff' };
 const userColors = {};
+// Stage 1.23: last colour, fill, opacity and line thickness per tool, kept for later objects, pages and visits.
+const STYLE_KEY = 'qdotpdf-edit-style';
+const userStyle = (() => {
+  try { return JSON.parse(localStorage.getItem(STYLE_KEY)) || {}; } catch { return {}; }
+})();
+for (const [tool, style] of Object.entries(userStyle)) if (/^#[0-9a-f]{6}$/i.test(style?.color || '')) userColors[tool] = style.color;
+function saveStyle(tool, patch) {
+  if (!tool || tool === 'select' || tool === 'existing-text') return;
+  userStyle[tool] = { ...userStyle[tool], ...patch };
+  if (patch.color) userColors[tool] = patch.color;
+  try { localStorage.setItem(STYLE_KEY, JSON.stringify(userStyle)); } catch { /* storage blocked */ }
+}
 const sourceColors = [[209, 45], [168, 37], [278, 39], [31, 67], [334, 47], [105, 36], [232, 46], [47, 65]];
 let focusAfterTask;
 let results = [], downloads = [], mergeOutputDownloaded = false;
@@ -456,7 +471,7 @@ function blocks() {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(page);
   }
-  return [...groups.values()];
+  return [...groups.entries()].flatMap(([key, group]) => expandedFiles.has(key) ? group.map(page => [page]) : [group]);
 }
 function selectBlock(block, event, fromCheckbox = false) {
   const groups = blocks();
@@ -489,7 +504,9 @@ function refreshSelection() {
   master.disabled = !pages.length;
   $('clear-selection').disabled = !selected;
   document.body.classList.toggle('has-files', pages.length > 0);
-  $('selection-count').textContent = filesView
+  $('selection-count').textContent = filesView && expandedFiles.size
+    ? [...selection].length + ' of ' + pages.length + ' pages selected'
+    : filesView
     ? complete + ' of ' + groups.length + ' files selected' + (selected > complete ? ' · ' + (selected - complete) + ' partial' : '')
     : selection.size + ' of ' + groups.length + ' selected';
   $('document-count').textContent = mode === 'merge' && pages.length
@@ -550,6 +567,9 @@ function scrollEditor() {
 }
 function createCard(block, number) {
   const first = block[0];
+  const sourceKey = first.source || first;
+  const expandedPage = filesView && expandedFiles.has(sourceKey);
+  const fileCard = filesView && !expandedPage;
   const card = document.createElement('article');
   card.className = 'thumb';
   card.classList.toggle('current', mode === 'workspace' && first.id === active);
@@ -574,8 +594,10 @@ function createCard(block, number) {
     if (mode !== 'workspace' && !event.target.closest('button, input, label')) selectBlock(block, event);
   };
   const source = first.source?.name || 'Blank A4';
-  label.append(check, filesView ? ' File ' + number : ' Page ' + number);
-  if (filesView) check.setAttribute('aria-label', 'Select ' + source);
+  const pageInFile = expandedPage ? pages.filter(page => (page.source || page) === sourceKey).indexOf(first) + 1 : 0;
+  label.append(check, fileCard ? ' File ' + (expandedFiles.size ? sourceNumber ?? number : number) : expandedPage ? ' Page ' + pageInFile : ' Page ' + number);
+  if (expandedPage) card.classList.add('expanded-page');
+  if (fileCard) check.setAttribute('aria-label', 'Select ' + source);
   const open = button('', event => {
     if (mode !== 'workspace') {
       selectBlock(block, event);
@@ -595,7 +617,7 @@ function createCard(block, number) {
   open.className = 'thumbnail-preview';
   open.draggable = false;
   open.setAttribute('aria-label', mode === 'workspace' ? 'Open page ' + number
-    : filesView ? 'Select ' + source : 'Select page ' + number);
+    : fileCard ? 'Select ' + source : 'Select page ' + number);
   const canvas = document.createElement('canvas');
   open.append(canvas);
   if (toolRefinements()) open.ondblclick = event => {
@@ -621,12 +643,19 @@ function createCard(block, number) {
   }
   const actions = document.createElement('div');
   actions.className = 'card-actions';
-  if (!filesView || mergeRefinements()) actions.append(iconButton('Preview', '⌕', () => preview(first)));
-  if (filesView) actions.append(iconButton('Show pages of ' + source, '▤', () => task(async () => {
-    filesView = false;
+  if (!fileCard || mergeRefinements()) actions.append(iconButton('Preview', '⌕', () => preview(first)));
+  if (fileCard) actions.append(iconButton('Show pages of ' + source, '▤', () => task(async () => {
+    expandedFiles.add(sourceKey);
     await render();
     $('pages').querySelector('[data-pages="' + first.id + '"]')?.scrollIntoView({ block: 'nearest' });
   })));
+  if (expandedPage && first === pages.find(page => (page.source || page) === sourceKey)) {
+    actions.append(iconButton('Hide pages of ' + source, '▣', () => task(async () => {
+      expandedFiles.delete(sourceKey);
+      await render();
+      $('pages').querySelector('[data-pages^="' + first.id + '"]')?.scrollIntoView({ block: 'nearest' });
+    })));
+  }
   if (mode !== 'workspace') actions.append(iconButton('Rotate clockwise', '↻', () => task(async () => {
     const ids = new Set(block.map(page => page.id));
     change(pages.map(page => ids.has(page.id)
@@ -637,11 +666,11 @@ function createCard(block, number) {
     actions.append(iconButton(mergeRefinements() ? 'Add Files After' : 'Add Pages After', '+', () => showAddPages(block.at(-1).id)));
   }
   if (mode !== 'workspace') actions.append(iconButton('Move to position', '⠿', () => choosePosition(block)),
-    iconButton(filesView ? 'Delete file' : 'Delete page', '×', () => task(async () => {
+    iconButton(fileCard ? 'Delete file' : 'Delete page', '×', () => task(async () => {
       removePages(new Set(block.map(page => page.id)));
       await render();
     })));
-  if (filesView) {
+  if (fileCard) {
     const count = document.createElement('small');
     count.textContent = block.length + (block.length === 1 ? ' page' : ' pages');
     const positions = block.map(page => pages.indexOf(page) + 1);
@@ -651,7 +680,7 @@ function createCard(block, number) {
     }
     card.append(label, open, captionWrap, count, actions);
   }
-  if (!filesView && mode === 'split') {
+  if (!fileCard && mode === 'split') {
     const group = document.createElement('small');
     const index = [...new Set(pages.map(page => page.group))].indexOf(first.group);
     group.textContent = 'Output ' + (index + 1);
@@ -661,7 +690,7 @@ function createCard(block, number) {
       await render();
     })));
     card.append(label, open, captionWrap, group, actions);
-  } else if (!filesView) card.append(label, open, captionWrap, actions);
+  } else if (!fileCard) card.append(label, open, captionWrap, actions);
   card.ondragstart = event => {
     if (busy || mode === 'workspace') { event.preventDefault(); return; }
     const cards = [...$('pages').querySelectorAll(':scope > .thumb')];
@@ -1006,7 +1035,7 @@ $('zoom').oninput = event => {
 };
 $('zoom').setAttribute('aria-label', 'Thumbnail zoom');
 $('zoom').setAttribute('aria-controls', 'pages');
-action('files-view', () => { filesView = true; });
+action('files-view', () => { filesView = true; expandedFiles.clear(); });
 action('pages-view', () => { filesView = false; });
 action('list-view', () => { listView = true; });
 action('thumbnails-view', () => { listView = false; });
@@ -1417,7 +1446,12 @@ function chooseEditTool(tool) {
   if (tool !== 'select' && tool !== 'existing-text') $('tool').value = tool;
   const remembered = userColors[tool] ?? toolColors[tool];
   if (remembered) $('color').value = remembered;
-  $('opacity').value = tool === 'highlight' ? 35 : 100;
+  const style = userStyle[tool] || {};
+  $('opacity').value = style.opacity ?? (tool === 'highlight' ? 35 : 100);
+  if (style.fill !== undefined) $('shape-fill').value = style.fill ? 'fill' : 'outline';
+  if (style.stroke) $('stroke').value = style.stroke;
+  $('opacity').dispatchEvent(new Event('input'));
+  syncFillButtons();
   armed = tool !== 'select';
   $('inline-text').hidden = true;
   paper.classList.toggle('armed', armed);
@@ -1831,11 +1865,63 @@ function editorFields() {
   document.body.dataset.editTool = editTool;
   workLayout.tool(editTool, selectedObject !== -1);
 }
-$('shape-fill').onchange = editorFields;
-$('color').oninput = () => { userColors[editTool] = $('color').value; };
+$('shape-fill').onchange = () => {
+  saveStyle(editTool, { fill: $('shape-fill').value !== 'outline' });
+  syncFillButtons();
+  editorFields();
+};
+$('color').oninput = () => saveStyle(editTool, { color: $('color').value });
+$('opacity').addEventListener('change', () => saveStyle(editTool, { opacity: Number($('opacity').value) }));
+$('stroke').addEventListener('change', () => { if (Number($('stroke').value) > 0) saveStyle(editTool, { stroke: Number($('stroke').value) }); });
+// Changes made in Properties become the style of the next object of that kind.
+document.addEventListener('qdot-style', event => {
+  const { type, color, fill, opacity, stroke } = event.detail || {};
+  const patch = {};
+  if (Array.isArray(color)) patch.color = '#' + color.map(value => Math.round(value * 255).toString(16).padStart(2, '0')).join('');
+  if (typeof fill === 'boolean') patch.fill = fill;
+  if (typeof opacity === 'number') patch.opacity = Math.round(opacity * 100);
+  if (typeof stroke === 'number' && stroke > 0) patch.stroke = stroke;
+  saveStyle(type, patch);
+});
 $('tool').onchange = () => {
   chooseEditTool($('tool').value);
 };
+// Stage 1.23: Filled / Outline as icon buttons, and opacity as a slider.
+function syncFillButtons() {
+  for (const item of document.querySelectorAll('#fill-field .fill-choice')) {
+    item.setAttribute('aria-pressed', String(item.dataset.value === $('shape-fill').value));
+  }
+}
+{
+  const shapeFill = $('shape-fill');
+  shapeFill.classList.add('visually-hidden');
+  shapeFill.tabIndex = -1;
+  for (const [value, label, filled] of [['fill', 'Filled', true], ['outline', 'Outline only', false]]) {
+    const item = button('', () => {
+      if (shapeFill.value === value) return;
+      shapeFill.value = value;
+      shapeFill.dispatchEvent(new Event('change'));
+    });
+    item.className = 'fill-choice';
+    item.dataset.value = value;
+    item.title = label;
+    item.setAttribute('aria-label', label);
+    item.innerHTML = '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5" width="14" height="10" rx="1.5" fill="' +
+      (filled ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.6"/></svg>';
+    $('fill-field').append(item);
+  }
+  syncFillButtons();
+  const opacity = $('opacity');
+  opacity.type = 'range';
+  const readout = document.createElement('output');
+  readout.className = 'opacity-readout';
+  const showOpacity = () => { readout.textContent = opacity.value + '%'; };
+  opacity.addEventListener('input', showOpacity);
+  showOpacity();
+  const field = $('opacity-field');
+  for (const node of [...field.childNodes]) if (node.nodeType === Node.TEXT_NODE) node.remove();
+  field.append(readout);
+}
 editorFields();
 
 $('arm').onclick = () => {
@@ -2146,11 +2232,18 @@ function showResults() {
   fileChoice.hidden = results.length === 1;
   const toolChoice = document.createElement('select');
   toolChoice.setAttribute('aria-label', 'Next tool');
-  for (const [id, config] of Object.entries(tools)) toolChoice.add(new Option(config[0], id));
+  const pageTools = document.createElement('optgroup');
+  pageTools.label = 'Pages and editing';
+  for (const [id, config] of Object.entries(tools)) pageTools.append(new Option(config[0], id));
+  const otherTools = document.createElement('optgroup');
+  otherTools.label = 'More tools';
+  for (const [page, name] of moreTools) otherTools.append(new Option(name, page));
+  toolChoice.append(pageTools, otherTools);
   toolChoice.value = 'workspace';
   next.append(fileChoice, toolChoice, button('Continue with this PDF', () => task(async () => {
     const output = results[Number(fileChoice.value)];
     if (toolChoice.value === 'split') { await sendToSplit(output); return; }
+    if (toolChoice.value.endsWith('.html')) { await sendToTool(output, toolChoice.value); return; }
     const { incoming, name } = await loadFiles([output], 0);
     setMode(toolChoice.value);
     pages = incoming;
