@@ -1,5 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { createObjectEditor, objectFont } from './object-editor.js';
+import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=119';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-19';
 import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js';
 import { sendToSplit } from './split-handoff.js';
 import { createWorkLayout } from './work-layout.js?v=thumb-zoom-1';
@@ -165,6 +166,13 @@ function button(label, handler) {
   element.onclick = handler;
   return element;
 }
+let toolStage;
+function toolProgress(message, done, total) {
+  if (!busy) return null;
+  if (!toolStage?.active) toolStage = beginStageProgress(message);
+  toolStage.set(message, done, total);
+  return toolStage;
+}
 async function task(handler) {
   if (busy) return;
   busy = true;
@@ -175,6 +183,8 @@ async function task(handler) {
   } catch (error) {
     status(error.message || 'The operation failed.', error.name !== 'AbortError');
   } finally {
+    toolStage?.end();
+    toolStage = undefined;
     busy = false;
     $('work').inert = false;
     $('done').inert = false;
@@ -182,33 +192,57 @@ async function task(handler) {
     focusAfterTask = undefined;
   }
 }
-function pdfView(bytes) {
-  return pdfjs.getDocument({
+async function pdfView(bytes, job) {
+  const loading = pdfjs.getDocument({
     data: bytes.slice(), isEvalSupported: false,
     cMapUrl: new URL('cmaps/', vendor).href, cMapPacked: true,
     standardFontDataUrl: new URL('standard_fonts/', vendor).href
-  }).promise;
+  });
+  if (!job) return loading.promise;
+  const stop = () => { void loading.destroy().catch(() => {}); };
+  job.signal.addEventListener('abort', stop, { once: true });
+  try { return await loading.promise; }
+  finally { job.signal.removeEventListener('abort', stop); }
 }
 async function loadFiles(files, firstSource = sourceCount) {
   const incoming = [];
   const opened = [];
   let name;
+  const documents = files.filter(file => /\.pdf$/i.test(file.name) || file.type === 'application/pdf');
+  const job = toolProgress('Opening your PDF…');
+  job?.cancelWith(() => {}); // Stop between reads, or destroy an active PDF.js loading task.
   try {
-    for (const file of files) {
-      if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') continue;
-      status('Opening ' + file.name + '…');
+    for (const [fileIndex, file] of documents.entries()) {
+      const phrase = documents.length > 1 ? 'Opening PDF ' + (fileIndex + 1) + ' of ' + documents.length + '…' : 'Opening ' + file.name + '…';
+      status(phrase);
+      job?.set(phrase, documents.length > 1 ? fileIndex : undefined, documents.length > 1 ? documents.length : undefined);
+      checkStageCancel(job);
+      await stageYield();
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false });
-      const pdf = await pdfView(bytes);
+      checkStageCancel(job);
+      const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false, parseSpeed: PDFLib.ParseSpeeds.Fast });
+      checkStageCancel(job);
+      const pdf = await pdfView(bytes, job);
       const source = { doc, pdf, bytes, name: file.name, number: firstSource + opened.length + 1 };
       opened.push(source);
+      checkStageCancel(job);
       name ??= file.name;
-      incoming.push(...doc.getPages().map((_, index) => newPage(source, index)));
+      for (let index = 0; index < doc.getPageCount(); index++) {
+        incoming.push(newPage(source, index));
+        if ((index + 1) % 24 === 0) {
+          await stageYield();
+          checkStageCancel(job);
+        }
+      }
     }
     if (!incoming.length) throw Error('Choose a PDF with at least one page.');
   } catch (error) {
     await Promise.allSettled(opened.map(source => source.pdf.destroy()));
+    checkStageCancel(job);
     throw error;
+  } finally {
+    // After source pages are handed to the workspace they are no longer an open that can be canceled.
+    job?.cancelWith(null);
   }
   sourceCount = firstSource + opened.length;
   return { incoming, name };
@@ -260,6 +294,8 @@ function showAddPages(after) {
   dialog.showModal();
 }
 async function output(list, options = {}) {
+  const job = options.job;
+  checkStageCancel(job);
   const original = list[0]?.source;
   const preserve = original && list.length === original.doc.getPageCount()
     && list.every((page, i) => page.source === original && page.index === i);
@@ -274,9 +310,19 @@ async function output(list, options = {}) {
       if (!bySource.has(page.source)) bySource.set(page.source, []);
       bySource.get(page.source).push(page);
     }
+    let copied = 0;
     for (const [source, group] of bySource) {
+      // Same source page substructures (fonts and images) should remain shared. PDF-lib
+      // already yields during source flush; avoid splitting copies into separate copiers.
+      if (job) {
+        job.set('Copying ' + group.length + (group.length === 1 ? ' page…' : ' pages…'), options.prior + copied, options.total);
+        await stageYield();
+        checkStageCancel(job);
+      }
       const imported = await document.copyPages(source.doc, group.map(page => page.index));
       group.forEach((page, index) => copies.set(page, imported[index]));
+      copied += group.length;
+      checkStageCancel(job);
     }
   }
   const fonts = new Map();
@@ -319,6 +365,12 @@ async function output(list, options = {}) {
     }
   }
   for (const [index, page] of list.entries()) {
+    if (job) {
+      const completed = options.prior + index;
+      job.set('Saving page ' + (completed + 1) + ' of ' + options.total + '…', completed, options.total);
+      if (index % 4 === 0) await stageYield();
+      checkStageCancel(job);
+    }
     if (flatten.has(index)) continue;
     const target = targets[index];
     if (page.marks.length) {
@@ -341,6 +393,11 @@ async function output(list, options = {}) {
   }
   // Render affected pages as pictures after the user accepts the change.
   for (const index of flatten) {
+    checkStageCancel(job);
+    if (job) {
+      job.set('Rendering affected page ' + (options.prior + index + 1) + ' of ' + options.total + '…', options.prior + index, options.total);
+      await stageYield();
+    }
     let temp;
     try {
       temp = await pdfView(await output([list[index]]));
@@ -367,6 +424,8 @@ async function output(list, options = {}) {
   }
   // Replaced or flattened content must not stay in the file as an unused object.
   if (options.removal) dropUnreferenced(PDFLib, document);
+  checkStageCancel(job);
+  job?.set('Writing the PDF file…');
   return document.save();
 }
 async function paint(page, canvas, width) {
@@ -837,8 +896,18 @@ async function render() {
   $('pages').replaceChildren(...elements);
   refreshSelection();
   let failures = 0;
-  for (let offset = 0; offset < cards.length; offset += 8) {
-    await Promise.all(cards.slice(offset, offset + 8).map(async ({ page, card, canvas }) => {
+  if (mode === 'workspace' && cards.length) {
+    toolProgress('Reading the first visible page…', 0, cards.length);
+    await stageYield();
+    await renderEditor();
+  }
+  // Paint the editor's active page before its thumbnail backlog; batch the rail
+  // afterwards so the browser can report and draw each phase while staying responsive.
+  const batch = 4;
+  for (let offset = 0; offset < cards.length; offset += batch) {
+    toolProgress('Reading page ' + (offset + 1) + ' of ' + cards.length + '…', offset, cards.length);
+    await stageYield();
+    await Promise.all(cards.slice(offset, offset + batch).map(async ({ page, card, canvas }) => {
       try {
         if (!thumbnails.has(page)) {
           const thumbnail = document.createElement('canvas');
@@ -856,7 +925,7 @@ async function render() {
       }
     }));
   }
-  await renderEditor();
+  if (mode !== 'workspace' || !cards.length) await renderEditor();
   if (failures) status(failures + ' thumbnails could not be rendered.');
 }
 function action(id, handler) {
@@ -1000,7 +1069,7 @@ function setMode(next) {
   document.body.dataset.mode = next;
   if (changed) {
     document.querySelector('h1').textContent = tools[next][0];
-    document.title = tools[next][0] + ' | QdotPDF.com';
+    document.title = tools[next][0] + ' | QdotPDF';
   }
   filesView = next === 'merge';
   selectedObject = -1;
@@ -1433,11 +1502,123 @@ function updateGrid() {
 window.addEventListener('resize', updateGrid);
 let thumbnailUpdate;
 function activePage() { return pages.find(page => page.id === active); }
+// The object browser is opt-in on the Edit PDF entry point.
+let editObjectList, objectPickAnchor, objectEntries = new Map(), objectPicks = new Set();
+const objectKey = (id, index) => id + ':' + index;
+function currentObjectKey(index = selectedObject) {
+  return index < 0 || active == null ? null : objectKey(active, index);
+}
+function syncObjectList() {
+  if (!editObjectList) return;
+  const primary = currentObjectKey();
+  const records = pages.flatMap((page, p) => page.marks.map((mark, index) => ({
+    key: objectKey(page.id,index), pageId: page.id, pageNumber: p + 1, index, mark
+  })));
+  const next = new Map(records.map(record => [record.key,record]));
+  objectPicks = new Set([...objectPicks].filter(key => next.has(key) && (key === primary || objectEntries.get(key)?.mark === next.get(key).mark)));
+  if (next.has(primary)) objectPicks.add(primary);
+  objectEntries = next;
+  editObjectList.update(records, objectPicks, primary);
+}
+async function navigateObject(entry) {
+  if (!entry || busy || mode !== 'workspace') return false;
+  return task(async () => {
+    const page = pages.find(page => page.id === entry.pageId);
+    if (!page || page.marks[entry.index] !== entry.mark) return;
+    active = page.id;
+    selectedObject = entry.index;
+    chooseEditTool('select');
+    await renderEditor(true);
+    const target = $('object-layer').children[entry.index];
+    if (target) {
+      const rect = documentScroll.getBoundingClientRect(), mark = target.getBoundingClientRect();
+      if (mark.top < rect.top + 10 || mark.bottom > rect.bottom - 10) {
+        documentScroll.scrollTop += mark.top + mark.height / 2 - (rect.top + rect.height / 2);
+        continuousJumpTop = documentScroll.scrollTop;
+      }
+    }
+  }).then(() => active === entry.pageId && selectedObject === entry.index);
+}
+function selectListedObject(entry, options) {
+  if (!entry || busy || mode !== 'workspace') return;
+  if (options.range && objectEntries.has(objectPickAnchor)) {
+    const order = [...objectEntries.keys()];
+    const a = order.indexOf(objectPickAnchor), b = order.indexOf(entry.key);
+    objectPicks = new Set(order.slice(Math.min(a,b),Math.max(a,b)+1));
+  } else {
+    objectPickAnchor = entry.key;
+    if (options.toggle) {
+      if (objectPicks.has(entry.key)) {
+        objectPicks.delete(entry.key);
+        if (currentObjectKey() === entry.key) selectedObject = -1;
+        syncObjectList();
+        objectEditor.render();
+        return;
+      }
+      objectPicks.add(entry.key);
+    } else objectPicks = new Set([entry.key]);
+  }
+  if (options.navigate) void navigateObject(entry);
+  else { syncObjectList(); objectEditor.render(); }
+}
+function removeListedObjects(keys = objectPicks) {
+  if (busy || mode !== 'workspace') return;
+  const store = new Map();
+  [...keys].forEach(key => {
+    const entry = objectEntries.get(key);
+    if (!entry || entry.mark.locked) return;
+    if (!store.has(entry.pageId)) store.set(entry.pageId,new Set());
+    store.get(entry.pageId).add(entry.index);
+  });
+  if (!store.size) return;
+  void task(async () => {
+    const count = [...store.values()].reduce((sum, indices) => sum + indices.size, 0);
+    change(pages.map(page => !store.has(page.id) ? page : {
+      ...page, marks:page.marks.filter((_, index) => !store.get(page.id).has(index))
+    }));
+    selectedObject = -1;
+    objectPicks.clear();
+    objectPickAnchor = null;
+    await render();
+    $('editor-hint').textContent = count + (count === 1 ? ' object deleted. Use Undo to restore.' : ' objects deleted. Use Undo to restore.');
+  });
+}
+async function listedObjectAction(action, entry) {
+  if (!entry || entry.mark.locked || busy || mode !== 'workspace') return;
+  if (action === 'delete') { removeListedObjects(new Set([entry.key])); return; }
+  if (action === 'duplicate') {
+    void task(async () => {
+      const page = pages.find(page => page.id === entry.pageId);
+      if (!page || page.marks[entry.index] !== entry.mark) return;
+      const marks = page.marks.slice();
+      marks.splice(entry.index + 1,0,{...entry.mark,x:entry.mark.x+8,y:entry.mark.y-8});
+      change(pages.map(item => item === page ? {...item,marks} : item));
+      objectPicks.clear();
+      objectPickAnchor = null;
+      active = page.id;
+      selectedObject = entry.index + 1;
+      chooseEditTool('select');
+      await render();
+      if (continuousEditor) jumpContinuousPage(page.id);
+      $('editor-hint').textContent = 'Object duplicated.';
+    });
+    return;
+  }
+  objectPicks = new Set([entry.key]);
+  if (!await navigateObject(entry)) return;
+  if (typeof entry.mark.text === 'string') editAddedText(entry.index);
+  else ($('properties').querySelector('input,textarea,select:not([aria-label="Select object"])'))?.focus();
+}
 const objectEditor = createObjectEditor({
   layer: $('object-layer'), panel: $('properties'), formatBar, header: propHeader, canvas: paper, guides: $('alignment-guides'),
   getState: () => ({ page: activePage(), view: viewport, index: selectedObject,
+    isSelected: index => objectPicks.has(currentObjectKey(index)),
     select: index => {
       selectedObject = index;
+      const key = currentObjectKey(index);
+      objectPicks = key ? new Set([key]) : new Set();
+      objectPickAnchor = key;
+      syncObjectList();
       workLayout.tool(editTool, index !== -1);
     }, placing: armed, useGrid: $('snap-grid').checked, gridStep: Number($('grid-size').value) || 20 }),
   commit(marks, index, keepProperties) {
@@ -1451,6 +1632,7 @@ const objectEditor = createObjectEditor({
     change(pages.map(item => item === page ? updated : item));
     selectedObject = index;
     workLayout.tool(editTool, index !== -1);
+    syncObjectList();
     objectEditor.render(keepProperties);
     refreshControls();
     const card = $('pages').querySelector('[data-pages="' + page.id + '"] canvas');
@@ -1468,6 +1650,10 @@ const objectEditor = createObjectEditor({
         card.getContext('2d').drawImage(preview, 0, 0);
       } catch (error) { status(error.message); }
     }, 120);
+  },
+  deleteSelection: () => {
+    if (!editObjectList || objectPicks.size < 2) return false;
+    removeListedObjects(); return true;
   },
   validateText, readImage, editText: index => editAddedText(index), report: message => { $('editor-hint').textContent = message; }
 });
@@ -1549,6 +1735,14 @@ async function renderEditor(jump = false) {
     }
     return;
   }
+  if (!editObjectList && document.body.hasAttribute('data-object-list')) {
+    try {
+      const { createEditObjectList } = await import('./edit-object-list.js?v=1');
+      editObjectList = createEditObjectList($('properties'),{
+        select:selectListedObject, action:listedObjectAction, remove:removeListedObjects
+      });
+    } catch { /* Existing canvas and property controls remain usable. */ }
+  }
   const changedPage = page.id !== continuousActiveId;
   continuousActiveId = page.id;
   syncContinuousPages(page);
@@ -1574,6 +1768,7 @@ async function renderEditor(jump = false) {
   updateZoom();
   sharpen();
   workLayout.tool(editTool, selectedObject !== -1);
+  syncObjectList();
   objectEditor.render();
   updateTextTargets();
   if (continuousEditor && (jump || changedPage && !documentScroll.scrollTop)) jumpContinuousPage(page.id);
@@ -1904,12 +2099,22 @@ async function generate(list, split = mode === 'split', prefix) {
     groups.get(group).push(page);
   }
   const ready = [];
-  for (const group of groups.values()) {
-    status('Preparing PDF ' + (ready.length + 1) + ' of ' + groups.size + '…');
-    const name = filename(ready.length, groups.size, prefix);
-    ready.push(new File([await output(group, { removal: true })], name, { type: 'application/pdf' }));
-  }
-  return ready;
+  let prior = 0;
+  const job = toolProgress('Preparing the download…', 0, list.length);
+  job?.cancelWith(() => {}); // An incomplete export is discarded before exposing any download.
+  try {
+    for (const group of groups.values()) {
+      status('Preparing PDF ' + (ready.length + 1) + ' of ' + groups.size + '…');
+      const name = filename(ready.length, groups.size, prefix);
+      checkStageCancel(job);
+      await stageYield();
+      const bytes = await output(group, { removal: true, job, prior, total: list.length });
+      checkStageCancel(job);
+      ready.push(new File([bytes], name, { type: 'application/pdf' }));
+      prior += group.length;
+    }
+    return ready;
+  } finally { job?.cancelWith(null); }
 }
 function links(files) {
   downloads.forEach(url => URL.revokeObjectURL(url));

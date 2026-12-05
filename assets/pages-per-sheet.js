@@ -1,6 +1,7 @@
+import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=119';
 import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { isFileDrag, paintPdfPage } from './conversion-refinements.js';
+import { isFileDrag, paintPdfPage } from './conversion-refinements.js?v=stage-1-19';
 
 const $ = id => document.getElementById(id);
 const vendor = new URL('./vendor/', import.meta.url);
@@ -204,12 +205,18 @@ async function loadFile(file) {
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { setStatus('Choose a PDF file.', true); return; }
   const ticket = ++inputTicket;
   loading = true; lockInputs(true); setStatus('Opening PDF…');
+  const progress = beginStageProgress('Opening the source PDF…', { cancelAction: () => {} });
   let pdf;
   try {
+    await stageYield();
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata:false });
+    checkStageCancel(progress);
+    const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata:false, parseSpeed: PDFLib.ParseSpeeds.Fast });
     if (!doc.getPageCount()) throw new Error('This PDF does not contain pages.');
+    checkStageCancel(progress);
     pdf = await viewPdf(bytes);
+    checkStageCancel(progress);
+    progress.end();
     if (ticket !== inputTicket) { dispose(pdf); return; }
     ++paintTicket; sourceWatch?.(); dispose(job?.pdf); releaseResult();
     job = { file,doc,pdf };
@@ -224,8 +231,12 @@ async function loadFile(file) {
     setStatus(); schedulePreview();
   } catch (error) {
     dispose(pdf);
-    if (ticket === inputTicket) setStatus('Cannot open this PDF. If it is password protected, unlock it first. ' + error.message, true);
+    if (ticket === inputTicket) {
+      if (progress.signal.aborted) setStatus('Open canceled. Your previous selection was kept.');
+      else setStatus('Cannot open this PDF. If it is password protected, unlock it first. ' + error.message, true);
+    }
   } finally {
+    progress.end();
     if (ticket === inputTicket) { loading = false; lockInputs(false); }
   }
 }
@@ -233,10 +244,16 @@ function zoomThumbnails() { thumbnails.style.setProperty('--sheet-thumb-width', 
 function zoomResultThumbnails() { resultStrip.style.setProperty('--sheet-result-thumb-width',$('sheet-result-zoom').value + 'px'); }
 function sourceName(file) { return file.name.replace(/\.pdf$/i,'').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'-').trim() || 'Document'; }
 
-async function impose(active, layout) {
+async function impose(active, layout, progress) {
   const out = await PDFLib.PDFDocument.create();
-  const pages = active.doc.getPages();
+  const pages = active.doc.getPages(), total = Math.ceil(pages.length / layout.per);
   for (let first = 0; first < pages.length; first += layout.per) {
+    const current = Math.floor(first / layout.per);
+    const label = 'Preparing sheet ' + (current + 1) + ' of ' + total + '…';
+    setStatus(label);
+    progress.set(label, current, total);
+    await stageYield();
+    checkStageCancel(progress);
     const sheet = out.addPage([layout.width,layout.height]);
     const count = Math.min(layout.per,pages.length-first);
     for (let slot = 0; slot < count; slot++) {
@@ -258,18 +275,22 @@ async function impose(active, layout) {
       if (layout.border) sheet.drawRectangle({ x:frame.cellX,y:frame.cellY,width:layout.cellWidth,height:layout.cellHeight,
         borderColor:PDFLib.rgb(.44,.48,.53),borderWidth:.5 });
     }
-    setStatus('Preparing sheet ' + (out.getPageCount()) + ' of ' + Math.ceil(pages.length/layout.per) + '…');
-    // Allow progress to render between sheets without pausing on every source page.
-    if (first > 0 && out.getPageCount() % 4 === 0) await new Promise(resolve => setTimeout(resolve,0));
   }
+  progress.set('Writing the PDF file…');
+  await stageYield();
+  checkStageCancel(progress);
   return { bytes:await out.save(), sheets:out.getPageCount() };
 }
 form.addEventListener('submit',async event => {
   event.preventDefault();
   if (!job || loading || running) return;
   running = true; lockInputs(true); setStatus('Preparing your PDF…'); releaseResult();
+  const progress = beginStageProgress('Preparing your PDF…', { cancelAction: () => {} });
   try {
-    const active = job, result = await impose(active,readSetup());
+    const active = job, result = await impose(active,readSetup(),progress);
+    checkStageCancel(progress);
+    progress.cancelWith(null);
+    progress.set('Preparing the result preview…');
     downloadUrl = URL.createObjectURL(new Blob([result.bytes],{type:'application/pdf'}));
     download.href = downloadUrl; download.download = 'n-up_' + sourceName(active.file) + '.pdf';
     $('sheet-result-label').textContent = result.sheets + (result.sheets === 1 ? ' sheet · ' : ' sheets · ') + download.download;
@@ -281,8 +302,10 @@ form.addEventListener('submit',async event => {
       else { resultPdf = pdf; outputWatch = thumbCards(resultStrip,pdf,'Sheet'); }
     } catch { if (ticket === resultTicket) $('sheet-result-label').textContent += ' · Preview unavailable; the PDF is ready to download.'; }
   } catch (error) {
-    releaseResult(); setStatus('Could not create the sheets: ' + error.message,true);
-  } finally { running = false; lockInputs(false); }
+    releaseResult();
+    if (progress.signal.aborted) setStatus('Export canceled. Your PDF and settings were kept.');
+    else setStatus('Could not create the sheets: ' + error.message,true);
+  } finally { progress.end(); running = false; lockInputs(false); }
 });
 pick.addEventListener('change',() => {
   const file = pick.files[0]; pick.value = '';

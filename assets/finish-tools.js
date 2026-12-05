@@ -1,10 +1,10 @@
+import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=119';
 // Page numbers, watermark, compress, protect and unlock. One simple page each: choose a PDF, set options, download.
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
-import { pageGallery } from './finish-refinements.js';
+import { pageGallery } from './finish-refinements.js?v=stage-1-19';
 import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { icon } from './icons.js';
-import { dropUnreferenced } from './pdf-clean.js';
 import { FONT_FAMILIES, fontNameFor, embedPdfFont } from './font-catalog.js';
 import { protectDocument, unlockDocument, isEncrypted, PERMISSIONS } from './pdf-crypto.js';
 
@@ -68,8 +68,8 @@ const config = {
         pf('Margin (pt)', input('margin', { type: 'number', value: 28, min: 6, max: 200 }))),
       check('skipFirst', 'Do not number the first page', false)
     ],
-    async run(PDFLib, bytes, setStatus) {
-      const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false });
+    async run(PDFLib, bytes, setStatus, job) {
+      const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false, ...(job ? { parseSpeed: PDFLib.ParseSpeeds.Fast } : {}) });
       const count = doc.getPageCount();
       const wanted = parseRange(fields.range.value, count);
       if (fields.skipFirst.checked) wanted.delete(1);
@@ -79,12 +79,20 @@ const config = {
       const [r, g, b] = hexRgb(fields.color.value);
       const total = start + count - 1;
       const pages = doc.getPages();
-      pages.forEach((page, index) => {
-        if (!wanted.has(index + 1)) return;
+      let done = 0;
+      for (const [index, page] of pages.entries()) {
+        if (!wanted.has(index + 1)) continue;
+        if (job) {
+          job.set('Numbering page ' + (index + 1) + ' of ' + pages.length + '…', done++, wanted.size);
+          await stageYield();
+          checkStageCancel(job);
+        }
         const number = start + index;
         const label = { n: String(number), pn: 'Page ' + number, of: number + ' / ' + total, pof: 'Page ' + number + ' of ' + total }[fields.format.value];
         placeText(PDFLib, page, label, font, size, margin, fields.position.value, { color: PDFLib.rgb(r, g, b) });
-      });
+      }
+      checkStageCancel(job);
+      job?.set('Writing the PDF file…');
       return doc.save();
     }
   },
@@ -107,8 +115,8 @@ const config = {
       const sync = () => { const image = fields.type.value === 'image'; document.getElementById('wm-text').hidden = image; document.getElementById('wm-image').hidden = !image; };
       fields.type.onchange = sync;
     },
-    async run(PDFLib, bytes) {
-      const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false });
+    async run(PDFLib, bytes, setStatus, job) {
+      const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false, ...(job ? { parseSpeed: PDFLib.ParseSpeeds.Fast } : {}) });
       const wanted = parseRange(fields.range.value, doc.getPageCount());
       const opacity = Math.min(1, Math.max(0.05, Number(fields.opacity.value) / 100 || 0.25));
       const angle = Number(fields.angle.value) || 0;
@@ -124,8 +132,14 @@ const config = {
         font = await embedPdfFont(doc, fontNameFor(fields.font.value, 'bold'));
       }
       const colourValue = PDFLib.rgb(...hexRgb(fields.color.value));
-      doc.getPages().forEach((page, index) => {
-        if (!wanted.has(index + 1)) return;
+      let done = 0;
+      for (const [index, page] of doc.getPages().entries()) {
+        if (!wanted.has(index + 1)) continue;
+        if (job) {
+          job.set('Adding the watermark to page ' + (index + 1) + ' of ' + doc.getPageCount() + '…', done++, wanted.size);
+          await stageYield();
+          checkStageCancel(job);
+        }
         const { w, h: ph, toRaw, rotation } = visibleBox(PDFLib, page);
         let width, height, draw;
         if (useImage) {
@@ -152,17 +166,24 @@ const config = {
           const y = Math.max(0.03, Math.min(0.97, Number(fields.wmY.value) || 0.5));
           draw(w * x, ph * (1 - y));
         }
-      });
+      }
+      checkStageCancel(job);
+      job?.set('Writing the PDF file…');
       return doc.save();
     }
   },
   compress: {
     action: 'Compress PDF', ready: 'PDF compressed',
     form: () => [
-      row(pf('Compression level', select('level', [['low', 'Light – best quality'], ['mid', 'Recommended – balanced'], ['high', 'Strong – smallest file']], 'mid'),
-        'Pictures are re-saved at a lower quality and size. Text stays sharp and selectable.'))
+      row(pf('Compression level', select('level', [['low', 'Low'], ['mid', 'Medium'], ['high', 'High']], 'mid'),
+        'Low: up to 2500 px, JPEG quality 86%; Medium: up to 1700 px, 70%; High: up to 1100 px, 52%. Pictures that cannot be safely optimized are kept. Text stays selectable.'))
     ],
-    async run(PDFLib, bytes, setStatus) { return compressPdf(PDFLib, bytes, fields.level.value, setStatus); }
+    async run(PDFLib, bytes, setStatus) {
+      const { compressPdf } = await import('./compress-optimizer.js');
+      const result = await compressPdf(PDFLib, bytes, fields.level.value, setStatus);
+      state.compressDetails = result;
+      return result.bytes;
+    }
   },
   protect: {
     action: 'Protect PDF', ready: 'PDF protected',
@@ -215,67 +236,6 @@ function placeText(PDFLib, page, label, font, size, margin, position, options) {
   const { x, y, turn } = toRaw(vx, vy);
   // On rotated pages the text is turned too, so the number always reads upright.
   page.drawText(label, { x, y, size, font, rotate: PDFLib.degrees(turn), ...options });
-}
-
-// ----- compress -----
-async function compressPdf(PDFLib, bytes, level, setStatus) {
-  const { quality, longest } = { low: { quality: 0.8, longest: 2600 }, mid: { quality: 0.65, longest: 1700 }, high: { quality: 0.5, longest: 1100 } }[level];
-  const { PDFName, PDFRawStream, PDFRef, PDFArray, PDFNumber } = PDFLib;
-  const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false });
-  const context = doc.context;
-  const images = [...context.enumerateIndirectObjects()].filter(([, object]) => object instanceof PDFRawStream && object.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'));
-  let done = 0;
-  const num = (dict, key) => { const v = dict.lookup(PDFName.of(key)); return v instanceof PDFNumber ? v.asNumber() : undefined; };
-  for (const [ref, stream] of images) {
-    setStatus('Compressing pictures ' + (++done) + ' of ' + images.length + '…');
-    try {
-      const dict = stream.dict;
-      const width = num(dict, 'Width'), height = num(dict, 'Height');
-      if (!width || !height || width * height < 40000) continue;
-      if (dict.lookup(PDFName.of('ImageMask')) === PDFLib.PDFBool.True || dict.has(PDFName.of('Mask')) || dict.has(PDFName.of('Decode'))) continue;
-      let filter = dict.lookup(PDFName.of('Filter'));
-      if (filter instanceof PDFArray) filter = filter.size() === 1 ? filter.lookup(0) : null;
-      const filterName = filter ? filter.toString() : '';
-      let colourSpace = dict.lookup(PDFName.of('ColorSpace'));
-      let components;
-      if (colourSpace instanceof PDFArray && colourSpace.lookup(0)?.toString() === '/ICCBased') components = context.lookup(colourSpace.get(1))?.dict?.lookup(PDFName.of('N'))?.asNumber?.();
-      else if (colourSpace?.toString() === '/DeviceRGB') components = 3; else if (colourSpace?.toString() === '/DeviceGray') components = 1;
-      const canvas = document.createElement('canvas');
-      const scale = Math.min(1, longest / Math.max(width, height));
-      canvas.width = Math.max(1, Math.round(width * scale)); canvas.height = Math.max(1, Math.round(height * scale));
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-      if (filterName === '/DCTDecode') {
-        const bitmap = await createImageBitmap(new Blob([stream.contents], { type: 'image/jpeg' }));
-        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
-      } else if ((filterName === '/FlateDecode' || !filterName) && (components === 3 || components === 1) && num(dict, 'BitsPerComponent') === 8) {
-        const raw = filterName ? PDFLib.decodePDFRawStream(stream).decode() : stream.contents;
-        if (raw.length < width * height * components) continue;
-        const data = new ImageData(width, height);
-        for (let i = 0, j = 0; i < width * height; i++) {
-          if (components === 3) { data.data[j++] = raw[i * 3]; data.data[j++] = raw[i * 3 + 1]; data.data[j++] = raw[i * 3 + 2]; } else { const v = raw[i]; data.data[j++] = v; data.data[j++] = v; data.data[j++] = v; }
-          data.data[j++] = 255;
-        }
-        const full = document.createElement('canvas'); full.width = width; full.height = height;
-        full.getContext('2d').putImageData(data, 0, 0);
-        ctx.drawImage(full, 0, 0, canvas.width, canvas.height);
-      } else continue;
-      const blob = await new Promise(done => canvas.toBlob(done, 'image/jpeg', quality));
-      const jpeg = new Uint8Array(await blob.arrayBuffer());
-      if (jpeg.length > stream.contents.length * 0.9) continue;
-      const next = context.obj({});
-      for (const [key, value] of dict.entries()) {
-        const name = key.toString();
-        if (!['/Filter', '/DecodeParms', '/ColorSpace', '/Width', '/Height', '/BitsPerComponent', '/Length', '/Intent', '/Interpolate'].includes(name)) next.set(key, value);
-      }
-      for (const [key, value] of [['Type', PDFName.of('XObject')], ['Subtype', PDFName.of('Image')], ['Filter', PDFName.of('DCTDecode')], ['ColorSpace', PDFName.of('DeviceRGB')],
-        ['Width', PDFNumber.of(canvas.width)], ['Height', PDFNumber.of(canvas.height)], ['BitsPerComponent', PDFNumber.of(8)], ['Length', PDFNumber.of(jpeg.length)]]) next.set(PDFName.of(key), value);
-      context.assign(ref, PDFRawStream.of(next, jpeg));
-    } catch { /* keep the original picture if anything about it is unusual */ }
-  }
-  setStatus('Saving…');
-  dropUnreferenced(PDFLib, doc);
-  return doc.save({ useObjectStreams: true });
 }
 
 // ----- page -----
@@ -544,14 +504,19 @@ function build() {
     loading = true;
     const token = ++loadToken;
     setStatus('Opening…');
+    const job = beginStageProgress('Opening ' + file.name + '…', { cancelAction: () => {} });
     try {
+      await stageYield();
       const bytes = new Uint8Array(await file.arrayBuffer());
+      checkStageCancel(job);
       const encrypted = await isEncrypted(window.PDFLib, bytes);
       let pageCount = 0;
       if (kind === 'unlock') {
         if (!encrypted) { fail('This PDF is not password protected, so there is nothing to unlock.'); return; }
       } else if (encrypted) { fail(kind === 'protect' ? 'This PDF is already protected. Unlock it first.' : 'This PDF is protected. Unlock it first with the Unlock PDF tool.'); return; }
-      else pageCount = (await window.PDFLib.PDFDocument.load(bytes, { updateMetadata: false })).getPageCount();
+      else pageCount = (await window.PDFLib.PDFDocument.load(bytes, { updateMetadata: false, parseSpeed: window.PDFLib.ParseSpeeds.Fast })).getPageCount();
+      checkStageCancel(job);
+      job.end();
       closeSource();
       closeResult();
       closeJobResult(done);
@@ -577,8 +542,10 @@ function build() {
           if (loadToken === token && state.file === file) sourceStatus.textContent = 'Page previews are unavailable. You can still use this tool.';
         });
       }
-    } catch (error) { fail('This file could not be opened: ' + error.message); }
-    finally { loading = false; }
+    } catch (error) {
+      if (job.signal.aborted) setStatus('Open canceled. Your previous PDF was kept.');
+      else fail('This file could not be opened: ' + error.message);
+    } finally { job.end(); loading = false; }
   };
   pick.onchange = () => { const file = pick.files[0]; pick.value = ''; load(file); };
   const highlightDrop = active => {
@@ -605,13 +572,23 @@ function build() {
     event.preventDefault();
     if (loading || run.disabled || !state.bytes) return;
     run.disabled = true; done.hidden = true;
+    workspace.inert = controls.inert = true;
+    const job = kind === 'compress' ? null : beginStageProgress('Preparing your PDF…', {
+      cancelAction: ['numbers', 'watermark'].includes(kind) ? () => {} : null
+    });
     try {
       setStatus('Working…');
-      const out = await config.run(window.PDFLib, state.bytes, setStatus);
+      await stageYield();
+      const out = await config.run(window.PDFLib, state.bytes, setStatus, job);
+      checkStageCancel(job);
+      job?.cancelWith(null);
+      job?.set('Preparing the result preview…');
       await showResult(out);
       setStatus('');
-    } catch (error) { fail(error.message || 'Something went wrong.'); }
-    finally { run.disabled = false; }
+    } catch (error) {
+      if (error.name === 'AbortError') setStatus('Canceled. Your PDF is still loaded.');
+      else fail(error.message || 'Something went wrong.');
+    } finally { job?.end(); workspace.inert = controls.inert = false; run.disabled = false; }
   };
   async function showResult(out) {
     closeResult();
@@ -619,7 +596,8 @@ function build() {
     const base = state.file.name.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
     const prefix = { numbers: 'numbered', watermark: 'watermarked', compress: 'compressed', protect: 'protected', unlock: 'unlocked' }[kind];
     const toolName = { numbers: 'Add Page Numbers to PDF', watermark: 'Watermark PDF', compress: 'Compress PDF', protect: 'Protect PDF', unlock: 'Unlock PDF' }[kind];
-    const download = h('a', { class: 'download', href: resultUrl, download: prefix + '_' + base + '.pdf', text: 'Download PDF' });
+    const kept = kind === 'compress' && state.compressDetails?.original;
+    const download = h('a', { class: 'download', href: resultUrl, download: kept ? base + '.pdf' : prefix + '_' + base + '.pdf', text: kept ? 'Download Original PDF' : 'Download PDF' });
     download.addEventListener('click', () => { outputAccessed = true; });
     const preview = h('div', { class: 'finish-preview-strip finish-gallery' });
     const previewZoom = resultThumbnailZoom(preview, { initial: matchMedia('(max-width: 760px)').matches ? 125 : 170 });
@@ -627,14 +605,14 @@ function build() {
     const previewInfo = h('p', { class: 'finish-preview-info', text: 'Check every page before downloading. Scroll horizontally to view the full PDF.' });
     let message = '';
     if (kind === 'compress') {
-      const saved = Math.round((1 - out.length / state.bytes.length) * 100);
-      message = out.length < state.bytes.length ? sizeText(state.bytes.length) + ' → ' + sizeText(out.length) + ' (' + saved + '% smaller)'
-        : 'This PDF is already well optimised. The result is ' + sizeText(out.length) + ' (original ' + sizeText(state.bytes.length) + ').';
+      const saved = ((1 - out.length / state.bytes.length) * 100).toFixed(1);
+      message = kept ? sizeText(state.bytes.length) + ' · Original kept'
+        : sizeText(state.bytes.length) + ' → ' + sizeText(out.length) + ' (' + saved + '% smaller)';
     } else message = sizeText(out.length);
-    done.replaceChildren(...[h('div', { class: 'tick', text: '✓' }), h('h2', { text: config.ready + '!' }), h('p', { class: 'finish-size', text: message }),
+    done.replaceChildren(...[h('div', { class: 'tick', text: '✓' }), h('h2', { text: kept ? 'No smaller PDF created' : config.ready + '!' }), h('p', { class: 'finish-size', text: message }),
       previewInfo, previewZoom, preview,
       h('div', { class: 'finish-downloads' }, download),
-      kind === 'compress' && out.length >= state.bytes.length ? h('p', { class: 'done-note', text: 'You can keep your original file; nothing was gained by compressing it.' }) : null,
+      kept ? h('p', { class: 'done-note', text: state.compressDetails.reason }) : null,
       h('p', { class: 'done-note', text: 'Your original file was not changed. Nothing was uploaded; the PDF was made on this device.' }),
       h('div', { class: 'finish-result-actions' },
         h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => closeJobResult(done, options.querySelector('textarea, select, input, button')) }, '← Back to ' + toolName),

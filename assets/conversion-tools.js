@@ -1,8 +1,9 @@
+import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=119';
 // Local conversion tools. PDF.js renders/extracts; pdf-lib creates and adjusts PDFs.
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
 import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { isFileDrag, emphasizeDrop, paintPdfPage, lazyPaint, showConversionPreview, rangeText } from './conversion-refinements.js';
+import { isFileDrag, emphasizeDrop, paintPdfPage, lazyPaint, showConversionPreview, rangeText } from './conversion-refinements.js?v=stage-1-19';
 
 const vendor = new URL('./vendor/', import.meta.url);
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
@@ -347,13 +348,19 @@ function setupCropInteraction() {
   previewNext.onclick = () => { if (state.currentPage < state.pageCount) { state.currentPage++; drawNewCrop = false; renderCropPreview(); } };
 }
 
-async function process(PDFLib, bytes, setProgress) {
+async function process(PDFLib, bytes, setProgress, job) {
+  const step = async (label, done, total) => {
+    setProgress(label);
+    job?.set(label, done, total);
+    await stageYield();
+    checkStageCancel(job);
+  };
   if (kind === 'images') {
     const files = state.files.filter(file => imageSelection.has(file));
     if (!files.length) throw Error('Choose at least one image to convert.');
     const doc = await PDFLib.PDFDocument.create(), margin = mm(fields.margin.value), orientation = fields.orientation.value;
     for (let i = 0; i < files.length; i++) {
-      setProgress('Adding image ' + (i + 1) + ' of ' + files.length + '.');
+      await step('Adding image ' + (i + 1) + ' of ' + files.length + '…', i, files.length);
       const canvas = await imageCanvas(files[i]);
       let width, height;
       if (fields.size.value === 'image') { width = canvas.width * 0.75 + margin * 2; height = canvas.height * 0.75 + margin * 2; }
@@ -376,7 +383,9 @@ async function process(PDFLib, bytes, setProgress) {
     const doc = await PDFLib.PDFDocument.create(), font = await doc.embedFont(PDFLib.StandardFonts.Helvetica), maxWidth = w - margin * 2;
     try { font.encodeText(text.replace(/[\r\n\t]/g, ' ')); } catch { throw Error('The selected standard font cannot encode some characters. Remove unsupported scripts or emoji and try again.'); }
     const lines = [];
+    let paragraphsSeen = 0;
     for (const paragraph of text.replace(/\r/g, '').split('\n')) {
+      if (++paragraphsSeen % 24 === 0) { await stageYield(); checkStageCancel(job); }
       if (!paragraph) { lines.push(''); continue; }
       let line = '';
       for (const word of paragraph.split(/\s+/)) {
@@ -393,6 +402,8 @@ async function process(PDFLib, bytes, setProgress) {
     }
     const lineHeight = fontSize * 1.35, perPage = Math.max(1, Math.floor((hgt - margin * 2) / lineHeight));
     for (let start = 0; start < lines.length; start += perPage) {
+      const currentPage = Math.floor(start / perPage), total = Math.ceil(lines.length / perPage);
+      await step('Writing page ' + (currentPage + 1) + ' of ' + total + '…', currentPage, total);
       const page = doc.addPage([w, hgt]);
       lines.slice(start, start + perPage).forEach((line, i) => { if (line) page.drawText(line, { x: margin, y: hgt - margin - fontSize - i * lineHeight, size: fontSize, font }); });
     }
@@ -404,12 +415,12 @@ async function process(PDFLib, bytes, setProgress) {
     const sourcePages = source.getPages();
     try {
       for (let i = 0; i < sourcePages.length; i++) {
+        await step('Cropping page ' + (i + 1) + ' of ' + sourcePages.length + '…', i, sourcePages.length);
         const rect = fields.cropMode.value === 'shared' ? state.sharedCrop : (state.cropRects[i] || { x: 0, y: 0, w: 1, h: 1 });
         if (!rect || rect.w >= 0.999 && rect.h >= 0.999 && rect.x <= 0.001 && rect.y <= 0.001) {
           const [copy] = await output.copyPages(source, [i]); output.addPage(copy); continue;
         }
         if (rect.w < 0.025 || rect.h < 0.025) throw Error('The crop area on page ' + (i + 1) + ' is too small. Enlarge the crop box and try again.');
-        setProgress('Permanently cropping page ' + (i + 1) + ' of ' + sourcePages.length + '.');
         const page = await sourceView.getPage(i + 1), unit = page.getViewport({ scale: 1 });
         const scale = Math.min(300 / 72, Math.sqrt(20_000_000 / (unit.width * unit.height)));
         const viewport = page.getViewport({ scale });
@@ -436,6 +447,7 @@ async function process(PDFLib, bytes, setProgress) {
     const embedded = await output.embedPages(source.getPages());
     const orientation = fields.orientation.value, fitMode = fields.fit.value, sizeKey = fields.size.value;
     for (let i = 0; i < embedded.length; i++) {
+      await step('Resizing page ' + (i + 1) + ' of ' + embedded.length + '…', i, embedded.length);
       const item = embedded[i]; let width, height;
       if (sizeKey === 'original') { width = item.width; height = item.height; }
       else { [width, height] = pageSizes[sizeKey]; if (orientation === 'landscape') [width, height] = [height, width]; }
@@ -451,7 +463,7 @@ async function process(PDFLib, bytes, setProgress) {
     try {
       for (let n = 1; n <= pdf.numPages; n++) {
         if (!selected.has(n)) continue;
-        setProgress('Extracting page ' + n + ' of ' + pdf.numPages + '.');
+        await step('Extracting page ' + n + ' of ' + pdf.numPages + '…', pages.length, selected.size);
         const content = await (await pdf.getPage(n)).getTextContent();
         let line = '', text = '';
         for (const item of content.items) {
@@ -476,7 +488,7 @@ async function process(PDFLib, bytes, setProgress) {
     let completed = 0;
     for (let n = 1; n <= pdf.numPages; n++) {
       if (!selected.has(n)) continue;
-      setProgress('Rendering page ' + n + ' of ' + pdf.numPages + '.');
+      await step('Rendering page ' + n + ' of ' + pdf.numPages + '…', completed, selected.size);
       const page = await pdf.getPage(n), viewport = page.getViewport({ scale });
       if (viewport.width * viewport.height > 100_000_000) throw Error('The selected scale is too large for this page. Reduce the image scale and try again.');
       const canvas = document.createElement('canvas'); canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
@@ -492,6 +504,10 @@ async function process(PDFLib, bytes, setProgress) {
     }
     if (!completed) throw Error('Choose at least one page to convert.');
   } finally { await pdf.destroy(); }
+  checkStageCancel(job);
+  job?.set('Writing the ZIP file…');
+  await stageYield();
+  checkStageCancel(job);
   const archive = zipStore(entries);
   return { ...fileBlob(ext + '_' + baseName(state.primary) + '.zip', archive), thumbs };
 }
@@ -763,17 +779,19 @@ async function refreshTextPreview() {
   thumbGrid.replaceChildren();
   thumbStatus.textContent = 'Preparing preview…';
   const token = textPreviewToken;
+  const job = beginStageProgress('Preparing the text preview…', { cancelAction: () => {} });
   let pdf;
   try {
-    const preview = await process(window.PDFLib, null, () => {});
+    const preview = await process(window.PDFLib, null, () => {}, job);
+    checkStageCancel(job);
     if (token !== textPreviewToken) return;
     pdf = await viewPdf(new Uint8Array(await preview.blob.arrayBuffer()));
     if (token !== textPreviewToken) { await pdf.destroy(); return; }
     textPreviewPdf = pdf;
     pdfThumbCards(pdf);
   } catch (error) {
-    if (token === textPreviewToken) thumbStatus.textContent = error.message;
-  }
+    if (token === textPreviewToken) thumbStatus.textContent = job.signal.aborted ? 'Preview canceled.' : error.message;
+  } finally { job.end(); }
 }
 
 function markTextPreviewStale() {
@@ -876,10 +894,15 @@ async function loadFiles(files, append = false) {
     const file = accepted[0];
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { fail('Please choose a PDF file.'); return; }
     let pdf;
+    const job = beginStageProgress('Opening ' + file.name + '…', { cancelAction: () => {} });
     try {
+      await stageYield();
       const data = new Uint8Array(await file.arrayBuffer());
-      const doc = await PDFLib.PDFDocument.load(data, { updateMetadata: false });
+      checkStageCancel(job);
+      const doc = await PDFLib.PDFDocument.load(data, { updateMetadata: false, parseSpeed: PDFLib.ParseSpeeds.Fast });
+      checkStageCancel(job);
       pdf = await viewPdf(data);
+      checkStageCancel(job);
       if (token !== fileToken) { await pdf.destroy(); return; }
       let detected;
       if (kind === 'resize') {
@@ -893,6 +916,8 @@ async function loadFiles(files, append = false) {
           description: 'Detected first page: ' + widthMm.toFixed(0) + ' × ' + heightMm.toFixed(0) + ' mm' + (match ? ' (' + match[1] + ', ' + orientation + ').' : ' (custom size, ' + orientation + ').') + ' The PDF may contain mixed page sizes.' };
       }
       if (token !== fileToken) { await pdf.destroy(); return; }
+      checkStageCancel(job);
+      job.end();
       ++cropToken; ++resizeToken;
       state.bytes = data; state.primary = file; state.pageCount = doc.getPageCount(); state.currentPage = 1;
       clearThumbnailObserver(); ++thumbEpoch;
@@ -913,13 +938,24 @@ async function loadFiles(files, append = false) {
       if (kind === 'resize') scheduleResizePreview();
     } catch (error) {
       if (pdf && pdf !== sourcePdf) void pdf.destroy().catch(() => {});
-      if (token === fileToken) fail('This PDF could not be opened. If it is password protected, unlock it first. ' + error.message);
-    }
+      if (token === fileToken) {
+        if (job.signal.aborted) setStatus('Open canceled. Your previous selection was kept.');
+        else fail('This PDF could not be opened. If it is password protected, unlock it first. ' + error.message);
+      }
+    } finally { job.end(); }
     return;
   }
   if (kind === 'textpdf') {
     if (!/\.txt$/i.test(accepted[0].name) && accepted[0].type !== 'text/plain') { fail('Choose a .txt file, or type or paste your text.'); return; }
-    const text = await accepted[0].text();
+    const job = beginStageProgress('Reading the text file…', { cancelAction: () => {} });
+    let text;
+    try {
+      text = await accepted[0].text();
+      checkStageCancel(job);
+    } catch (error) {
+      if (token === fileToken) setStatus(job.signal.aborted ? 'Open canceled.' : 'The text file could not be read.');
+      return;
+    } finally { job.end(); }
     if (token !== fileToken) return;
     fields.text.value = text; state.primary = accepted[0]; state.bytes = null;
     showInput(); void refreshTextPreview();
@@ -963,10 +999,15 @@ options.onsubmit = async event => {
   if (working) return;
   working = true; run.disabled = true; done.hidden = true;
   workspace.inert = info.inert = thumbPanel.inert = true;
+  const job = beginStageProgress('Preparing your download…', { cancelAction: () => {} });
   try {
     if (kind !== 'textpdf' && !state.primary) throw Error(kind === 'images' ? 'Choose one or more images first.' : 'Choose a file first.');
     if (kind === 'images' && !state.files.length) throw Error('Choose one or more images first.');
-    setStatus('Working.'); const result = await process(window.PDFLib, state.bytes, setStatus);
+    setStatus('Working.');
+    await stageYield();
+    const result = await process(window.PDFLib, state.bytes, setStatus, job);
+    checkStageCancel(job);
+    job.cancelWith(null);
     if (outputUrl) URL.revokeObjectURL(outputUrl);
     const url = outputUrl = URL.createObjectURL(result.blob), ext = result.name.split('.').pop();
     resultUrls.forEach(URL.revokeObjectURL); resultUrls = [];
@@ -999,7 +1040,10 @@ options.onsubmit = async event => {
       await renderDoneThumbnails(doneOutputPdf, preview);
       previewZoom.hidden = false;
     } catch { previewZoom?.remove(); preview.remove(); previewInfo.textContent = 'Preview unavailable. You can still download the PDF.'; }
-  } catch (error) { fail(error.message || 'Something went wrong.'); }
-  finally { working = false; workspace.inert = info.inert = thumbPanel.inert = false; run.disabled = kind === 'images' && !state.files.length; }
+  } catch (error) {
+    if (job.signal.aborted) setStatus('Export canceled. Your input and settings were kept.');
+    else fail(error.message || 'Something went wrong.');
+  }
+  finally { job.end(); working = false; workspace.inert = info.inert = thumbPanel.inert = false; run.disabled = kind === 'images' && !state.files.length; }
 };
 pick.disabled = false;

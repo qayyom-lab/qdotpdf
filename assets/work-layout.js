@@ -31,7 +31,7 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   const titleBar = element('div', 'edit-titlebar');
   const home = document.querySelector('body > header a').cloneNode(true);
   home.className = 'edit-brand';
-  home.setAttribute('aria-label', 'QdotPDF.com – All tools');
+  home.setAttribute('aria-label', 'QdotPDF – All tools');
   const filename = element('span', 'edit-filename');
   const end = element('div', 'edit-title-actions');
   const exit = element('a', 'edit-exit');

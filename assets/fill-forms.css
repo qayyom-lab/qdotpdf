@@ -38,3 +38,4 @@ body.fill-forms #finish-status.error { padding:8px 10px; border:1px solid curren
 @media(max-width:820px) {
   body.fill-forms #finish:has(#drop:not([hidden])) #finish-status { grid-row:auto; }
 }
+.fill-download-actions { align-items:center; flex-wrap:wrap; gap:8px; }

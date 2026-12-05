@@ -1,11 +1,19 @@
+import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=119';
 // Split PDF: click the scissors between pages (or pick a ready-made mode), review the sections, download the new PDFs.
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
 
 const vendor = new URL('./vendor/', import.meta.url);
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
-const openForRender = bytes => pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, cMapUrl: new URL('cmaps/', vendor).href, cMapPacked: true,
-  standardFontDataUrl: new URL('standard_fonts/', vendor).href }).promise;
+async function openForRender(bytes, job) {
+  const loading = pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, cMapUrl: new URL('cmaps/', vendor).href, cMapPacked: true,
+    standardFontDataUrl: new URL('standard_fonts/', vendor).href });
+  if (!job) return await loading.promise;
+  const stop = () => { void loading.destroy().catch(() => {}); };
+  job.signal.addEventListener('abort', stop, { once: true });
+  try { return await loading.promise; }
+  finally { job.signal.removeEventListener('abort', stop); }
+}
 
 // The small "Exit" icon comes from the shared icon set; the page still works if that file is missing.
 import('./icons.js').then(({ icon }) => { for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = icon(node.dataset.icon, Number(node.dataset.size) || 18); }).catch(() => {});
@@ -210,26 +218,33 @@ async function load(file) {
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { say('Please choose a PDF file.', 'error'); return; }
   busy = true; ui.work.inert = true;
   say('Opening…');
+  const job = beginStageProgress('Opening the PDF…', { cancelAction: () => {} });
   try {
+    await stageYield();
     const bytes = new Uint8Array(await file.arrayBuffer());
+    checkStageCancel(job);
     let doc;
-    try { doc = await window.PDFLib.PDFDocument.load(bytes, { updateMetadata: false }); }
+    try { doc = await window.PDFLib.PDFDocument.load(bytes, { updateMetadata: false, parseSpeed: window.PDFLib.ParseSpeeds.Fast }); }
     catch (error) { throw Error(/encrypt/i.test(error.message) ? 'This PDF is password protected. Unlock it first with the Unlock PDF tool.' : 'This file could not be opened as a PDF.'); }
+    checkStageCancel(job);
     if (doc.getPageCount() < 2) throw Error('This PDF has only one page, so there is nothing to split.');
+    const nextRenderDoc = await openForRender(bytes, job).catch(() => null);
+    if (job.signal.aborted) { void nextRenderDoc?.destroy().catch(() => {}); checkStageCancel(job); }
+    job.cancelWith(null);
     const wasComplete = document.body.classList.contains('qdot-job-complete');
     clearResult();
     if (renderDoc) renderDoc.destroy().catch(() => {});
     Object.assign(state, { file, bytes, count: doc.getPageCount(), cuts: new Set(), names: new Map(), open: null, mode: 'cuts', every: 2 });
     ui.every.querySelector('input').value = 2;
-    renderDoc = await openForRender(bytes).catch(() => null);
+    renderDoc = nextRenderDoc;
     ui.file.replaceChildren(h('span', { text: 'Selected: ' }), h('strong', { text: file.name }), h('span', { class: 'sp-dim', text: ' · ' + state.count + ' pages · ' + sizeText(bytes.length) }),
       h('label', { class: 'link-button sp-change-file' }, 'Change file', ui.changeInput));
     start.hidden = true; ui.work.hidden = false;
     document.body.classList.add('has-files');
     say(''); buildGrid(); setMode('cuts');
     if (wasComplete) window.scrollTo({ top: 0, behavior: 'instant' });
-  } catch (error) { say(error.message, 'error'); }
-  finally { busy = false; ui.work.inert = false; }
+  } catch (error) { say(job.signal.aborted ? 'Open canceled. Your current PDF was not changed.' : error.message, job.signal.aborted ? undefined : 'error'); }
+  finally { job.end(); busy = false; ui.work.inert = false; }
 }
 
 // ---- grid -----------------------------------------------------------------------------------
@@ -268,11 +283,15 @@ function buildGrid() {
 async function pump() {
   if (rendering) return;
   rendering = true;
+  const stage = beginStageProgress('Rendering visible Split PDF thumbnails…', { background: true });
+  let completed = 0;
   while (queue.length) {
     const page = queue.shift();
     const { canvas, thumb } = state.thumbs[page - 1] || {};
     if (!canvas || canvas.dataset.done) continue;
     try {
+      stage?.set('Rendering visible Split PDF thumbnails…', completed, completed + queue.length + 1);
+      await stageYield();
       const sheet = await renderDoc.getPage(page);
       const base = sheet.getViewport({ scale: 1 });
       const scale = Math.min(2.2, 460 / base.width);
@@ -282,7 +301,9 @@ async function pump() {
       await sheet.render({ canvasContext: canvas.getContext('2d'), viewport: port }).promise;
       canvas.dataset.done = '1';
     } catch { thumb.classList.add('sp-failed'); }
+    finally { completed++; }
   }
+  stage?.end();
   rendering = false;
 }
 
@@ -395,24 +416,34 @@ async function run() {
   if (busy || ui.run.disabled) return;
   busy = true; ui.work.inert = true;
   ui.run.disabled = true; clearResult(); closeCard();
+  const job = beginStageProgress('Preparing split PDFs…', { cancelAction: () => {} });
   try {
     say('Splitting…');
+    await stageYield();
     const list = sections(), names = fileNames(list);
-    const source = await window.PDFLib.PDFDocument.load(state.bytes, { updateMetadata: false });
+    const source = await window.PDFLib.PDFDocument.load(state.bytes, { updateMetadata: false, parseSpeed: window.PDFLib.ParseSpeeds.Fast });
     const outputs = [];
     for (let index = 0; index < list.length; index++) {
-      say('Creating file ' + (index + 1) + ' of ' + list.length + '…');
+      const label = 'Creating file ' + (index + 1) + ' of ' + list.length + '…';
+      say(label);
+      job.set(label, index, list.length);
+      await stageYield();
+      checkStageCancel(job);
       const doc = await window.PDFLib.PDFDocument.create();
       const pages = await doc.copyPages(source, list[index].pages.map(page => page - 1));
       pages.forEach(page => doc.addPage(page));
       const bytes = await doc.save();
+      checkStageCancel(job);
       outputs.push({ name: names[index], bytes, section: list[index] });
     }
+    job.cancelWith(null);
+    job.set('Preparing downloads…');
+    await stageYield();
     showResult(outputs); say('');
   } catch (error) {
     refresh();
-    say(error.message || 'Something went wrong while splitting.', 'error');
-  } finally { busy = false; ui.work.inert = false; }
+    say(job.signal.aborted ? 'Split canceled. Your cut points were kept.' : error.message || 'Something went wrong while splitting.', job.signal.aborted ? undefined : 'error');
+  } finally { job.end(); busy = false; ui.work.inert = false; }
 }
 const CRC = (() => { const table = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; table[n] = c >>> 0; } return table; })();
 const crc32 = bytes => { let c = 0xffffffff; for (let i = 0; i < bytes.length; i++) c = CRC[(c ^ bytes[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };

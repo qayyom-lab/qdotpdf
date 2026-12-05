@@ -1,3 +1,4 @@
+import { beginStageProgress, stageYield } from './stage-progress.js?v=119';
 export const isFileDrag = event => Array.from(event.dataTransfer?.types || []).includes('Files');
 
 export function emphasizeDrop(zone, activeLabel) {
@@ -39,22 +40,37 @@ export function lazyPaint(grid, pdf, entries, { edge = 170, visible = () => true
       if (visible()) card.dataset.previewFailed = 'true';
     }
   };
-  if (!('IntersectionObserver' in window)) {
-    (async () => { for (const entry of entries) await render(entry); })();
-    return () => {};
-  }
+  let stopped = false, job, active = 0, finished = 0;
+  const queue = [];
+  const drain = () => {
+    if (stopped) return;
+    while (active < 3 && queue.length) {
+      const entry = queue.shift();
+      active++;
+      stageYield().then(() => { if (!stopped) return render(entry); }).finally(() => {
+        active--;
+        finished++;
+        drain();
+      });
+    }
+    if (!active && !queue.length) { job?.end(); job = undefined; finished = 0; return; }
+    if (!job?.active) job = beginStageProgress('Rendering page previews…', { background: true });
+    job?.set('Rendering page previews…', finished, finished + active + queue.length);
+  };
   const pending = new Map(entries.map(entry => [entry.card, entry]));
-  const observer = new IntersectionObserver(items => {
+  const observer = 'IntersectionObserver' in window ? new IntersectionObserver(items => {
     for (const item of items) {
       if (!item.isIntersecting) continue;
       observer.unobserve(item.target);
       const entry = pending.get(item.target);
       pending.delete(item.target);
-      if (entry) void render(entry);
+      if (entry) queue.push(entry);
     }
-  }, { root: grid.classList.contains('conversion-strip') ? grid : null, rootMargin: '0px 200px' });
-  for (const card of pending.keys()) observer.observe(card);
-  return () => observer.disconnect();
+    drain();
+  }, { root: grid.classList.contains('conversion-strip') ? grid : null, rootMargin: '0px 200px' }) : null;
+  if (observer) for (const card of pending.keys()) observer.observe(card);
+  else { queue.push(...entries); drain(); }
+  return () => { stopped = true; observer?.disconnect(); pending.clear(); queue.length = 0; job?.end(); };
 }
 
 export function showConversionPreview(title, content, paint) {

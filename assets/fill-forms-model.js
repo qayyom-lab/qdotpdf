@@ -157,3 +157,61 @@ export async function exportForm(bytes, edits) {
   // Do not rewrite untouched widgets or flatten the form.
   return doc.save({ updateFieldAppearances: false });
 }
+
+export async function flattenForm(bytes) {
+  const unsupported = 'A field has an unavailable or unsupported appearance. Download the editable PDF to keep all fields and values.';
+  const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false });
+  const acroForm = doc.catalog.lookupMaybe(pdfName('AcroForm'), PDFLib.PDFDict);
+  if (doc.catalog.has(pdfName('Perms')) || acroForm?.has(pdfName('XFA'))) throw Error(unsupported);
+  const form = doc.getForm();
+  const fields = form.getFields();
+  if (!fields.length || fields.some(field => field instanceof PDFLib.PDFSignature)) {
+    throw Error('Forms containing signature fields cannot be flattened here. Download the editable PDF.');
+  }
+  const n = item => item instanceof PDFLib.PDFNumber ? item.asNumber() : NaN;
+  const matches = (items, values) => items instanceof PDFLib.PDFArray && items.size() === values.length
+    && values.every((value, i) => Math.abs(n(items.lookup(i)) - value) < .03);
+  const widgetRefs = [];
+  try {
+    if (acroForm.lookup(pdfName('NeedAppearances')) === PDFLib.PDFBool.True) throw Error(unsupported);
+    for (const field of fields) {
+      if (!(field instanceof PDFLib.PDFTextField || field instanceof PDFLib.PDFCheckBox ||
+        field instanceof PDFLib.PDFRadioGroup || field instanceof PDFLib.PDFDropdown || field instanceof PDFLib.PDFOptionList)) throw Error(unsupported);
+      for (const widget of field.acroField.getWidgets()) {
+        const flags = n(widget.dict.lookup(pdfName('F'))) || 0;
+        if (flags & (1|2|8|16|32|256) || widget.dict.has(pdfName('OC')) ||
+          (widget.getAppearanceCharacteristics()?.getRotation() || 0) % 360) throw Error(unsupported);
+        const page = form.findWidgetPage(widget);
+        const widgetRef = doc.context.getObjectRef(widget.dict);
+        if (!widgetRef || !page.node.Annots()?.asArray().includes(widgetRef)) throw Error(unsupported);
+        widgetRefs.push({ page, widgetRef });
+        const ref = form.findWidgetAppearanceRef(field, widget);
+        if (field instanceof PDFLib.PDFCheckBox || field instanceof PDFLib.PDFRadioGroup) {
+          const normal = widget.getNormalAppearance();
+          const state = widget.dict.lookup(pdfName('AS'));
+          if (!(normal instanceof PDFLib.PDFDict) || !state || normal.get(state) !== ref) throw Error(unsupported);
+        }
+        const ap = doc.context.lookup(ref);
+        const size = widget.getRectangle();
+        if (!(ap instanceof PDFLib.PDFStream) || !(size.width > 0 && size.height > 0) ||
+           !matches(ap.dict.lookup(pdfName('BBox')), [0, 0, size.width, size.height])) throw Error(unsupported);
+        const matrix = ap.dict.lookup(pdfName('Matrix'));
+        if (matrix && !matches(matrix, [1, 0, 0, 1, 0, 0])) throw Error(unsupported);
+      }
+    }
+    if (!widgetRefs.length) throw Error(unsupported);
+    form.flatten({ updateFieldAppearances: false });
+    // Some compound widgets leave a dangling Annots entry in pdf-lib after flatten.
+    for (const { page, widgetRef } of widgetRefs) page.node.removeAnnot(widgetRef);
+    if (form.getFields().length || doc.getPages().some(page => {
+      const annots = page.node.Annots();
+      return annots?.asArray().some(ref => {
+        const annot = doc.context.lookup(ref);
+        return !(annot instanceof PDFLib.PDFDict) || annot.get(pdfName('Subtype')) === pdfName('Widget');
+      });
+    })) throw Error(unsupported);
+    return await doc.save({ updateFieldAppearances: false, addDefaultPage: false });
+  } catch {
+    throw Error(unsupported);
+  }
+}

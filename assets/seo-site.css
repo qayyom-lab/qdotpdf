@@ -1,0 +1,38 @@
+/* Stage 1.20: shared footer, richer about-copy, and trust pages. Uses the site's colour variables. */
+.seo-copy{max-width:800px;margin:40px auto 24px;line-height:1.65}
+.seo-copy ol,.seo-copy ul{margin:0 0 8px;padding-left:22px;color:var(--ink);opacity:.82}
+.seo-copy li{margin:3px 0}
+.seo-copy a{color:#087c79;font-weight:600}
+.seo-related{list-style:none;padding-left:0!important}
+.seo-note{margin-top:14px!important;font-size:.9rem}
+.home-seo{max-width:870px;margin:22px auto 8px}
+.site-footer{border-top:1px solid var(--line,#d6e3e1);margin-top:36px;padding:26px clamp(18px,4vw,64px) 30px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,.7fr);gap:24px;color:var(--ink,#102b3d);font-size:13px}
+.site-footer .sf-brand{display:grid;gap:6px;align-content:start}
+.site-footer .sf-brand span{opacity:.75;max-width:340px}
+.site-footer nav{display:flex;flex-wrap:wrap;gap:6px 16px;align-content:flex-start}
+.site-footer nav h2{flex-basis:100%;margin:0 0 2px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.6}
+.site-footer a{color:#087c79;text-decoration:none;font-weight:600}
+.site-footer a:hover{text-decoration:underline}
+body.has-files .site-footer,main:has(#done:not([hidden])) ~ .site-footer{display:none}
+@media(max-width:700px){.site-footer{grid-template-columns:1fr;gap:16px;padding:20px 16px 24px}}
+.static-main{max-width:760px;margin:0 auto;padding:28px 18px 24px;line-height:1.7}
+.static-main h1{font-size:2rem;margin:0 0 10px}
+.static-main h2{font-size:1.2rem;margin:26px 0 6px}
+.static-main a{color:#087c79;font-weight:600}
+.static-lead{font-size:1.1rem}
+.static-meta{opacity:.65;font-size:.9rem}
+.site-footer,.site-footer .sf-brand,.site-footer nav,.home-seo{text-align:left}
+.home-seo h2,.home-seo h3{text-align:left}
+/* Stage 1.21: live-text brand name beside the ring mark */
+header a.brand{display:inline-flex;align-items:center;gap:9px;text-decoration:none;color:inherit}
+.qd-mark{width:36px;height:36px;object-fit:contain;display:block;flex:none}
+.qd-name{display:inline-flex;font-weight:800;font-size:25px;letter-spacing:-.02em;line-height:1}
+.qd-name .q,.qd-name .p{color:var(--logo-tools,#087b82)}
+.qd-name .d{color:#e58b1e}
+.qd-tag{font-size:12.5px;font-weight:600;line-height:1.2;color:var(--ink,#102b3d);opacity:.62;margin-left:4px;padding-left:10px;border-left:1px solid var(--line,#d6e3e1);white-space:nowrap}
+.edit-brand .qd-mark{width:28px;height:28px}
+.edit-brand .qd-name{font-size:20px}
+.edit-brand .qd-tag{display:none}
+@media(max-width:1100px){.qd-tag{display:none}}
+@media(max-width:560px){.qd-mark{width:30px;height:30px}.qd-name{font-size:21px}}
+.home-eyebrow{margin:0 0 8px;text-align:center;font-size:15px;font-weight:800;letter-spacing:.02em;color:var(--logo-tools,#087b82)}

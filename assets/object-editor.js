@@ -24,7 +24,7 @@ export const markName = mark => hasText(mark)
   ? (textLines(mark)[0] || typeNames[mark.type]) : mark.label || typeNames[mark.type] || mark.type;
 const svgNS = 'http://www.w3.org/2000/svg';
 
-export function createObjectEditor({ layer, panel, formatBar, header, canvas, guides, getState, commit, validateText, readImage, report, editText }) {
+export function createObjectEditor({ layer, panel, formatBar, header, canvas, guides, getState, commit, validateText, readImage, report, editText, deleteSelection }) {
   const imageUrls = new WeakMap();
   const context = document.createElement('canvas').getContext('2d');
   let gesture;
@@ -148,7 +148,8 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     getState().select(index);
     for (const [i, element] of [...layer.querySelectorAll('.edit-object')].entries()) {
       element.classList.toggle('object-selected', i === index);
-      element.setAttribute('aria-pressed', String(i === index));
+      element.classList.toggle('object-multiselected', i !== index && !!getState().isSelected?.(i));
+      element.setAttribute('aria-pressed', String(i === index || !!getState().isSelected?.(i)));
     }
     placeActions();
     renderProperties();
@@ -295,7 +296,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     if (mark.locked) return;
     if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
-      action('delete');
+      if (!deleteSelection?.()) action('delete');
       return;
     }
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
@@ -315,10 +316,11 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       const item = document.createElement('div');
       item.className = 'edit-object ' + mark.type;
       item.classList.toggle('object-selected', i === index);
+      item.classList.toggle('object-multiselected', i !== index && !!getState().isSelected?.(i));
       item.classList.toggle('object-locked', Boolean(mark.locked));
       item.tabIndex = 0;
       item.setAttribute('role', 'button');
-      item.setAttribute('aria-pressed', String(i === index));
+      item.setAttribute('aria-pressed', String(i === index || !!getState().isSelected?.(i)));
       item.setAttribute('aria-label', markName(mark) + ' object');
       if (mark.type === 'image' || mark.type === 'signature') {
         const image = new Image();

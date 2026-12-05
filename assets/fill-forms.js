@@ -1,8 +1,8 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { openJobResult, closeJobResult } from './job-result.js';
-import { pageGallery } from './finish-refinements.js';
+import { pageGallery } from './finish-refinements.js?v=stage-1-19';
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
-import { inspectForm, exportForm } from './fill-forms-model.js';
+import { inspectForm, exportForm, flattenForm } from './fill-forms-model.js';
 
 const vendor = new URL('./vendor/', import.meta.url);
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
@@ -49,6 +49,7 @@ function closeOutput() {
   output?.gallery?.destroy();
   destroy(output?.pdf);
   revoke(output?.url);
+  revoke(output?.flattenedUrl);
   output = undefined;
   result.replaceChildren();
 }
@@ -219,8 +220,27 @@ async function saveForm() {
     const zoom = resultThumbnailZoom(strip, { initial: matchMedia('(max-width:600px)').matches ? 125 : 170 });
     const download = h('a', { class: 'download', href: saved.url, download: 'filled_' + safeStem(source.file.name) + '.pdf', text: 'Download PDF',
       onclick: () => { saved.downloaded = true; } });
+    const flatFeedback = h('p', { class:'fnote', role:'status' });
+    const flat = btn('Download Flattened Copy', async () => {
+      if (busy || output !== saved) return;
+      flat.disabled = true;
+      flatFeedback.textContent = 'Preparing a non-editable copy…';
+      try {
+        if (!saved.flattenedUrl) {
+          const flattened = await flattenForm(bytes);
+          if (output !== saved) return;
+          saved.flattenedUrl = URL.createObjectURL(new Blob([flattened], { type:'application/pdf' }));
+        }
+        const link = h('a', { href:saved.flattenedUrl, download:'flattened_' + safeStem(source.file.name) + '.pdf' });
+        document.body.append(link); link.click(); link.remove();
+        saved.downloaded = true;
+        flatFeedback.textContent = 'Flattened copy downloaded. The editable download is still available.';
+      } catch (error) { flatFeedback.textContent = error.message || 'A flattened copy could not be created safely.'; }
+      finally { flat.disabled = false; }
+    });
     result.replaceChildren(h('div', { class:'tick', text:'✓' }), h('h2', { text:'Filled PDF ready!' }),
-      previewNote, zoom, strip, h('div', { class:'finish-downloads' }, download),
+      previewNote, zoom, strip, h('div', { class:'finish-downloads fill-download-actions' }, download, flat),
+      h('p', { class:'fnote', text:'The optional flattened copy turns supported visible fields into page content. Those fields will no longer be editable.' }), flatFeedback,
       h('p', { class: 'done-note', text: 'No file was uploaded. Review your completed copy before sharing or submitting it.' }),
       h('div', { class: 'finish-result-actions' },
         btn('← Back to Fill PDF Forms', () => closeJobResult(result, saveButton)),

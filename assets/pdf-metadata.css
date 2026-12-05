@@ -1,0 +1,27 @@
+body.pdf-metadata #finish > :is(#metadata-workspace,#finish-status,#finish-done) { grid-column:1 / -1; min-width:0; }
+body.pdf-metadata #finish:has(#drop:not([hidden])) .tool-start-guide { grid-row:1; }
+body.pdf-metadata #finish:has(#drop:not([hidden])) #finish-status { grid-row:2; }
+body.pdf-metadata #finish:has(#drop:not([hidden])) #finish-status:empty,
+body.pdf-metadata #finish > #metadata-workspace[hidden],
+body.pdf-metadata.qdot-job-complete #finish > #metadata-workspace { display:none !important; }
+body.pdf-metadata #finish #drop.metadata-drop-active {
+  border-color:var(--accent-ink); background:var(--accent-soft); outline:2px solid var(--accent); outline-offset:-3px;
+}
+.metadata-toolbar, .metadata-export { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.metadata-toolbar { padding:10px 0; margin-bottom:10px; border-bottom:1px solid var(--line-2); }
+.metadata-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:10px; }
+.metadata-fields label { display:flex; flex-direction:column; gap:4px; min-width:0; font-size:.875rem; font-weight:600; }
+.metadata-fields :is(input,textarea) { width:100%; min-width:0; padding:8px 10px; font:inherit; font-weight:400; color:var(--ink); background:var(--surface);
+  border:1px solid var(--line-input); border-radius:8px; }
+.metadata-fields small { color:var(--ink-2); font-weight:400; }
+.metadata-xmp { padding:10px; border:1px solid var(--line-2); border-radius:8px; }
+.metadata-xmp legend { font-weight:700; padding:0 4px; }
+.metadata-xmp label { display:flex; align-items:center; gap:6px; }
+.metadata-limits { padding:8px 10px; border-inline-start:3px solid var(--accent); }
+@media(max-width:820px) { body.pdf-metadata #finish:has(#drop:not([hidden])) #finish-status { grid-row:auto; } }
+.metadata-remove-dialog { width:min(92vw,500px); max-width:100%; padding:18px; border:1px solid var(--line-input); border-radius:12px; color:var(--ink); background:var(--surface); }
+.metadata-remove-dialog::backdrop { background:rgb(12 25 36 / .6); }
+.metadata-remove-dialog h2 { margin:0 0 8px; font-size:1.18rem; }
+.metadata-remove-dialog p { margin:0 0 10px; }
+.metadata-remove-dialog .metadata-export { justify-content:flex-end; margin-top:14px; }
+.metadata-clean-status { margin:0; padding:8px; border-inline-start:3px solid var(--accent); background:var(--accent-soft); color:var(--ink); font-size:.88rem; }

@@ -1,3 +1,4 @@
+import { beginStageProgress, stageYield } from './stage-progress.js?v=119';
 // Shared UI for the fixed-order finishing tools; all document rendering is local.
 export function pageGallery({ pdf, strip, h, output = false, jump }) {
   strip.replaceChildren();
@@ -49,22 +50,30 @@ export function pageGallery({ pdf, strip, h, output = false, jump }) {
   };
   const queue = new Set();
   const pageLimit = output ? 340 : 208;
-  let active = 0;
+  let active = 0, galleryJob, galleryDone = 0;
+  const tick = () => {
+    if (disposed) return;
+    if (!active && !queue.size) { galleryJob?.end(); galleryJob = undefined; galleryDone = 0; return; }
+    if (!galleryJob?.active) galleryJob = beginStageProgress('Rendering page previews…', { background: true });
+    const total = galleryDone + active + queue.size;
+    galleryJob?.set('Rendering page previews…', galleryDone, total);
+  };
   const drain = () => {
     while (queue.size && active < 3 && !disposed) {
       const card = queue.values().next().value; queue.delete(card);
       if (!card.near || card.rendered || card.rendering) continue;
       card.rendering = true; active++;
       const alive = () => !disposed && card.near;
-      render(card.number, card.stage, pageLimit, output ? 460 : 292, alive)
+      stageYield().then(() => render(card.number, card.stage, pageLimit, output ? 460 : 292, alive))
         .then(() => { if (alive()) card.rendered = true; })
         .catch(() => {
           if (!alive()) return;
           card.stage.textContent = 'Preview unavailable';
           card.rendered = true;
         })
-        .finally(() => { card.rendering = false; active--; drain(); });
+        .finally(() => { card.rendering = false; active--; galleryDone++; drain(); });
     }
+    tick();
   };
   for (let number = 1; number <= pdf.numPages; number++) {
     const stage = h('span', { class: 'finish-gallery-stage', 'aria-hidden': 'true' });
@@ -101,6 +110,7 @@ export function pageGallery({ pdf, strip, h, output = false, jump }) {
     choose,
     destroy() {
       disposed = true;
+      galleryJob?.end(); galleryJob = undefined;
       queue.clear();
       observer?.disconnect();
       if (modal?.open) modal.close();
