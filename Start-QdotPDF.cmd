@@ -1,12 +1,14 @@
 @echo off
 cd /d "%~dp0"
 title QdotPDF Local
+rem Uses Node.js if it is installed, otherwise the PowerShell built into Windows.
 where node >nul 2>nul
-if errorlevel 1 (
- echo Install Node.js, then run this launcher again.
- pause
- exit /b 1
-)
-echo Open http://127.0.0.1:8080. Keep this window open while using QdotPDF.
+if not errorlevel 1 goto node
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0serve.ps1"
+if errorlevel 1 pause
+exit /b
+:node
+echo Open http://127.0.0.1:8080 in Chrome or Edge. Keep this window open while using QdotPDF.
+start "" "http://127.0.0.1:8080/"
 node serve.mjs
 if errorlevel 1 pause

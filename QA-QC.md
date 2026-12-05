@@ -1,9 +1,33 @@
-# PDFQ.Tools beta release checks
+# QdotPDF QA/QC
+
+This file is kept in the repository and is not published on qdotpdf.com (see `_config.yml`). Newest records come first. Records under "Historical records" were written when the product was called QPDF.Tools or PDFQ.Tools, and describe the build of that time.
+
+## Current status (Stage 1.22, 5 December 2026)
+
+**In the build:** 34 tools: Merge, Split, Edit PDF, Organize, Rotate, Extract, Delete Pages, Add Blank Pages, Compress, Crop, Resize, Page Numbers, Watermark, Sign, Fill Forms, Flatten, Protect, Unlock, Redact, OCR (English), Compare, Grayscale, Metadata, Booklet, Multiple Pages per Sheet, PDF to JPG/PNG/WebP/Text, and JPG/PNG/WebP/Images/Text to PDF. Shared progress panel for long jobs (`assets/stage-progress.js`). Edit PDF Objects list with edit, duplicate and delete actions (`assets/edit-object-list.js`). OCR has no page cap; files of 60 pages or more get a long-job note, and Cancel keeps completed pages.
+
+**Known limitations (current):**
+- Rebuilt PDFs can lose bookmarks, links, form behaviour, tags and attachments. Saving edits can invalidate existing digital signatures.
+- Edit Text uses cover and replace; Redact PDF is the tool for permanent removal. Text editing works best with Latin-script text; Arabic is deferred.
+- Edit PDF objects are flattened on save, so a downloaded PDF cannot be reopened with editable objects. The browser session restore covers an unexpected close only.
+- OCR recognises printed English only. Office conversion (Word, Excel, PowerPoint) is not available.
+- Tested in Chromium-based browsers (Chrome, Edge) only. Firefox, Safari and native touch input are untested.
+
+## Stage 1.22 checks (Chromium, 5 December 2026)
+- GitHub Pages build reproduced locally with the `github-pages` gem: README, review and QA notes, launchers, `serve.mjs`, `build-pages.mjs` and `tools-src` are no longer in the published site; every HTML, CSS, JS, image and vendor file is published byte-for-byte unchanged.
+- All site pages load with no console errors or failed requests, including the five new guide pages.
+- Edit PDF opened a 150-page PDF with the progress panel visible; Merge loaded a 3-page and a 150-page file (153 pages); Split and Delete Pages loaded and showed their controls.
+- Home: the gap between the two Popular tools rows is 14 px at desktop widths (was 52 px).
+- Structured data on edited tool pages and new guides parses as valid JSON-LD; every FAQ in JSON-LD is also shown on the page.
+
+## Historical records
+
+### PDFQ.Tools beta release checks
 
 Chrome verified the supplied logo, repository-path routing, the Workspace redirect, the Edit PDF canonical URL, and ordinary text replacement. A synthetic PDF with nested page content exercised the image fallback. Declining left the job open. Accepting produced a readable one-page image PDF. No uncaught page errors were recorded.
 
 ## Earlier records
-# QPDF.Tools — Themes, Edit Text and Shapes revision QA/QC
+### QPDF.Tools — Themes, Edit Text and Shapes revision QA/QC
 
 Tested on 29 November 2026 with headless Chromium (Playwright) against the local launcher, using generated PDFs. No external network requests were made and no uncaught page errors were recorded in any run.
 
@@ -26,7 +50,7 @@ Chrome 158.0.8127.37 and Edge 158.0.4370.45 passed the floating-controls checks 
 
 ## Earlier test records
 
-# QPDF.Tools Stage 1 — Source Colors and Existing Text QA/QC
+### QPDF.Tools Stage 1 — Source Colors and Existing Text QA/QC
 
 Chrome 158.0.8127.37 and Edge 158.0.4370.45 passed the browser checks on generated PDF fixtures.
 
@@ -37,7 +61,7 @@ Chrome 158.0.8127.37 and Edge 158.0.4370.45 passed the browser checks on generat
 
 ## Earlier test records
 
-# QPDF.Tools Stage 1 — Editor Layout Revision QA/QC
+### QPDF.Tools Stage 1 — Editor Layout Revision QA/QC
 
 Compared screenshots of the running application against the proposed Edit PDF layout and the supplied Merge and selection references. Captures used a generated sample PDF. Desktop browser sizes were 1365 × 850 for Edit and 1120 × 820 for Merge. A 390 × 810 editor capture exposed clipped content during the first comparison. After correcting the layout, the full page fit horizontally and Properties and footer controls remained visible.
 

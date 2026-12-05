@@ -2,7 +2,7 @@
 
 1. Extract the complete ZIP into a new folder. Do not overlay an earlier package.
 2. Close any older QdotPDF local launcher that uses port 8080.
-3. Run `Start-QdotPDF.cmd`, then open http://127.0.0.1:8080 in Chrome or Edge. Node.js is required. Keep the launcher window open.
+3. Double-click `Start-QdotPDF.cmd`. Your browser opens QdotPDF by itself (normally at http://127.0.0.1:8080). Nothing needs to be installed: the launcher uses Node.js if you have it, otherwise the PowerShell built into Windows. Keep the launcher window open.
 
 ## What changed
 

@@ -523,7 +523,7 @@ async function preview(page) {
       const source = page.source?.name || firstName || 'untitled';
       const number = pages.indexOf(page) + 1;
       link.download = toolRefinements() ? 'page_' + fileStem(source) + '-' + number + '.pdf'
-        : 'qpdf-page-' + number + '_' + fileStem(source) + '.pdf';
+        : 'qdotpdf-page-' + number + '_' + fileStem(source) + '.pdf';
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
@@ -2088,7 +2088,7 @@ function fileStem(name) {
 }
 function filename(index, count, prefix = tools[mode][1]) {
   const stem = fileStem(firstName || 'untitled');
-  return (toolRefinements() ? '' : 'qpdf-') + prefix + '_' + stem + (count > 1 ? '-' + (index + 1) : '') + '.pdf';
+  return (toolRefinements() ? '' : 'qdotpdf-') + prefix + '_' + stem + (count > 1 ? '-' + (index + 1) : '') + '.pdf';
 }
 async function generate(list, split = mode === 'split', prefix) {
   if (!list.length) throw Error('Add at least one page to save a PDF.');

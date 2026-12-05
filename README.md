@@ -5,7 +5,7 @@ QdotPDF runs the PDF workflow in your browser. The package includes the website 
 ## Run locally on Windows
 
 1. Extract the entire ZIP.
-2. With Node.js installed, run `Start-QdotPDF.cmd` from the extracted `QdotPDF.com` folder.
+2. Double-click `Start-QdotPDF.cmd` in the extracted folder. No installs are needed: it uses Node.js if it is installed, otherwise `serve.ps1` with the PowerShell built into Windows. The browser opens by itself.
 3. Open `http://127.0.0.1:8080` in Chrome or Edge. Keep the launcher window open while using the tools.
 
 You can also run `node serve.mjs 8080` from the extracted folder. To use another port, replace 8080 and open the matching address. The launcher serves static files on your own computer. The application uses HTTP to load JavaScript modules and the PDF rendering worker, so start the launcher before opening the site.
