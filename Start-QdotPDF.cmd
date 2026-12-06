@@ -8,7 +8,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0serve.ps1"
 if errorlevel 1 pause
 exit /b
 :node
-echo Open http://127.0.0.1:8080 in Chrome or Edge. Keep this window open while using QdotPDF.
+echo QdotPDF is running at http://127.0.0.1:8080/ (Node.js). Keep this window open while using QdotPDF.
 start "" "http://127.0.0.1:8080/"
 node serve.mjs
 if errorlevel 1 pause
