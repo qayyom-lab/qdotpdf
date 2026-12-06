@@ -1,22 +1,22 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=119';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-23b';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-27b';
 import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=1';
-import { createWorkLayout } from './work-layout.js?v=stage-1-23b';
+import { createWorkLayout } from './work-layout.js?v=stage-1-27';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js';
-import { drawMark } from './mark-draw.js?v=stage-1-23b';
+import { drawMark } from './mark-draw.js?v=stage-1-27b';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
-import { createMediaPanel } from './media-panel.js';
+import { createMediaPanel } from './media-panel.js?v=stage-1-27';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-23b';
 import { removeTextInRegions, textRemains } from './text-removal.js';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-23c';
-import { icon } from './icons.js?v=stage-1-23b';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-27';
+import { icon } from './icons.js?v=stage-1-27';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
 
 const $ = id => document.getElementById(id);
@@ -45,6 +45,8 @@ let listView = false, selectionAnchor;
 let armed = false, viewport, drag, leaving = false, guard = false;
 let selectedObject = -1;
 let editTool = 'select';
+// Stage 1.27 Edit PDF refinements (edit-pdf.html only).
+const refined = document.body.hasAttribute('data-edit-refined');
 let sourceCount = 0;
 const runCache = new WeakMap();
 const toolColors = { text: '#111827', stamp: '#c92a2a', rectangle: '#2563eb', ellipse: '#2563eb', line: '#e03131', arrow: '#e03131', highlight: '#ffe14d', whiteout: '#ffffff' };
@@ -1068,11 +1070,32 @@ function refreshControls() {
   $('redo').disabled = !future.length;
   $('reset').disabled = alreadyAtStart();
   $('run').disabled = !pages.length;
-  $('run').textContent = tools[mode][2] || tools[mode][0];
+  if (refined && mode === 'workspace') {
+    if ($('run').dataset.label !== 'finish') {
+      $('run').innerHTML = icon('check', 16) + '<span>Finish &amp; Download</span>';
+      $('run').dataset.label = 'finish';
+      $('run').title = 'Finish editing and go to the download page';
+    }
+  } else {
+    $('run').textContent = tools[mode][2] || tools[mode][0];
+    delete $('run').dataset.label;
+  }
   $('switch-tool').hidden = mode !== 'workspace' && mode !== 'organize';
   const destination = mode === 'workspace' ? 'Organize PDF' : 'Edit PDF';
-  $('switch-tool').textContent = destination + ' →';
-  $('switch-tool').setAttribute('aria-label', 'Open ' + destination);
+  if (refined && mode === 'workspace') {
+    if ($('switch-tool').dataset.label !== 'icon') {
+      $('switch-tool').innerHTML = icon('organize', 18);
+      $('switch-tool').dataset.label = 'icon';
+      $('switch-tool').dataset.tip = 'Open in Organize PDF';
+    }
+  } else {
+    $('switch-tool').textContent = destination + ' →';
+    delete $('switch-tool').dataset.label;
+    delete $('switch-tool').dataset.tip;
+  }
+  if ($('switch-tool').dataset.tip) $('switch-tool').removeAttribute('title');
+  else $('switch-tool').title = 'Open in ' + destination;
+  $('switch-tool').setAttribute('aria-label', 'Open in ' + destination);
   $('merge-views').hidden = mode !== 'merge';
   $('page-heading').hidden = mode !== 'merge';
   $('selection-bar').hidden = mode === 'workspace' || !pages.length;
@@ -1263,14 +1286,16 @@ action('remove', () => { requireSelection(); removePages(selection); });
 action('blank', () => {
   addBlank(pages.findLast(page => selection.has(page.id) || page.id === active)?.id);
 });
-action('reset', () => {
+action('reset', async () => {
   if (alreadyAtStart()) return;
   const added = pages.some(page => !startingPages.pages.some(original => original.id === page.id));
   const message = 'Restore the original page order, rotation, and content?'
     + (toolRefinements() ? ' Your loaded PDF files will be kept.'
       : added ? ' Pages added after the initial load will be removed.' : '')
     + ' You can undo this reset.';
-  if (!confirm(message)) return;
+  if (refined ? !(await askToConfirm({ title: 'Reset all changes?',
+    message: 'This removes every edit you made and restores the original pages. You can still press Undo straight after.',
+    confirm: 'Yes, reset' })) : !confirm(message)) return;
   change(startingPages.pages);
   ({ firstName, active } = startingPages);
   selection.clear();
@@ -1367,9 +1392,16 @@ async function updateTextTargets() {
 function editRun(page, run) {
   const box = runBox(run, viewport, 1);
   const scale = paper.clientWidth / viewport.width;
+  // Stage 1.27b: the line's font, size and colour show in the top bar and can be changed there.
+  const sampled = refined ? sampleColors(paper, viewport, run) : undefined;
+  const format = refined ? { type: 'text', size: Math.round(run.size * 10) / 10, color: sampled.ink,
+    fontFamily: FONT_FAMILIES.includes(run.family) ? run.family : 'Helvetica', fontStyle: run.style || 'regular' } : undefined;
+  inlineRun = refined ? { page, run, ink: sampled.ink } : undefined;
   openInline({
-    left: box.left * scale, top: box.top * scale, width: (box.right - box.left) * scale, value: run.text, title: 'Replace',
-    handler: async value => {
+    left: box.left * scale, top: box.top * scale, width: (box.right - box.left) * scale,
+    height: (box.bottom - box.top) * scale, value: run.text, title: 'Replace', format,
+    locate: format ? () => ({ left: box.left * scale, top: box.top * scale, width: (box.right - box.left) * scale }) : undefined,
+    handler: async (value, style) => {
       const current = pages.find(item => item.id === page.id);
       if (!current) return;
       const { bg, ink } = sampleColors(paper, viewport, run);
@@ -1384,6 +1416,13 @@ function editRun(page, run) {
           type: 'text', x: run.x, y: run.y, size: Math.round(run.size * 10) / 10, rotation: current.rotation,
           color: ink, text: value, fontFamily: run.family, fontStyle: run.style, from: run.key
         };
+        if (style && format) {
+          // Only what the person changed in the top bar is applied, so an untouched line keeps its own font.
+          for (const key of ['size', 'fontFamily', 'fontStyle', 'underline', 'strike']) {
+            if (style[key] !== undefined && style[key] !== format[key]) mark[key] = style[key];
+          }
+          if (style.color && style.color.some((channel, i) => channel !== format.color[i])) mark.color = style.color;
+        }
         mark.textWidth = await validateText(value, mark.size, objectFont(mark));
         marks.push(mark);
       }
@@ -1620,6 +1659,10 @@ if (quickSave) {
   quickSave.id = 'edit-save-continue';
   quickSave.className = 'btn btn-secondary';
   quickSave.title = 'Download a PDF and keep editing';
+  if (refined) {
+    quickSave.innerHTML = icon('save', 16) + '<span>Quick save</span>';
+    quickSave.title = 'Quick save: download a copy and keep editing';
+  }
 }
 let resetGroup, editResetGroup;
 if (document.body.hasAttribute('data-visual-toolbar')) {
@@ -1641,7 +1684,15 @@ if (document.body.hasAttribute('data-visual-toolbar')) {
   editResetGroup = document.createElement('div');
   editResetGroup.className = 'job-reset-group';
   editResetGroup.append(editStart);
-  document.querySelector('.edit-title-actions').append(editResetGroup);
+  if (refined) {
+    const divider = document.createElement('span');
+    divider.className = 'edit-history-divider';
+    divider.setAttribute('aria-hidden', 'true');
+    editResetGroup.prepend(divider);
+    editStart.innerHTML = icon('start-over', 16) + '<span>Start Over</span>';
+    editStart.title = 'Start over with a new file';
+    document.querySelector('.edit-history').append(editResetGroup);
+  } else document.querySelector('.edit-title-actions').append(editResetGroup);
   $('reset').setAttribute('data-job-reset', '');
   start.setAttribute('data-job-start-over', '');
   $('merge-start-over-result').setAttribute('data-job-start-over', '');
@@ -1651,13 +1702,17 @@ function syncWorkLayout() {
     ? { workspace: 'editor', merge: 'merge', organize: 'organize' }[mode] : undefined;
   workLayout.sync(kind || 'default', firstName);
   if (quickSave) {
-    if (kind === 'editor' && quickSave.previousElementSibling !== $('run')) $('run').after(quickSave);
+    if (kind === 'editor' && refined) { if (quickSave.nextElementSibling !== $('run')) $('run').before(quickSave); }
+    else if (kind === 'editor' && quickSave.previousElementSibling !== $('run')) $('run').after(quickSave);
     else if (kind !== 'editor') quickSave.remove();
   }
   if (!resetGroup) return;
   const editor = kind === 'editor';
   const group = editor ? editResetGroup : resetGroup;
-  if ($('reset').parentElement !== group) group.prepend($('reset'));
+  if ($('reset').parentElement !== group) {
+    const divider = group.querySelector('.edit-history-divider');
+    if (divider) divider.after($('reset')); else group.prepend($('reset'));
+  }
   if (editor && group.parentElement.lastElementChild !== group) group.parentElement.append(group);
   resetGroup.hidden = editor || !pages.length;
   editResetGroup.hidden = !editor;
@@ -2001,7 +2056,7 @@ async function renderEditor(jump = false) {
   }
   if (!editObjectList && document.body.hasAttribute('data-object-list')) {
     try {
-      const { createEditObjectList } = await import('./edit-object-list.js?v=1');
+      const { createEditObjectList } = await import('./edit-object-list.js?v=stage-1-27');
       editObjectList = createEditObjectList($('properties'),{
         select:selectListedObject, action:listedObjectAction, remove:removeListedObjects
       });
@@ -2058,10 +2113,33 @@ document.addEventListener('keydown', event => {
   event.preventDefault();
   $(key === 'y' || event.shiftKey ? 'redo' : 'undo').click();
 });
+let dockedImagePane;
 const mediaPanel = createMediaPanel({
   colorInput: $('color'), hint: message => { $('editor-hint').textContent = message; },
-  place: payload => task(() => insertPayload(payload))
+  place: payload => task(() => insertPayload(payload)),
+  // Stage 1.27: Upload image and Replace selected image sit in the top bar, so the page never jumps down.
+  dockImage: refined ? pane => {
+    dockedImagePane = pane;
+    const replaceImage = document.createElement('button');
+    replaceImage.type = 'button';
+    replaceImage.className = 'media-replace';
+    replaceImage.innerHTML = icon('reset', 16) + '<span>Replace selected image</span>';
+    replaceImage.title = 'Swap the selected image for another picture, keeping its place and size';
+    replaceImage.onclick = () => $('properties').querySelector('.pf-file input[type="file"]')?.click();
+    $('editor').querySelector('.edit-options').prepend(pane, replaceImage);
+  } : undefined
 });
+if (refined) {
+  // Show Upload image and Replace selected image whenever an image is selected, whatever tool is active.
+  const syncTool = workLayout.tool;
+  workLayout.tool = (active, selected) => {
+    syncTool(active, selected);
+    const options = $('editor').querySelector('.edit-options');
+    const imageSelected = activePage()?.marks[selectedObject]?.type === 'image';
+    options.dataset.imageSelected = String(imageSelected);
+    if (dockedImagePane) dockedImagePane.hidden = !(active === 'image' || imageSelected);
+  };
+}
 $('editor').querySelector('.edit-options').after(mediaPanel.root);
 $('font-family').replaceChildren(...FONT_FAMILIES.map(font => new Option(fontLabel(font), font)));
 $('font-family').after($('size-field'));
@@ -2179,22 +2257,40 @@ async function validateText(text, size, fontName = PDFLib.StandardFonts.Helvetic
 const inlineText = $('inline-text');
 const textEntry = inlineText.querySelector('textarea');
 const textError = inlineText.querySelector('small');
-const inlineFormatting = createInlineTextFormat({ form: inlineText, entry: textEntry, scroller: documentScroll });
-let inlineHandler, inlineReturnFocus, suppressClick = false, sketch;
+const inlineFormatting = createInlineTextFormat({ form: inlineText, entry: textEntry, scroller: documentScroll,
+  dock: refined ? $('editor').querySelector('.edit-options') : undefined });
+let inlineHandler, inlineReturnFocus, inlineOriginal, inlineTitle, inlineStyleStart, inlineRun, inlineMinWidth = 0, suppressClick = false, sketch;
 function autosize() {
+  if (refined) {
+    // Grow the box with the text, like typing straight onto the page.
+    textEntry.wrap = 'off';
+    textEntry.style.width = '0px';
+    const room = Math.max(80, paper.clientWidth - (parseFloat(inlineText.style.left) || 0) - 4);
+    textEntry.style.width = Math.min(room, Math.max(48, inlineMinWidth, textEntry.scrollWidth + 8)) + 'px';
+  }
   textEntry.style.height = 'auto';
-  textEntry.style.height = Math.min(220, textEntry.scrollHeight + 2) + 'px';
+  textEntry.style.height = Math.min(refined ? 640 : 220, textEntry.scrollHeight + 2) + 'px';
 }
 textEntry.oninput = autosize;
-function openInline({ left, top, width = 0, value = '', title = 'Apply', handler, format, locate }) {
+if (refined) {
+  inlineText.onlayout = autosize;
+  inlineText.classList.add('inline-clean');
+  const tip = inlineText.querySelector('.inline-actions span');
+  if (tip) tip.textContent = 'Click outside or press Enter to apply · Esc to cancel · Shift+Enter for a new line';
+}
+function openInline({ left, top, width = 0, height = 0, value = '', title = 'Apply', handler, format, locate }) {
   inlineHandler = handler;
+  inlineOriginal = value;
+  inlineTitle = title;
+  // When replacing a line, cover the whole original line.
+  inlineMinWidth = refined && title === 'Replace' ? width + 8 : 0;
   inlineReturnFocus = document.activeElement;
   const rect = paper.getBoundingClientRect();
   const boxWidth = Math.min(rect.width, Math.max(250, width + 24));
   Object.assign(inlineText.style, {
     width: boxWidth + 'px',
-    left: Math.max(0, Math.min(left - 6, rect.width - boxWidth)) + 'px',
-    top: Math.max(0, Math.min(top - 6, rect.height - 110)) + 'px'
+    left: Math.max(0, Math.min(left - (refined ? 3 : 6), rect.width - boxWidth)) + 'px',
+    top: Math.max(0, Math.min(top - (refined ? 1 : 6), rect.height - (refined ? 20 : 110))) + 'px'
   });
   $('inline-apply').textContent = title;
   textEntry.value = value;
@@ -2206,6 +2302,12 @@ function openInline({ left, top, width = 0, value = '', title = 'Apply', handler
     return { ...(locate?.() || { left, top, width }), originX, originY, pageWidth, pageHeight,
       scale: viewport.scale * pageWidth / viewport.width };
   });
+  if (refined && !format && height) textEntry.style.fontSize = Math.min(120, Math.max(12, height * 0.85)) + 'px';
+  inlineStyleStart = JSON.stringify(inlineFormatting.styling() ?? null);
+  if (runActions) {
+    runActions.hidden = !(title === 'Replace' && inlineRun);
+    if (title !== 'Replace') inlineRun = undefined;
+  }
   autosize();
   textEntry.focus({ preventScroll: true });
   textEntry.select();
@@ -2225,7 +2327,9 @@ paper.onclick = event => {
       format: { ...newTextStyle(), size: Number($('size').value) || 20, color: parseColor($('color').value), type: 'text' },
       locate: () => {
         const [x, y] = viewport.convertToViewportPoint(...point);
-        return { left: x * paper.clientWidth / viewport.width, top: y * paper.clientHeight / viewport.height, width: 0 };
+        // The click marks where the text line sits, so show the typing box exactly where the text will land.
+        const lift = refined ? (inlineFormatting.styling()?.size || 20) * viewport.scale * paper.clientWidth / viewport.width * 0.95 : 0;
+        return { left: x * paper.clientWidth / viewport.width, top: y * paper.clientHeight / viewport.height - lift, width: 0 };
       },
       handler: (value, style) => placeMark(point, value, style)
     });
@@ -2241,6 +2345,98 @@ function cancelInlineText() {
   target.focus({ preventScroll: true });
 }
 $('cancel-text').onclick = cancelInlineText;
+// Stage 1.27: clicking anywhere outside the text box applies it, as in other editors. Esc still cancels.
+function finishInlineText() {
+  if (inlineText.hidden || busy) return;
+  const value = textEntry.value;
+  if (!value.trim() && inlineTitle !== 'Replace') { cancelInlineText(); return; }
+  if (inlineTitle === 'Replace' && value === inlineOriginal && !inlineStyleChanged()) { cancelInlineText(); return; }
+  inlineText.requestSubmit();
+}
+const inlineStyleChanged = () => JSON.stringify(inlineFormatting.styling() ?? null) !== inlineStyleStart;
+// Stage 1.27b: a line already in the PDF gets the same small floating bar as other objects.
+// Duplicate and Delete work; forward, back and pin do not apply to text that is part of the page.
+let runActions;
+if (refined) {
+  runActions = document.createElement('div');
+  runActions.className = 'object-actions inline-run-actions';
+  runActions.setAttribute('role', 'toolbar');
+  runActions.setAttribute('aria-label', 'Line actions');
+  runActions.hidden = true;
+  for (const [name, label, glyph] of [['duplicate', 'Duplicate line', 'duplicate'], ['forward', 'Bring forward', 'forward'],
+    ['backward', 'Send backward', 'backward'], ['lock', 'Pin in place', 'pin'], ['delete', 'Delete line', 'delete']]) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.innerHTML = icon(glyph, 16);
+    item.setAttribute('aria-label', label);
+    item.title = ['duplicate', 'delete'].includes(name) ? label : label + ' (not available for text that is part of the page)';
+    item.disabled = !['duplicate', 'delete'].includes(name);
+    if (name === 'delete') item.className = 'danger';
+    item.onmousedown = event => event.preventDefault();
+    item.onclick = () => name === 'delete' ? deleteRun() : duplicateRun();
+    runActions.append(item);
+  }
+  inlineText.append(runActions);
+}
+function deleteRun() {
+  if (inlineText.hidden || busy || !inlineRun) return;
+  const handler = inlineHandler;
+  task(() => handler('', undefined));
+}
+function duplicateRun() {
+  if (inlineText.hidden || busy || !inlineRun) return;
+  const { page, run, ink } = inlineRun;
+  const value = textEntry.value, style = inlineFormatting.styling();
+  const changed = value !== inlineOriginal || inlineStyleChanged();
+  const handler = inlineHandler;
+  let copyIndex;
+  task(async () => {
+    if (changed && value.trim()) await handler(value, style);
+    else cancelInlineText();
+    const current = pages.find(item => item.id === page.id);
+    if (!current) return;
+    const size = Math.round((style?.size ?? run.size) * 10) / 10;
+    // Place the copy one line below the original, along the line's own direction.
+    const gap = size * 1.3, radians = (run.rotation || 0) * Math.PI / 180;
+    const copy = {
+      type: 'text', x: run.x + Math.sin(radians) * gap, y: run.y - Math.cos(radians) * gap, size, rotation: current.rotation,
+      color: style?.color ?? ink, text: value.trim() ? value : run.text,
+      fontFamily: style?.fontFamily ?? run.family, fontStyle: style?.fontStyle ?? run.style,
+      ...(style?.underline ? { underline: true } : {}), ...(style?.strike ? { strike: true } : {})
+    };
+    copy.textWidth = await validateText(copy.text, copy.size, objectFont(copy));
+    const marks = [...current.marks, copy];
+    change(pages.map(item => item === current ? { ...current, marks } : item));
+    selectedObject = marks.length - 1;
+    if (editTool !== 'select') chooseEditTool('select');
+    $('editor-hint').textContent = 'Line duplicated below. Type to change it, then click outside to apply.';
+    await render();
+    copyIndex = selectedObject;
+  }).then(() => { if (copyIndex !== undefined && activePage()?.marks[copyIndex]) editAddedText(copyIndex); });
+}
+if (refined) {
+  let swallowClick = false;
+  document.addEventListener('pointerdown', event => {
+    if (inlineText.hidden || event.button > 0) return;
+    const target = event.target;
+    if (!(target instanceof Element) || inlineText.contains(target)
+      || target.closest('.inline-text-format, .palette, dialog')) return;
+    // A click on the page only applies the text; it does not also start a new text box.
+    if (target.closest('.document-scroll')) {
+      event.preventDefault();
+      event.stopPropagation();
+      swallowClick = true;
+    }
+    finishInlineText();
+  }, true);
+  document.addEventListener('pointerup', () => { if (swallowClick) setTimeout(() => { swallowClick = false; }, 0); }, true);
+  document.addEventListener('click', event => {
+    if (!swallowClick) return;
+    swallowClick = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+}
 inlineText.onkeydown = event => {
   if (event.key === 'Escape') {
     event.preventDefault();
@@ -2364,8 +2560,9 @@ async function addMark(page, mark) {
   change(pages.map(item => item === current ? { ...current, marks } : item));
   selectedObject = marks.length - 1;
   chooseEditTool('select');
-  if (mark.type === 'blur') $('editor-hint').replaceChildren('Blur added. Adjust the strength in Properties.', blurWarning());
-  else $('editor-hint').textContent = 'Added. Drag it, use the handles, or edit it in Properties.';
+  if (mark.type === 'blur') $('editor-hint').replaceChildren(refined ? 'Blur added. Adjust the strength in the bar above the page.' : 'Blur added. Adjust the strength in Properties.', blurWarning());
+  else $('editor-hint').textContent = refined ? 'Added. Drag it, use the handles, or change its look in the bar above the page.'
+    : 'Added. Drag it, use the handles, or edit it in Properties.';
   await render();
   focusAfterTask = $('object-layer').children[selectedObject];
 }
@@ -2633,10 +2830,15 @@ function showWork() {
   fitToolbar();
 }
 $('back').onclick = () => { showWork(); status('Returned to the current job.'); };
-function startOverJob() {
+async function startOverJob() {
   if (!toolRefinements() || busy) return;
-  if ((dirty() || (results.length && !mergeOutputDownloaded)) &&
-      !confirm('Start over? This clears the current job and discards any unsaved work.')) return;
+  if (dirty() || (results.length && !mergeOutputDownloaded)) {
+    const agreed = refined && mode === 'workspace'
+      ? await askToConfirm({ title: 'Start over with a new file?',
+        message: 'This closes the current PDF and discards any edits you have not saved.', confirm: 'Yes, start over' })
+      : confirm('Start over? This clears the current job and discards any unsaved work.');
+    if (!agreed || busy) return;
+  }
   task(async () => {
     const retained = [pages, startingPages?.pages ?? [], ...past.map(state => state.pages), ...future.map(state => state.pages)];
     const sources = new Set(retained.flatMap(list => list.map(page => page.source?.pdf).filter(Boolean)));
@@ -2723,6 +2925,33 @@ async function runJob(reviewedBlankPages) {
   showResults();
 }
 
+// A clear warning before an action that removes work (Stage 1.27). Cancel is the default choice.
+let confirmBox;
+function askToConfirm({ title, message, confirm: confirmLabel }) {
+  if (!confirmBox) {
+    confirmBox = document.createElement('dialog');
+    confirmBox.className = 'qdot-confirm';
+    confirmBox.innerHTML = '<div class="qdot-confirm-body"><span class="qdot-confirm-icon" aria-hidden="true">'
+      + '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.2h.01"/></svg>'
+      + '</span><div><h2></h2><p></p></div></div><div class="qdot-confirm-actions">'
+      + '<button type="button" class="qdot-confirm-cancel">Cancel</button><button type="button" class="qdot-confirm-ok"></button></div>';
+    document.body.append(confirmBox);
+  }
+  confirmBox.querySelector('h2').textContent = title;
+  confirmBox.querySelector('p').textContent = message;
+  const ok = confirmBox.querySelector('.qdot-confirm-ok');
+  const cancel = confirmBox.querySelector('.qdot-confirm-cancel');
+  ok.textContent = confirmLabel;
+  confirmBox.setAttribute('aria-label', title);
+  return new Promise(resolve => {
+    let answer = false;
+    ok.onclick = () => { answer = true; confirmBox.close(); };
+    cancel.onclick = () => confirmBox.close();
+    confirmBox.onclose = () => resolve(answer);
+    confirmBox.showModal();
+    cancel.focus();
+  });
+}
 const exitDialog = document.createElement('dialog');
 exitDialog.setAttribute('aria-label', 'Unsaved changes');
 const title = document.createElement('h2');

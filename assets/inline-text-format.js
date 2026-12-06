@@ -10,14 +10,16 @@ const toHex = color => '#' + color.map(channel => Math.round(channel * 255).toSt
 const fromHex = hex => [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16) / 255);
 const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max));
 
-export function createInlineTextFormat({ form, entry, scroller }) {
+export function createInlineTextFormat({ form, entry, scroller, dock }) {
   let draft, anchor, frame;
   const bar = document.createElement('div');
   bar.className = 'inline-text-format';
   bar.setAttribute('role', 'toolbar');
   bar.setAttribute('aria-label', 'Format text on the page');
   bar.hidden = true;
-  entry.after(bar);
+  // Stage 1.27: with a dock, the formatting controls sit in the editor's top bar instead of floating over the page.
+  if (dock) { bar.classList.add('inline-text-format-docked'); dock.insertBefore(bar, dock.querySelector('.grid-options')); }
+  else entry.after(bar);
 
   const family = document.createElement('select');
   family.title = 'Text font';
@@ -92,26 +94,28 @@ export function createInlineTextFormat({ form, entry, scroller }) {
       const boxWidth = clamp(width + 24, Math.min(room, 250), room);
       const minVisibleLeft = Math.max(0, area.left - originX + 4);
       const maxVisibleLeft = Math.min(pageWidth, area.left + scroller.clientWidth - originX - 4) - boxWidth;
-      const naturalLeft = clamp(left - 6, 0, pageWidth - boxWidth);
+      const [padX, padY] = dock ? [3, 1] : [6, 6];
+      const naturalLeft = clamp(left - padX, 0, pageWidth - boxWidth);
       Object.assign(form.style, {
         width: boxWidth + 'px',
         left: (maxVisibleLeft >= minVisibleLeft && left >= minVisibleLeft && left <= maxVisibleLeft + boxWidth
           ? clamp(naturalLeft, minVisibleLeft, maxVisibleLeft) : naturalLeft) + 'px',
-        top: clamp(top - 6, 0, pageHeight - form.offsetHeight) + 'px'
+        top: clamp(top - padY, 0, pageHeight - form.offsetHeight) + 'px'
       });
     }
     const flags = flagsOf(draft);
     const luminance = draft.color.map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
       .reduce((total, c, i) => total + c * [.2126, .7152, .0722][i], 0);
     Object.assign(entry.style, {
-      backgroundColor: luminance > .22 ? '#111827' : '#fff',
+      backgroundColor: luminance > .22 ? '#111827' : dock ? 'rgba(255, 255, 255, .94)' : '#fff',
       fontFamily: previewFontFamily(draft.fontFamily),
       fontWeight: flags.bold ? '700' : '400',
       fontStyle: flags.italic ? 'italic' : 'normal',
       textDecoration: [draft.underline && 'underline', draft.strike && 'line-through'].filter(Boolean).join(' ') || 'none',
-      fontSize: clamp(draft.size * scale, 14, 72) + 'px',
+      fontSize: (dock ? clamp(draft.size * scale, 10, 160) : clamp(draft.size * scale, 14, 72)) + 'px',
       color: toHex(draft.color)
     });
+    if (dock) { bar.hidden = false; if (form.onlayout) form.onlayout(); return; }
     const target = form.getBoundingClientRect();
     const visible = window.visualViewport;
     const top = Math.max((visible?.offsetTop || 0) + 4, area.top);

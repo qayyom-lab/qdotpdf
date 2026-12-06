@@ -40,7 +40,14 @@ const paths = {
   numbers: '<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="M9 16.5l1.2-1v4M13.5 15.5h2.5l-2.5 3.5h2.7"/>',
   watermark: '<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="M8 17l7-6.5" opacity=".9"/><path d="M8.5 12.5l7 6.5" opacity=".45"/>',
   compress: '<path d="M12 3.5v7M8.5 7L12 10.5 15.5 7"/><path d="M12 20.5v-7M8.5 17L12 13.5l3.5 3.5"/><path d="M4 12h16"/>',
-  blank: '<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M12 11v6M9 14h6"/>'
+  blank: '<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M12 11v6M9 14h6"/>',
+  save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>',
+  pin: '<path d="M9 3.5h6l-1 6 3 3.5H7l3-3.5z"/><path d="M12 13v7.5"/>',
+  unpin: '<path d="M9 3.5h6l-1 6 3 3.5H7l3-3.5z" opacity=".55"/><path d="M12 13v7.5M4 4l16 16"/>',
+  'rotate-cw': '<path d="M4 15a8 8 0 0 1 16 0"/><path d="M16.5 12 20 15.5 23 12"/>',
+  'start-over': '<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M12 11v6M9 14h6"/>',
+  'ratio-lock': '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+  'ratio-unlock': '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 017.6-1.7"/>'
 };
 export function icon(name, size = 18) {
   return '<svg class="ico" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +

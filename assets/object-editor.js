@@ -1,4 +1,4 @@
-import { icon } from './icons.js?v=stage-1-23b';
+import { icon } from './icons.js?v=stage-1-27';
 import { blurWarning, DEFAULT_BLUR, paintBlur } from './edit-blur.js?v=stage-1-23b';
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
 import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js';
@@ -41,6 +41,11 @@ const resizeHandles = [
   ['sw', -1, 1, 'bottom left'], ['w', -1, 0, 'left']
 ];
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+// Stage 1.27: text never stretches (4 corners scale it evenly). Images and signatures keep their aspect ratio
+// unless it is unlocked in Properties; then all 8 handles return. Shapes always have 8 handles.
+const pictureMark = mark => mark.type === 'image' || mark.type === 'signature';
+export const ratioLocked = mark => hasText(mark) || (pictureMark(mark) && !mark.ratioFree);
+const CORNERS = new Set(['nw', 'ne', 'se', 'sw']);
 const svgNS = 'http://www.w3.org/2000/svg';
 
 export function createObjectEditor({ layer, panel, formatBar, header, canvas, guides, getState, commit, validateText, readImage, report, editText, deleteSelection }) {
@@ -199,7 +204,8 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
   function syncSizeFields(mark) {
     const g = geometry(mark);
     for (const [key, value] of Object.entries({ width: g.width / g.scale, height: g.height / g.scale, font: mark.size })) {
-      const input = panel.querySelector('[data-object-dimension="' + key + '"]');
+      const input = panel.querySelector('[data-object-dimension="' + key + '"]')
+        || formatBar?.querySelector('[data-object-dimension="' + key + '"]');
       if (input) input.value = Math.round(value * 100) / 100;
     }
   }
@@ -213,7 +219,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     const lift = mark.type === 'text' ? mark.size * scale * 0.95 : height;
     const image = mark.type === 'image' || mark.type === 'signature';
     const typedSignature = hasText(mark) && mark.kind === 'signature';
-    const lockRatio = (image || typedSignature) && sideX && sideY && !event.shiftKey;
+    const lockRatio = sideX && sideY && (hasText(mark) || (image && (mark.ratioFree ? event.shiftKey : !event.shiftKey)));
     const [hx, hy] = rotate((sideX + 1) * width / 2, (sideY + 1) * height / 2 - lift);
     if (useGrid && !event.altKey) {
       const step = getState().gridStep || 5;
@@ -244,9 +250,10 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     const [localX, localY] = [dx * c + dy * s, -dx * s + dy * c];
     let nextW = width + localX * sideX, nextH = height + localY * sideY;
     if (lockRatio) {
+      const textLike = typedSignature || hasText(mark);
       const factor = clamp((nextW * width + nextH * height) / (width * width + height * height),
-        typedSignature ? 1 / mark.size : scale / Math.min(width, height),
-        typedSignature ? 500 / mark.size : Math.max(500 * scale / width, 1));
+        textLike ? 1 / mark.size : scale / Math.min(width, height),
+        textLike ? 500 / mark.size : Math.max(500 * scale / width, 1));
       nextW = width * factor;
       nextH = height * factor;
     } else {
@@ -340,6 +347,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     const mark = page?.marks[index];
     if (!mark || (mark.locked && name !== 'lock')) return;
     if (name === 'lock') { replace(index, { ...mark, locked: !mark.locked }); return; }
+    if (name === 'rotate') { replace(index, quarterTurn(mark)); return; }
     const marks = page.marks.slice();
     if (name === 'delete') { marks.splice(index, 1); commit(marks, -1); return; }
     if (name === 'duplicate') {
@@ -351,6 +359,23 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     if (target < 0 || target >= marks.length) return;
     [marks[index], marks[target]] = [marks[target], marks[index]];
     commit(marks, target);
+  }
+  // Turn an object 90° clockwise about its centre.
+  function quarterTurn(mark) {
+    const g = geometry(mark);
+    const line = isLine(mark);
+    const boxHeight = line ? Math.max(g.height, 12) : g.height;
+    const lift = mark.type === 'text' ? mark.size * g.scale * 0.95 : line ? boxHeight / 2 : g.height;
+    const turn = (degrees, x, y) => {
+      const r = degrees * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+      return [x * c - y * s, x * s + y * c];
+    };
+    const [ox, oy] = turn(g.angle, g.width / 2, boxHeight / 2 - lift);
+    const [cx, cy] = [g.x + ox, g.y + oy];
+    const [nx, ny] = turn(g.angle + 90, g.width / 2, boxHeight / 2 - lift);
+    const next = { ...mark, rotation: normalize(mark.rotation - 90) };
+    [next.x, next.y] = documentPoint(cx - nx, cy - ny);
+    return next;
   }
   function placeActions() {
     layer.querySelector('.object-actions')?.remove();
@@ -365,7 +390,9 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     const last = index === page.marks.length - 1;
     for (const [name, label, glyph, disabled] of [
       ['duplicate', 'Duplicate', 'duplicate', false], ['forward', 'Bring forward', 'forward', last],
-      ['backward', 'Send backward', 'backward', index === 0], ['lock', mark.locked ? 'Locked. Click to unlock' : 'Click to lock', mark.locked ? 'lock' : 'unlock', false],
+      ['backward', 'Send backward', 'backward', index === 0], (document.body.hasAttribute('data-edit-refined')
+        ? ['lock', mark.locked ? 'Pinned. Click to unpin' : 'Pin in place', 'pin', false]
+        : ['lock', mark.locked ? 'Locked. Click to unlock' : 'Click to lock', mark.locked ? 'lock' : 'unlock', false]),
       ['delete', 'Delete', 'delete', false]
     ]) {
       const button = document.createElement('button');
@@ -460,7 +487,8 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
         item.append(svg);
       }
       const handles = isLine(mark) ? [['Resize object', 'resize']]
-        : resizeHandles.map(([kind, , , name]) => ['Resize from ' + name, kind]);
+        : resizeHandles.filter(([kind]) => !ratioLocked(mark) || CORNERS.has(kind))
+          .map(([kind, , , name]) => ['Resize from ' + name, kind]);
       for (const [label, kind] of [...handles, ['Rotate object', 'rotate']]) {
         const handle = document.createElement('span');
         handle.dataset.handle = kind;
@@ -512,13 +540,22 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       return;
     }
     let section = panel;
+    const refined = document.body.hasAttribute('data-edit-refined');
+    // Stage 1.27b: formatting and Arrange sit in the top bar; Properties keeps position and size only.
+    const docked = ['Appearance', 'Arrange', 'Cosmetic Blur'];
     function group(title) {
       section = document.createElement('section');
       section.className = 'prop-group';
       const label = document.createElement('h4');
       label.textContent = title;
       section.append(label);
-      panel.append(section);
+      if (refined && formatBar && docked.includes(title)) {
+        section.classList.add('format-group');
+        section.dataset.group = title.toLowerCase().replace(/\s+/g, '-');
+        formatBar.append(section);
+      } else panel.append(section);
+      // Text is edited on the page and an image is replaced from the top bar, so their Content boxes stay hidden.
+      if (refined && title === 'Content') section.hidden = true;
     }
     function grid(kind) {
       const row = document.createElement('div');
@@ -546,7 +583,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
           if (!patch || latest.page?.id !== state.page.id || latest.page.marks[index] !== current) return;
           replace(index, { ...current, ...patch }, true);
           rememberStyle(current.type, patch);
-          if (hasText(current)) syncSizeFields({ ...current, ...patch });
+          if (hasText(current) || pictureMark(current)) syncSizeFields({ ...current, ...patch });
           if (patch.text) {
             const option = panel.querySelector('select.object-choice')?.options[index + 1];
             if (option) option.textContent = (index + 1) + '. ' + markName({ ...current, ...patch });
@@ -652,11 +689,44 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
           textScaleX: (live.textScaleX || 1) * live.size / size };
       }, { step: 'any', min: 1 }, dims);
     } else {
+      // Locked aspect ratio: changing W also changes H (and the other way round), as in Office.
       widthField = field('W (pt)', 'number', Math.round(mark.size * 100) / 100,
-        (input, current) => ({ size: Number(input.value), ratio: current.size * (current.ratio || 1) / Number(input.value) }),
+        (input, current) => current.ratioFree
+          ? { size: Number(input.value), ratio: current.size * (current.ratio || 1) / Number(input.value) }
+          : { size: Number(input.value) },
         { step: 'any', min: 1, max: Math.max(500, Math.ceil(mark.size)) }, dims);
+      if (pictureMark(mark)) {
+        dims.classList.add('with-ratio-lock');
+        const lock = document.createElement('button');
+        lock.type = 'button';
+        lock.className = 'ratio-lock';
+        const locked = !mark.ratioFree;
+        lock.innerHTML = icon(locked ? 'ratio-lock' : 'ratio-unlock', 16);
+        lock.setAttribute('aria-pressed', String(locked));
+        lock.setAttribute('aria-label', 'Lock aspect ratio');
+        lock.dataset.tip = locked ? 'Aspect ratio: locked' : 'Aspect ratio: unlocked';
+        lock.disabled = Boolean(mark.locked);
+        lock.onclick = () => {
+          const current = getState().page?.marks[index];
+          if (!current || current.locked) return;
+          const next = { ...current };
+          if (current.ratioFree) delete next.ratioFree; else next.ratioFree = true;
+          replace(index, next);
+          panel.querySelector('.ratio-lock')?.focus();
+        };
+        dims.append(lock);
+      }
       heightField = field('H (pt)', 'number', Math.round(mark.size * (mark.ratio || 1) * 100) / 100,
-        (input, current) => ({ ratio: Number(input.value) / current.size }), { step: 'any', min: 1 }, dims);
+        (input, current) => current.ratioFree || !pictureMark(current)
+          ? { ratio: Number(input.value) / current.size }
+          : { size: Number(input.value) / (current.ratio || 1) }, { step: 'any', min: 1 }, dims);
+      if (pictureMark(mark)) {
+        const note = document.createElement('small');
+        note.className = 'prop-hint ratio-note';
+        note.textContent = mark.ratioFree ? 'Aspect ratio unlocked: width and height change separately.'
+          : 'Aspect ratio locked. Click the lock to unlock.';
+        section.append(note);
+      }
     }
     widthField.dataset.objectDimension = 'width';
     heightField.dataset.objectDimension = 'height';
@@ -692,7 +762,8 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
         }
       };
       label.append(caption, readout, input);
-      section.append(label, blurWarning());
+      section.append(label);
+      (refined ? panel : section).append(blurWarning());
     }
     if (mark.text || hasColour || mark.type === 'rectangle' || mark.type === 'ellipse') group('Appearance');
     if (mark.text) {
@@ -735,15 +806,24 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     group('Arrange');
     const row = document.createElement('div');
     row.className = 'object-commands';
+    if (refined) row.classList.add('icon-commands');
     for (const [label, name, glyph, disabled, tone] of [
       ['Bring forward', 'forward', 'forward', index === page.marks.length - 1, 'primary'],
       ['Send backward', 'backward', 'backward', index === 0, ''], ['Duplicate', 'duplicate', 'duplicate', false, ''],
-      ['Lock', 'lock', mark.locked ? 'lock' : 'unlock', false, mark.locked ? 'active' : ''], ['Delete', 'delete', 'delete', false, 'danger']
+      ...(refined ? [['Rotate 90°', 'rotate', 'rotate-cw', false, '']] : []),
+      refined ? [mark.locked ? 'Unpin' : 'Pin in place', 'lock', 'pin', false, mark.locked ? 'active' : '']
+        : ['Lock', 'lock', mark.locked ? 'lock' : 'unlock', false, mark.locked ? 'active' : ''],
+      ['Delete', 'delete', 'delete', false, 'danger']
     ]) {
       const item = control('', () => action(name));
       item.innerHTML = icon(glyph, 16) + '<span>' + label + '</span>';
-      if (tone) item.classList.add(tone);
-      if (name === 'lock') { item.setAttribute('aria-pressed', String(Boolean(mark.locked))); item.title = mark.locked ? 'Locked. Click to unlock' : 'Click to lock'; }
+      if (tone && !(refined && tone === 'primary')) item.classList.add(tone);
+      if (refined) { item.setAttribute('aria-label', label); item.dataset.tip = label; }
+      if (name === 'lock' && refined) {
+        item.setAttribute('aria-pressed', String(Boolean(mark.locked)));
+        item.dataset.tip = mark.locked ? 'Pinned: it cannot move. Click to unpin' : 'Pin in place (stop it moving)';
+        item.removeAttribute('title');
+      } else if (name === 'lock') { item.setAttribute('aria-pressed', String(Boolean(mark.locked))); item.title = mark.locked ? 'Locked. Click to unlock' : 'Click to lock'; }
       item.disabled = disabled || (mark.locked && name !== 'lock');
       row.append(item);
     }
