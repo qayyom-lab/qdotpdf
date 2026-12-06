@@ -119,8 +119,8 @@ body[data-mode] :is(.tool-start-screen, #finish) > #drop:not([hidden])::before {
 }
 body[data-mode] :is(.tool-start-screen, #finish) > #drop :is(.tool-drop-mark, .merge-drop-mark) {
   order: -1;
-  width: 88px;
-  height: 88px;
+  width: 124px;
+  height: 124px;
   margin: 0 0 8px;
 }
 body[data-mode] :is(.tool-start-screen, #finish) > #drop .qdot-drop-title {
@@ -151,8 +151,8 @@ body[data-mode] :is(.tool-start-screen, #finish) > #drop .pick:hover { backgroun
     padding-top: calc(var(--card-inset) + 22px);
   }
   body[data-mode] :is(.tool-start-screen, #finish) > #drop :is(.tool-drop-mark, .merge-drop-mark) {
-    width: 72px;
-    height: 72px;
+    width: 96px;
+    height: 96px;
   }
 }
 
