@@ -51,3 +51,12 @@ header a.brand{display:inline-flex;align-items:center;gap:9px;text-decoration:no
 .cmp-table thead th{border-bottom:2px solid var(--accent,#087b82)}
 .cmp-table tbody th{font-weight:600;width:30%}
 @media (max-width:560px){.cmp-table{font-size:.85rem}.cmp-table th,.cmp-table td{padding:6px}}
+
+/* Stage 1.28: new QdotPDF logo (one image replaces the icon + typed name) */
+.qd-logo{display:block;height:34px;width:auto;flex:none}
+body.home .qd-logo{height:40px}
+.qd-logo-dark{display:none}
+:root[data-theme='dark'] .qd-logo-light{display:none}
+:root[data-theme='dark'] .qd-logo-dark{display:block}
+.edit-brand .qd-logo{height:30px}
+@media(max-width:560px){.qd-logo,body.home .qd-logo{height:30px}}
