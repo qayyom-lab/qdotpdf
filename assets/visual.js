@@ -15,7 +15,7 @@ import { removeTextInRegions, textRemains } from './text-removal.js';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-23b';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-23c';
 import { icon } from './icons.js?v=stage-1-23b';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
 

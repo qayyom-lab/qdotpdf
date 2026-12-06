@@ -197,3 +197,11 @@ Built on Stage 1.23 (Claude part) plus ChatGPT's Stage 1.23b engine work, kept a
 - Fixed: the Blur warning no longer makes the bottom bar three lines tall; it stays in Properties.
 - Checked in headless Chromium, served both by a simple server and by a copy of the Windows launcher's request handling: all 55 pages open and accept a PDF with no console errors. Edit PDF: add text, paste text, Blur, page drag reorder, delete page, Save & Continue and Save Changes all give correct PDFs.
 - Not checked here: the Windows launcher itself, Edge, touch devices.
+
+### Stage 1.23c update: Windows launcher (6 Dec 2026)
+
+- On Qayyom's laptop the page sometimes kept loading and nothing worked, while the same build worked at other times. The old `serve.ps1` answered one connection at a time and waited up to 1.5 s on any browser connection that sent nothing, so a page with many scripts and fonts could stall.
+- `serve.ps1` now uses the web server built into Windows (HttpListener), which takes many requests at once. The address is now `http://localhost:8080/`. If Windows refuses it, the old server runs as `serve-tcp.ps1`.
+- The launcher writes `serve-log.txt` next to it (start time, port, missing files, errors) to help find any further problem.
+- Inline text toolbar shows the font size rounded to one decimal (was e.g. 38.981217391304355).
+- Not testable in the cloud: the PowerShell launcher itself. First real test is on Windows.

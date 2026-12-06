@@ -69,8 +69,8 @@ export function createInlineTextFormat({ form, entry, scroller }) {
   function refresh() {
     family.value = draft.fontFamily;
     color.value = toHex(draft.color);
-    display.value = String(draft.size);
-    display.setAttribute('aria-label', draft.size + ' points');
+    display.value = String(Math.round(draft.size * 10) / 10);
+    display.setAttribute('aria-label', Math.round(draft.size * 10) / 10 + ' points');
     // Do not remove keyboard focus if a click brought the size to its limit.
     smaller.setAttribute('aria-disabled', String(draft.size <= 1));
     larger.setAttribute('aria-disabled', String(draft.size >= 500));
