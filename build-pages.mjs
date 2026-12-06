@@ -24,7 +24,9 @@ const pages = await Promise.all(files.map(async file => {
   return { file, html, updated };
 }));
 for (const { file, html, updated } of pages) if (html !== updated) await writeFile(fileUrl(file), updated);
-const locations = [domain + '/', ...files.map(file => domain + '/' + file)];
+const extraPages = ['guides.html', 'how-to-merge-pdf-files.html', 'how-to-split-a-pdf.html', 'how-to-edit-text-in-a-pdf.html',
+  'how-to-delete-pages-from-a-pdf.html', 'about.html', 'privacy.html', 'terms.html', 'contact.html'];
+const locations = [domain + '/', ...files.map(file => domain + '/' + file), ...extraPages.map(file => domain + '/' + file)];
 await writeFile(fileUrl('sitemap.xml'), '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
   + locations.map(url => '  <url><loc>' + url + '</loc></url>').join('\n') + '\n</urlset>\n');
 await writeFile(fileUrl('robots.txt'), 'User-agent: *\nAllow: /\n\nSitemap: ' + domain + '/sitemap.xml\n');
