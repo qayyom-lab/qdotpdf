@@ -1,0 +1,202 @@
+/* Stage 1.27: Edit PDF refinements. Loaded only by edit-pdf.html (body[data-edit-refined]). */
+
+/* ---------- Header: Quick save · Finish & Download · Organize · | · Exit ---------- */
+body[data-edit-refined] .edit-title-actions { gap: 8px; }
+body[data-edit-refined] .edit-title-actions :is(#edit-save-continue, #run) {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 14px;
+  border-radius: 9px; font-weight: 650; font-size: .84rem;
+}
+body[data-edit-refined] .edit-title-actions #edit-save-continue {
+  border: 1px solid var(--line-2); background: var(--surface); color: var(--ink);
+}
+body[data-edit-refined] .edit-title-actions #edit-save-continue:hover { background: var(--hover-2, var(--hover)); border-color: var(--accent-edge); }
+body[data-edit-refined] .edit-title-actions #run { border: 1px solid var(--accent); color: var(--on-brand, #fff); }
+body[data-edit-refined] .edit-title-actions #switch-tool[data-label="icon"] {
+  display: inline-grid; place-items: center; width: 36px; height: 34px; padding: 0;
+  border: 1px solid var(--line-2); border-radius: 9px; background: var(--surface); color: var(--ink);
+}
+body[data-edit-refined] .edit-title-actions #switch-tool[data-label="icon"]:hover { background: var(--hover-2, var(--hover)); border-color: var(--accent-edge); }
+body[data-edit-refined] .edit-title-actions #switch-tool[hidden] { display: none; }
+body[data-edit-refined] .edit-title-divider { width: 1px; height: 24px; margin: 0 2px; background: var(--line-2); flex: none; }
+body[data-edit-refined] .edit-title-actions .edit-exit { order: 99; margin-left: 0; min-height: 34px; border-radius: 9px; }
+body[data-edit-refined] .edit-title-divider { order: 98; }
+
+/* ---------- Tools row: shapes as icons, Reset / Start Over after Undo · Redo ---------- */
+body[data-edit-refined] .edit-tool-row .tool-group.icon-only button { padding-inline: 8px; }
+body[data-edit-refined] .edit-tool-row .tool-group.icon-only button span { display: none; }
+body[data-edit-refined] .edit-history .job-reset-group:not([hidden]) {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0; flex: none;
+}
+body[data-edit-refined] .edit-history-divider { width: 1.5px; height: 24px; margin: 0 8px 0 10px; background: var(--line-2); flex: none; }
+body[data-edit-refined] .edit-history .job-reset-group > button {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 11px;
+  border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); color: var(--ink);
+  font-size: .78rem; font-weight: 500; white-space: nowrap;
+}
+body[data-edit-refined] .edit-history .job-reset-group > button:hover:not(:disabled) { background: var(--hover-2, var(--hover)); border-color: var(--accent-edge); }
+body[data-edit-refined] .edit-history .job-reset-group > button:disabled { opacity: .45; }
+@media (max-width: 1280px) {
+  body[data-edit-refined] .edit-history .job-reset-group > button span { display: inline; }
+}
+@media (max-width: 900px) {
+  body[data-edit-refined] .edit-history .job-reset-group > button { padding: 0 7px; }
+  body[data-edit-refined] .edit-history .job-reset-group > button span { display: none; }
+  body[data-edit-refined] .edit-history-divider { margin: 0 4px; }
+}
+
+/* ---------- Hover names for icon buttons ---------- */
+body[data-edit-refined] [data-tip] { position: relative; }
+body[data-edit-refined] [data-tip]:is(:hover, :focus-visible)::after {
+  content: attr(data-tip); position: absolute; z-index: 80; top: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  padding: 5px 9px; border-radius: 7px; background: #102b3d; color: #fff;
+  font: 600 12px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; white-space: nowrap; pointer-events: none;
+  box-shadow: 0 4px 12px #102b3d33;
+}
+body[data-edit-refined] .edit-title-actions [data-tip]:is(:hover, :focus-visible)::after { left: auto; right: 0; transform: none; }
+
+/* ---------- Top bar (third row): image and text controls live here ---------- */
+body[data-edit-refined] .edit-options { flex-wrap: wrap; row-gap: 6px; }
+body[data-edit-refined] .edit-options .media-docked { display: inline-flex; flex-wrap: nowrap; gap: 8px; margin: 0; }
+body[data-edit-refined] .edit-options .media-docked[hidden] { display: none; }
+body[data-edit-refined] .edit-options[data-image-selected="true"] .media-docked[hidden] { display: inline-flex; }
+body[data-edit-refined] .edit-options .media-docked .media-primary { min-height: 32px; padding: 0 13px; }
+body[data-edit-refined] .edit-options .media-replace {
+  display: none; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px;
+  border: 1px solid var(--line-2); border-radius: 7px; background: var(--surface); color: var(--ink);
+  font-weight: 600; font-size: .8125rem; white-space: nowrap;
+}
+body[data-edit-refined] .edit-options[data-image-selected="true"] .media-replace { display: inline-flex; }
+body[data-edit-refined] .edit-options .media-replace:hover { background: var(--hover-2, var(--hover)); border-color: var(--accent-edge); }
+
+/* While typing on the page, the text formatting replaces the other options in the top bar. */
+body[data-edit-refined] .edit-options .inline-text-format-docked {
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0;
+}
+body[data-edit-refined] .edit-options .inline-text-format-docked[hidden] { display: none; }
+body[data-edit-refined] .edit-options:has(.inline-text-format-docked:not([hidden])) > :is(.placement-options, .object-format, .media-docked, .media-replace) { display: none !important; }
+body[data-edit-refined] .inline-text-format-docked select {
+  width: 150px; height: 32px; padding: 3px 6px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line-input, var(--line-2)); border-radius: 8px;
+}
+body[data-edit-refined] .inline-text-format-docked .inline-format-size {
+  display: inline-flex; align-items: center; height: 32px; border: 1px solid var(--line-input, var(--line-2)); border-radius: 8px; background: var(--surface);
+}
+body[data-edit-refined] .inline-text-format-docked .inline-format-size output { min-width: 34px; text-align: center; font-size: .8rem; }
+body[data-edit-refined] .inline-text-format-docked :is(.inline-format-size button, .fmt-toggle) {
+  width: 30px; height: 30px; padding: 0; background: var(--surface); color: var(--ink);
+}
+body[data-edit-refined] .inline-text-format-docked .inline-format-size button { border: 0; border-radius: 8px; font: 600 1rem/1 system-ui, sans-serif; }
+body[data-edit-refined] .inline-text-format-docked .inline-format-size button[aria-disabled="true"] { opacity: .5; cursor: default; }
+body[data-edit-refined] .inline-text-format-docked button[aria-pressed="true"] { background: var(--accent-soft-2, var(--accent-soft)); color: var(--accent-dark, var(--accent-ink)); }
+body[data-edit-refined] .inline-text-format-docked button:hover:not([aria-disabled="true"]):not([aria-pressed="true"]) { background: var(--hover); }
+body[data-edit-refined] .inline-text-format-docked .swatch-button { width: 40px; min-height: 32px; padding: 3px; }
+body[data-edit-refined] .inline-text-format-docked button[hidden] { display: none; }
+
+/* ---------- Clean text box: type straight onto the page ---------- */
+body[data-edit-refined] #inline-text.inline-clean {
+  width: max-content !important; max-width: none; min-width: 0; padding: 0; gap: 0;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible;
+}
+body[data-edit-refined] #inline-text.inline-clean textarea {
+  min-height: 0; padding: 1px 3px; border: 0; border-radius: 2px;
+  outline: 1.5px dashed var(--accent, #0c8584); outline-offset: 2px;
+  line-height: 1.15; overflow: hidden; resize: none; white-space: pre; caret-color: currentColor;
+  box-shadow: none;
+}
+body[data-edit-refined] #inline-text.inline-clean textarea:focus { outline: 1.5px dashed var(--accent, #0c8584); outline-offset: 2px; }
+body[data-edit-refined] #inline-text.inline-clean .inline-actions { position: absolute; top: calc(100% + 8px); left: 0; display: block; }
+body[data-edit-refined] #inline-text.inline-clean .inline-actions button {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; padding: 0; border: 0;
+}
+body[data-edit-refined] #inline-text.inline-clean .inline-actions span {
+  display: inline-block; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--ink-2); font-size: .72rem; white-space: nowrap; box-shadow: 0 4px 12px #102b3d1a;
+}
+body[data-edit-refined] #inline-text.inline-clean small:not(:empty) {
+  position: absolute; top: calc(100% + 36px); left: 0; padding: 4px 8px; border-radius: 8px;
+  background: #fdecea; color: #a12a1f; font-size: .75rem; white-space: nowrap;
+}
+
+/* ---------- Right side: Properties first, Objects below ---------- */
+body[data-edit-refined] .edit-object-sidebar.properties-first { display: flex; flex-direction: column; }
+body[data-edit-refined] .edit-object-sidebar.properties-first #properties { flex: 1 1 auto; min-height: 0; overflow: auto; }
+body[data-edit-refined] .edit-object-sidebar.properties-first > .edit-object-list {
+  flex: 0 0 auto; max-height: min(34dvh, 280px); border-top: 1px solid var(--line); border-bottom: 0;
+}
+body[data-edit-refined] .edit-object-list.folded > :not(.edit-object-list-heading) { display: none; }
+body[data-edit-refined] .edit-object-fold {
+  width: 26px; height: 24px; padding: 0; border: 0; background: none; color: var(--ink-2); cursor: pointer;
+}
+body[data-edit-refined] .edit-object-fold::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.8px 1.8px 0;
+  transform: translateY(2px) rotate(-135deg);
+}
+body[data-edit-refined] .edit-object-fold[aria-expanded="false"]::before { transform: translateY(-2px) rotate(45deg); }
+body[data-edit-refined] .edit-object-list-heading { gap: 4px; justify-content: flex-start; }
+body[data-edit-refined] .edit-object-list-heading small { margin-left: auto; }
+
+/* Arrange: icon buttons with hover names. */
+body[data-edit-refined] .object-commands.icon-commands { display: flex; flex-wrap: wrap; gap: 6px; }
+body[data-edit-refined] .object-commands.icon-commands button {
+  display: inline-grid; place-items: center; width: 36px; height: 34px; padding: 0; min-width: 0; flex: none;
+}
+body[data-edit-refined] .object-commands.icon-commands button span { display: none; }
+body[data-edit-refined] .object-commands.icon-commands [data-tip]:is(:hover, :focus-visible)::after { top: auto; bottom: calc(100% + 8px); }
+body[data-edit-refined] .object-commands.icon-commands button:last-child[data-tip]:is(:hover, :focus-visible)::after { left: auto; right: 0; transform: none; }
+
+/* Aspect ratio lock between W and H. */
+body[data-edit-refined] .pgrid.two.with-ratio-lock { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; }
+body[data-edit-refined] .ratio-lock {
+  display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; margin-bottom: 1px;
+  border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); color: var(--ink-2);
+}
+body[data-edit-refined] .ratio-lock[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
+body[data-edit-refined] .ratio-lock:disabled { opacity: .5; }
+body[data-edit-refined] .ratio-note { display: block; margin: -2px 0 6px; }
+
+/* ---------- Pages panel: drag its edge to resize the thumbnails ---------- */
+@media (min-width: 761px) {
+  body[data-edit-refined] .edit-shell .editor-body { grid-template-columns: var(--edit-rail-width, 108px) minmax(0, 1fr) minmax(250px, 290px); }
+  body[data-edit-refined] .edit-shell .edit-pages-rail { position: relative; }
+  body[data-edit-refined] .edit-shell .edit-pages-rail .thumbnail-preview {
+    width: max(40px, calc(var(--edit-rail-width, 108px) - 36px)) !important;
+  }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  body[data-edit-refined] .edit-shell .editor-body { grid-template-columns: var(--edit-rail-width, 80px) minmax(0, 1fr) minmax(220px, 250px); }
+}
+body[data-edit-refined] .edit-rail-resizer {
+  position: absolute; z-index: 6; top: 0; bottom: 0; right: -5px; width: 10px; cursor: col-resize; touch-action: none;
+}
+body[data-edit-refined] .edit-rail-resizer::before {
+  content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 44px; margin-top: -22px;
+  border-radius: 3px; background: var(--accent, #0c8584); opacity: .35; transition: opacity .15s;
+}
+body[data-edit-refined] .edit-rail-resizer:is(:hover, :focus-visible, .dragging)::before { opacity: .9; }
+body[data-edit-refined] .edit-rail-resizer:focus-visible { outline: none; }
+body[data-edit-refined] .edit-rail-tip {
+  position: absolute; top: 50%; left: 14px; transform: translateY(-50%); display: none;
+  padding: 5px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink-2);
+  font-size: .72rem; white-space: nowrap; box-shadow: 0 4px 12px #102b3d1a; pointer-events: none;
+}
+body[data-edit-refined] .edit-rail-resizer:not(.resized):not(.dragging):is(:hover, :focus-visible) .edit-rail-tip { display: block; }
+@media (max-width: 760px) { body[data-edit-refined] .edit-rail-resizer { display: none; } }
+
+/* ---------- Warning before Reset / Start Over ---------- */
+dialog.qdot-confirm {
+  width: min(440px, calc(100vw - 24px)); padding: 22px 24px; border: 1px solid var(--line, #dbe5e9);
+  border-left: 5px solid var(--brand-pop, #e58b1e); border-radius: 16px; background: var(--surface, #fff); color: var(--ink, #102b3d);
+  box-shadow: 0 20px 50px #102b3d55;
+}
+dialog.qdot-confirm::backdrop { background: #102b3d73; }
+.qdot-confirm-body { display: flex; gap: 12px; align-items: flex-start; }
+.qdot-confirm-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 50%; background: #fdf0dd; color: #b4690e; }
+.qdot-confirm h2 { margin: 2px 0 6px; font-size: 1.05rem; }
+.qdot-confirm p { margin: 0 0 18px; color: var(--ink-2, #51636f); }
+.qdot-confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.qdot-confirm-actions button { min-height: 38px; padding: 0 20px; border-radius: 999px; font-weight: 600; cursor: pointer; }
+.qdot-confirm-cancel { border: 1.5px solid var(--ink, #102b3d); background: transparent; color: var(--ink, #102b3d); }
+.qdot-confirm-cancel:hover { background: var(--hover, #eaf3f4); }
+.qdot-confirm-ok { border: 1.5px solid #b03a2e; background: #b03a2e; color: #fff; }
+.qdot-confirm-ok:hover { background: #922f25; }
+.qdot-confirm-actions button:focus-visible { outline: 3px solid var(--brand-pop, #e58b1e); outline-offset: 2px; }

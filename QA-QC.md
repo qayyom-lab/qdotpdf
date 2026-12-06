@@ -2,6 +2,12 @@
 
 This file is kept in the repository and is not published on qdotpdf.com (see `_config.yml`). Newest records come first. Records under "Historical records" were written when the product was called QPDF.Tools or PDFQ.Tools, and describe the build of that time.
 
+## Stage 1.27 checks (6 December 2026, offline)
+
+- Edit PDF usability refinements agreed with Qayyom from mockups: Quick save and Finish & Download in the header, Organize PDF as an icon, Exit far right; shape tools as icons; Reset and Start Over after Undo/Redo with a warning pop-up; text formatting and Upload / Replace selected image in the top bar (no floating toolbar); clean in-place text box where a click outside applies the text; text resizes from 4 corners without stretching; images keep their aspect ratio (lock between W and H, 4 corners when locked, 8 when unlocked); Properties above the Objects list; Arrange as icons with Rotate 90° and Pin in place; Pages panel resized by dragging its edge; progress card styled like the cookie notice (all tools).
+- Headless Chromium: Add Text, Edit Text (unchanged text adds nothing), Esc cancel, click-outside apply, image upload/replace controls, ratio lock/unlock and side-handle stretch, W→H sync, Rotate 90° keeps the centre, pinned objects do not move, Reset (Cancel and Yes) with Undo, Start Over warning, Quick save download, Finish & Download, Edit ⇄ Organize round trip, 300-page progress card, 700/1024/1280/1440 px widths. No console errors. Sign, Organize, Merge and Rotate pages load without errors and keep their previous layout.
+- Not checked here: Firefox, Safari, touch devices, Windows launcher.
+
 ## Stage 1.23b checks (6 December 2026, offline)
 
 - Added Edit PDF page-rail management, clipboard paste, Save & Continue, eight resize handles, inline text tools and cosmetic Blur. Blur is an overlay, not redaction.

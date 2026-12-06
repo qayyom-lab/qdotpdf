@@ -1,5 +1,5 @@
 // Image, signature and stamp panel: upload, draw, type, recent history (kept only in this browser).
-import { icon } from './icons.js';
+import { icon } from './icons.js?v=stage-1-27';
 
 const KEY = 'qpdf-recent-v1';
 const MAX_RECENT = 5;
@@ -129,7 +129,7 @@ async function thumbnail(blob, maxSide) {
 async function dataUrlBlob(url) { return (await fetch(url)).blob(); }
 
 // ---- the panel -----------------------------------------------------------
-export function createMediaPanel({ place, hint, colorInput }) {
+export function createMediaPanel({ place, hint, colorInput, dockImage }) {
   const root = h('section', { class: 'media-panel', hidden: true, 'aria-label': 'Insert picture, signature or stamp' });
   const state = { image: null, upload: null, stampImage: null, tab: 'draw', stamp: STAMPS[0][0], tool: '' };
   const panes = {};
@@ -337,17 +337,21 @@ export function createMediaPanel({ place, hint, colorInput }) {
         recent[kind] = [item, ...list].slice(0, MAX_RECENT);
       }
       storeRecent(recent);
-      if (state.tool === kind) renderRecent();
+      if (state.tool === kind) { renderRecent(); if (dockImage && kind === 'image') root.hidden = recentBar.hidden; }
     } catch { /* history is a convenience only */ }
   }
 
   root.append(...Object.values(panes), recentBar);
+  // Stage 1.27: the Upload image button can live in the editor's top bar instead of a row of its own.
+  if (dockImage) { panes.image.classList.add('media-docked'); dockImage(panes.image); }
   function show(tool) {
     state.tool = tool;
     const active = tool in panes;
     root.hidden = !active;
     for (const [key, pane] of Object.entries(panes)) pane.hidden = key !== tool;
     if (active) { syncTabs(); recent = loadRecent(); renderRecent(); }
+    // With the button docked, the panel only opens for recent pictures.
+    if (dockImage && tool === 'image') root.hidden = recentBar.hidden;
   }
   async function recentPayload(kind, id) {
     const item = (recent[kind] || []).find(other => other.id === id);

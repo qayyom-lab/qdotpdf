@@ -1,7 +1,9 @@
 import { thumbnailZoom } from './thumbnail-zoom.js';
-import { icon } from './icons.js?v=stage-1-23b';
+import { icon } from './icons.js?v=stage-1-27';
 export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   const $ = get;
+  // Stage 1.27: Edit PDF layout (icon-only shapes, resizable page rail, header order).
+  const refined = document.body.hasAttribute('data-edit-refined');
   const element = (tag, className, text) => {
     const node = document.createElement(tag);
     node.className = className;
@@ -61,13 +63,14 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
     [['highlight', 'Highlight'], ['whiteout', 'Whiteout'], ...(document.body.hasAttribute('data-edit-blur') ? [['blur', 'Blur']] : [])],
     [['rectangle', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['arrow', 'Arrow']]
   ];
-  for (const group of groups) {
-    const wrap = element('div', 'tool-group');
+  for (const [groupIndex, group] of groups.entries()) {
+    const wrap = element('div', 'tool-group' + (refined && groupIndex === groups.length - 1 ? ' icon-only' : ''));
     for (const [tool, label] of group) {
       const control = makeButton('', () => chooseTool(tool));
       control.innerHTML = icon(tool, 20) + '<span>' + label + '</span>';
       control.title = label;
       control.setAttribute('aria-label', label);
+      if (refined && groupIndex === groups.length - 1) { control.dataset.tip = label; control.removeAttribute('title'); }
       control.dataset.editTool = tool;
       toolButtons.set(tool, control);
       wrap.append(control);
@@ -88,9 +91,13 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   const rail = element('nav', 'edit-pages-rail');
   rail.setAttribute('aria-label', 'Document pages');
   const smallRail = matchMedia('(max-width: 760px)').matches;
-  const railZoom = thumbnailZoom($('pages'), { name: 'Editor thumbnail zoom', initial: smallRail ? 49 : 72, min: 26, max: smallRail ? 52 : 96 });
-  railZoom.classList.add('edit-rail-zoom');
-  rail.append(element('h2', '', 'Pages'), railZoom);
+  if (refined) {
+    rail.append(element('h2', '', 'Pages'), railResizer(editorBody, rail, smallRail));
+  } else {
+    const railZoom = thumbnailZoom($('pages'), { name: 'Editor thumbnail zoom', initial: smallRail ? 49 : 72, min: 26, max: smallRail ? 52 : 96 });
+    railZoom.classList.add('edit-rail-zoom');
+    rail.append(element('h2', '', 'Pages'), railZoom);
+  }
   editorBody.prepend(rail);
 
   const footer = element('div', 'edit-footer');
@@ -141,7 +148,11 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
         mergeFooter.hidden = true;
       }
       if (next === 'editor') {
-        end.append(switchTool, $('run'), exit);
+        if (refined) {
+          const divider = end.querySelector('.edit-title-divider') || element('span', 'edit-title-divider');
+          divider.setAttribute('aria-hidden', 'true');
+          end.append($('run'), switchTool, divider, exit);
+        } else end.append(switchTool, $('run'), exit);
         history.append($('undo'), $('redo'), $('reset'));
         rail.append($('pages'));
         footStatus.append($('status'));
@@ -166,4 +177,67 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
     options.dataset.selected = String(selected && active === 'select');
     options.dataset.tool = active;
   } };
+}
+
+// Drag the right edge of the Pages panel to change the thumbnail size. The width is remembered in this browser.
+const RAIL_KEY = 'qdotpdf-edit-rail-width';
+const RAIL_TIP_KEY = 'qdotpdf-edit-rail-resized';
+function railResizer(body, rail, small) {
+  const min = small ? 56 : 84, max = small ? 120 : 320, fallback = small ? 61 : 108;
+  const handle = document.createElement('div');
+  handle.className = 'edit-rail-resizer';
+  handle.tabIndex = 0;
+  handle.setAttribute('role', 'separator');
+  handle.setAttribute('aria-orientation', 'vertical');
+  handle.setAttribute('aria-label', 'Resize the Pages panel and thumbnails');
+  handle.setAttribute('aria-valuemin', String(min));
+  handle.setAttribute('aria-valuemax', String(max));
+  const tip = document.createElement('span');
+  tip.className = 'edit-rail-tip';
+  tip.textContent = 'Drag edge to resize thumbnails';
+  handle.append(tip);
+  let width;
+  const apply = (value, store) => {
+    width = Math.round(Math.min(max, Math.max(min, value)));
+    body.style.setProperty('--edit-rail-width', width + 'px');
+    handle.setAttribute('aria-valuenow', String(width));
+    if (store) {
+      try { localStorage.setItem(RAIL_KEY, String(width)); localStorage.setItem(RAIL_TIP_KEY, '1'); } catch {}
+      handle.classList.add('resized');
+    }
+  };
+  let saved;
+  try { saved = Number(localStorage.getItem(RAIL_KEY)); if (localStorage.getItem(RAIL_TIP_KEY)) handle.classList.add('resized'); } catch {}
+  apply(small ? fallback : (saved || fallback), false);
+  let start;
+  handle.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    start = { x: event.clientX, width };
+    handle.classList.add('dragging');
+  });
+  handle.addEventListener('pointermove', event => {
+    if (!start) return;
+    apply(start.width + event.clientX - start.x, false);
+  });
+  const end = () => {
+    if (!start) return;
+    start = undefined;
+    handle.classList.remove('dragging');
+    apply(width, true);
+  };
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
+  handle.addEventListener('dblclick', () => apply(fallback, true));
+  handle.addEventListener('keydown', event => {
+    const step = event.shiftKey ? 40 : 12;
+    if (event.key === 'ArrowRight') apply(width + step, true);
+    else if (event.key === 'ArrowLeft') apply(width - step, true);
+    else if (event.key === 'Home') apply(min, true);
+    else if (event.key === 'End') apply(max, true);
+    else return;
+    event.preventDefault();
+  });
+  return handle;
 }

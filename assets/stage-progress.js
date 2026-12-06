@@ -3,13 +3,20 @@
 const DELAY = 500;
 let current, panel, label, bar, cancel, serial = 0;
 const sheet = `
-.stage-progress[position=fixed]{position:fixed;z-index:45;inset:auto clamp(12px,3vw,28px) clamp(16px,4vh,34px) auto;width:min(350px,calc(100vw - 24px));padding:12px 14px;border:1px solid var(--line,#cbd5e1);border-radius:12px;box-shadow:0 5px 22px #0a1c3433;background:var(--surface,#fff);color:var(--ink,#152437);box-sizing:border-box}
+.stage-progress[position=fixed]{position:fixed;z-index:45;inset:auto clamp(12px,3vw,28px) clamp(16px,4vh,34px) auto;width:min(370px,calc(100vw - 24px));padding:15px 17px;border:1px solid var(--line,#dbe5e9);border-left:4px solid var(--brand-pop,#e58b1e);border-radius:14px;box-shadow:0 10px 30px var(--shadow,#102b3d33);background:var(--surface,#fff);color:var(--ink,#102b3d);box-sizing:border-box;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 .stage-progress[hidden],.stage-progress button[hidden]{display:none!important}
-.stage-progress-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
-.stage-progress-head strong{font-size:.83rem}
-.stage-progress-head button{padding:5px 10px;font-size:.78rem;min-height:30px}
-.stage-progress [role=status]{margin:0;font-size:.84rem;color:var(--ink-2,var(--ink,#152437));overflow-wrap:anywhere}
-.stage-progress progress{display:block;accent-color:var(--accent,#008489);width:100%;height:8px;margin:8px 0 0}
+.stage-progress-head{margin:0 0 4px}
+.stage-progress-head strong{font-size:15px;font-weight:700}
+.stage-progress [role=status]{margin:0;font-size:13.5px;color:var(--ink-2,#51636f);overflow-wrap:anywhere}
+.stage-progress progress{display:block;appearance:none;-webkit-appearance:none;width:100%;height:8px;margin:10px 0 0;border:0;border-radius:99px;background:var(--line,#e3ecee);overflow:hidden;accent-color:var(--accent,#0c8584)}
+.stage-progress progress::-webkit-progress-bar{background:var(--line,#e3ecee);border-radius:99px}
+.stage-progress progress::-webkit-progress-value{background:var(--accent,#0c8584);border-radius:99px}
+.stage-progress progress::-moz-progress-bar{background:var(--accent,#0c8584);border-radius:99px}
+.stage-progress-actions{margin-top:12px}
+.stage-progress-actions button{min-height:36px;padding:0 18px;border:1.5px solid var(--ink,#102b3d);border-radius:999px;background:transparent;color:var(--ink,#102b3d);font:600 14px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}
+.stage-progress-actions button:hover{background:var(--hover,#eaf3f4)}
+.stage-progress-actions button:focus-visible{outline:3px solid var(--brand-pop,#e58b1e);outline-offset:2px}
+.stage-progress-actions:has(button[hidden]){display:none}
 @media (max-width:600px){.stage-progress[position=fixed]{bottom:54px}}
 `;
 function ensurePanel() {
@@ -28,7 +35,7 @@ function ensurePanel() {
   head.className = 'stage-progress-head';
   cancel = document.createElement('button');
   cancel.type = 'button';
-  cancel.className = 'btn btn-secondary';
+  cancel.className = 'stage-progress-cancel';
   cancel.textContent = 'Cancel';
   cancel.onclick = () => {
     const job = current;
@@ -39,14 +46,17 @@ function ensurePanel() {
     job.set('Canceling…');
     try { stop(); } catch (err) { /* cancellation remains requested */ }
   };
-  head.append(title, cancel);
+  head.append(title);
   label = document.createElement('p');
   label.setAttribute('role','status');
   label.setAttribute('aria-live','polite');
   label.setAttribute('aria-atomic','true');
   bar = document.createElement('progress');
   bar.setAttribute('aria-label','Progress');
-  panel.append(head, label, bar);
+  const actions = document.createElement('div');
+  actions.className = 'stage-progress-actions';
+  actions.append(cancel);
+  panel.append(head, label, bar, actions);
   document.body.append(panel);
 }
 function paintStage(job, force = false) {

@@ -25,13 +25,29 @@ export function createEditObjectList(properties, handlers) {
   head.append(title,count,close);
   panel.append(head,batch,rows);
   properties.before(sidebar);
-  sidebar.append(toggle,panel,properties);
+  // Stage 1.27 (Edit PDF): Properties first, the Objects list below it, and the list can be folded away.
+  const below = document.body.hasAttribute('data-edit-refined');
+  if (below) {
+    const fold = el('button','edit-object-fold','');
+    fold.type = 'button';
+    fold.setAttribute('aria-expanded','true');
+    fold.setAttribute('aria-label','Show or hide the objects list');
+    fold.title = 'Show or hide the list';
+    fold.onclick = () => {
+      const open = fold.getAttribute('aria-expanded') !== 'true';
+      fold.setAttribute('aria-expanded', String(open));
+      panel.classList.toggle('folded', !open);
+    };
+    head.insertBefore(fold, close);
+    sidebar.classList.add('properties-first');
+    sidebar.append(toggle,properties,panel);
+  } else sidebar.append(toggle,panel,properties);
   document.body.append(sheet);
   const open = () => { returnToToggle = true; sheet.append(panel); sheet.showModal(); close.focus(); };
   const dismiss = (restore = true) => { if (sheet.open) { returnToToggle = restore; sheet.close(); } };
   close.onclick = () => dismiss();
   toggle.onclick = open;
-  sheet.addEventListener('close', () => { sidebar.insertBefore(panel,properties); if (media.matches && returnToToggle) toggle.focus({ preventScroll:true }); });
+  sheet.addEventListener('close', () => { if (below) sidebar.append(panel); else sidebar.insertBefore(panel,properties); if (media.matches && returnToToggle) toggle.focus({ preventScroll:true }); });
   media.addEventListener('change', () => { if (!media.matches) dismiss(); });
   batch.onclick = () => { dismiss(); handlers.remove(); };
   const deleteKey = event => {
