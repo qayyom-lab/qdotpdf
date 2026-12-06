@@ -130,14 +130,17 @@
     return nativeClick.apply(this, arguments);
   };
 
-  // Cookie notice.
-  const CSS = '.qd-consent{position:fixed;left:16px;bottom:16px;z-index:1300;max-width:400px;padding:16px 18px;border:1px solid var(--line,#dbe5e9);border-left:4px solid var(--brand-pop,#e58b1e);border-radius:14px;background:var(--surface,#fff);color:var(--ink,#102b3d);box-shadow:0 10px 30px var(--shadow,#102b3d33);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}'
-    + '.qd-consent h2{margin:0 0 6px;font-size:15px;font-weight:700}.qd-consent p{margin:0 0 12px;color:var(--ink-2,#51636f)}.qd-consent a{color:var(--accent-ink,#087c79)}'
-    + '.qd-consent .qd-consent-actions{display:flex;gap:8px;flex-wrap:wrap}.qd-consent button{min-height:38px;padding:0 16px;border-radius:999px;font:600 14px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}'
-    + '.qd-consent .qd-accept{border:0;background:var(--accent,#0c8584);color:var(--on-brand,#fff)}.qd-consent .qd-accept:hover{background:var(--accent-hover,#075f63)}'
-    + '.qd-consent .qd-decline{border:1px solid var(--line-2,#c6d6db);background:transparent;color:var(--ink,#102b3d)}.qd-consent .qd-decline:hover{background:var(--hover,#eaf3f4)}'
+  // Cookie notice (Stage 1.28: short acknowledgement style, one OK button, decline under "Manage preferences").
+  const CSS = '.qd-consent{position:fixed;left:16px;bottom:16px;z-index:1300;width:340px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:20px 22px 14px;border:1px solid var(--line,#dbe5e9);border-radius:22px;background:var(--surface,#fff);color:var(--ink,#102b3d);box-shadow:0 12px 34px var(--shadow,#102b3d2e);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}'
+    + '.qd-consent p{margin:0 0 14px;color:var(--ink,#102b3d)}.qd-consent a{color:inherit;text-decoration:underline;text-underline-offset:2px}'
+    + '.qd-consent .qd-accept{display:block;width:100%;min-height:40px;border:1px solid var(--line-2,#c6d6db);border-radius:10px;background:var(--surface,#fff);color:var(--ink,#102b3d);font:600 14px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}'
+    + '.qd-consent .qd-accept:hover{background:var(--hover,#eaf3f4)}'
+    + '.qd-consent .qd-manage{display:block;margin:8px auto 0;padding:6px 8px;border:0;background:none;color:var(--ink,#102b3d);font:500 13.5px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}.qd-consent .qd-manage:hover{text-decoration:underline}'
+    + '.qd-consent .qd-prefs{margin:4px 0 6px;padding-top:12px;border-top:1px solid var(--line,#dbe5e9)}.qd-consent .qd-prefs[hidden]{display:none}.qd-consent .qd-prefs p{margin:0 0 10px;font-size:13px;color:var(--ink-2,#51636f)}'
+    + '.qd-consent .qd-pref-actions{display:flex;gap:8px}.qd-consent .qd-pref-actions button{flex:1;min-height:36px;border-radius:10px;font:600 13.5px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}'
+    + '.qd-consent .qd-allow{border:0;background:var(--accent,#0c8584);color:var(--on-brand,#fff)}.qd-consent .qd-decline{border:1px solid var(--line-2,#c6d6db);background:transparent;color:var(--ink,#102b3d)}.qd-consent .qd-decline:hover{background:var(--hover,#eaf3f4)}'
     + '.qd-consent button:focus-visible{outline:3px solid var(--brand-pop,#e58b1e);outline-offset:2px}'
-    + '@media(max-width:520px){.qd-consent{left:8px;right:8px;bottom:8px;max-width:none}}@media print{.qd-consent{display:none}}';
+    + '@media(max-width:520px){.qd-consent{left:8px;right:8px;bottom:8px;width:auto;max-width:none}}@media print{.qd-consent{display:none}}';
 
   let banner = null;
   function showBanner() {
@@ -151,15 +154,24 @@
     banner = document.createElement('section');
     banner.className = 'qd-consent';
     banner.setAttribute('role', 'region');
-    banner.setAttribute('aria-label', 'Cookie choice');
-    banner.innerHTML = '<h2>Help us improve QdotPDF</h2>'
-      + '<p>May we use Google Analytics cookies to count visits and see which tools are used? '
-      + 'Your files stay on your device and are never part of this. '
-      + '<a href="privacy.html#cookies">Privacy</a></p>'
-      + '<div class="qd-consent-actions"><button type="button" class="qd-accept">Accept</button>'
-      + '<button type="button" class="qd-decline">Decline</button></div>';
-    banner.querySelector('.qd-accept').addEventListener('click', () => { saveChoice('granted'); hideBanner(); start(); });
+    banner.setAttribute('aria-label', 'Cookie notice');
+    banner.innerHTML = '<p>We use Google Analytics to see which tools people use. Your files never leave your device. '
+      + '<a href="privacy.html#cookies">Privacy Policy</a></p>'
+      + '<button type="button" class="qd-accept">OK</button>'
+      + '<div class="qd-prefs" hidden><p>Analytics cookies only count visits and tool use. You can change this any time from "Cookie settings" at the bottom of the page.</p>'
+      + '<div class="qd-pref-actions"><button type="button" class="qd-allow">Allow</button><button type="button" class="qd-decline">Don\'t allow</button></div></div>'
+      + '<button type="button" class="qd-manage" aria-expanded="false">Manage preferences</button>';
+    const grant = () => { saveChoice('granted'); hideBanner(); start(); };
+    banner.querySelector('.qd-accept').addEventListener('click', grant);
+    banner.querySelector('.qd-allow').addEventListener('click', grant);
     banner.querySelector('.qd-decline').addEventListener('click', () => { saveChoice('denied'); hideBanner(); stop(); });
+    const manage = banner.querySelector('.qd-manage'), prefs = banner.querySelector('.qd-prefs');
+    manage.addEventListener('click', () => {
+      const open = prefs.hidden;
+      prefs.hidden = !open;
+      manage.setAttribute('aria-expanded', String(open));
+      manage.textContent = open ? 'Hide preferences' : 'Manage preferences';
+    });
     document.body.appendChild(banner);
   }
   function hideBanner() { if (banner) { banner.remove(); banner = null; } }
