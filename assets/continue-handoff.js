@@ -1,0 +1,24 @@
+// Stage 1.23: hand a finished PDF to another QdotPDF tool without re-uploading.
+// Same-origin IndexedDB, read once by home-handoff.js on the next page. The PDF never leaves the device.
+export const moreTools = [
+  ['compress-pdf.html', 'Compress PDF'], ['sign-pdf.html', 'Sign PDF'], ['protect-pdf.html', 'Protect PDF'],
+  ['watermark-pdf.html', 'Add watermark'], ['add-page-numbers-to-pdf.html', 'Add page numbers'],
+  ['redact-pdf.html', 'Redact PDF'], ['ocr-pdf.html', 'OCR PDF'], ['crop-pdf.html', 'Crop PDF'],
+  ['resize-pdf.html', 'Resize PDF'], ['grayscale-pdf.html', 'Grayscale PDF'], ['flatten-pdf.html', 'Flatten PDF'],
+  ['pdf-metadata.html', 'Edit metadata'], ['pdf-to-jpg.html', 'PDF to JPG'], ['pdf-to-text.html', 'PDF to text']
+];
+export function sendToTool(file, page) {
+  if (!moreTools.some(([target]) => target === page)) return Promise.reject(Error('Unknown tool.'));
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('qdotpdf-home-handoff', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('handoff');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('handoff', 'readwrite');
+      tx.objectStore('handoff').put([file], 'files');
+      tx.oncomplete = () => { db.close(); location.assign(page + '?from=home'); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    };
+  });
+}

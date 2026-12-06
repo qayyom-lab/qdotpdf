@@ -10,6 +10,8 @@ exclude:
   - Start-QdotPDF.cmd
   - serve.mjs
   - serve.ps1
+  - serve-tcp.ps1
+  - serve-log.txt
   - build-pages.mjs
   - tools-src
   - Gemfile

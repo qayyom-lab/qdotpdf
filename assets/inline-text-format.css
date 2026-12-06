@@ -1,0 +1,47 @@
+#inline-text .inline-text-format {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  width: max-content;
+  max-width: calc(100vw - 12px);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  box-shadow: 0 4px 14px var(--shadow-soft);
+}
+#inline-text .inline-text-format[hidden],
+#inline-text .inline-text-format button[hidden] { display: none; }
+#inline-text .inline-text-format select {
+  width: 104px;
+  height: 31px;
+  padding: 3px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-input);
+  border-radius: 6px;
+}
+#inline-text .inline-format-size {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line-input);
+  border-radius: 8px;
+}
+#inline-text .inline-format-size output { min-width: 30px; padding: 0 2px; text-align: center; font-size: .75rem; }
+#inline-text .inline-text-format :is(.inline-format-size button, .fmt-toggle) {
+  padding: 0;
+  width: 29px;
+  height: 29px;
+  background: var(--surface);
+  color: var(--ink);
+}
+#inline-text .inline-format-size button { border: 0; font: 600 1rem/1 system-ui, sans-serif; }
+#inline-text .inline-format-size button[aria-disabled="true"] { opacity: .5; cursor: default; }
+#inline-text .inline-text-format button[aria-pressed="true"] { background: var(--accent-soft-2); color: var(--accent-dark); }
+#inline-text .inline-text-format button:hover:not([aria-disabled="true"]):not([aria-pressed="true"]) { background: var(--hover); }
+#inline-text .inline-text-format :is(button, select):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#inline-text .inline-text-format .swatch-button { width: 36px; min-height: 31px; padding: 3px; }

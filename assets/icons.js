@@ -23,6 +23,7 @@ const paths = {
   stamp: '<path d="M9 4h6v5.5l2.5 3.5h-11L9 9.5z"/><path d="M5 20v-4h14v4z"/>',
   highlight: '<path d="M14.5 4.5l5 5-8 8H6.5v-5z"/><path d="M4 20.5h8"/>',
   whiteout: '<path d="M8 19l-4-4 9.5-9.5 6 6L12 19z"/><path d="M8 19h12M8.8 10.2l6 6"/>',
+  blur: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M8 9h.01M12 9h.01M16 9h.01M8 15h.01M12 15h.01M16 15h.01" stroke-width="2.7"/>',
   rectangle: '<rect x="4" y="6" width="16" height="12" rx="1"/>',
   ellipse: '<ellipse cx="12" cy="12" rx="8.5" ry="6"/>',
   line: '<path d="M5 19L19 5"/>',

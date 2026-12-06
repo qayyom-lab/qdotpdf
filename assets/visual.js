@@ -1,18 +1,22 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=119';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-19';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-23b';
 import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js';
 import { sendToSplit } from './split-handoff.js';
-import { createWorkLayout } from './work-layout.js?v=thumb-zoom-1';
+import { moreTools, sendToTool } from './continue-handoff.js?v=1';
+import { createWorkLayout } from './work-layout.js?v=stage-1-23b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js';
-import { drawMark } from './mark-draw.js';
+import { drawMark } from './mark-draw.js?v=stage-1-23b';
+import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js';
+import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-23b';
 import { removeTextInRegions, textRemains } from './text-removal.js';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { icon } from './icons.js';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-23c';
+import { icon } from './icons.js?v=stage-1-23b';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
 
 const $ = id => document.getElementById(id);
@@ -34,6 +38,8 @@ const toolRefinements = () => document.body.hasAttribute('data-visual-refinement
 let pages = [], selection = new Set(), active, firstName;
 let past = [], future = [], serial = 0, revision = 0, saved = 0, nextRevision = 0;
 let busy = false, filesView = mode === 'merge';
+// Files view: files whose pages are shown one by one (Show pages), keyed by source.
+const expandedFiles = new Set();
 let startingPages, insertAfter;
 let listView = false, selectionAnchor;
 let armed = false, viewport, drag, leaving = false, guard = false;
@@ -43,6 +49,18 @@ let sourceCount = 0;
 const runCache = new WeakMap();
 const toolColors = { text: '#111827', stamp: '#c92a2a', rectangle: '#2563eb', ellipse: '#2563eb', line: '#e03131', arrow: '#e03131', highlight: '#ffe14d', whiteout: '#ffffff' };
 const userColors = {};
+// Stage 1.23: last colour, fill, opacity and line thickness per tool, kept for later objects, pages and visits.
+const STYLE_KEY = 'qdotpdf-edit-style';
+const userStyle = (() => {
+  try { return JSON.parse(localStorage.getItem(STYLE_KEY)) || {}; } catch { return {}; }
+})();
+for (const [tool, style] of Object.entries(userStyle)) if (/^#[0-9a-f]{6}$/i.test(style?.color || '')) userColors[tool] = style.color;
+function saveStyle(tool, patch) {
+  if (!tool || tool === 'select' || tool === 'existing-text') return;
+  userStyle[tool] = { ...userStyle[tool], ...patch };
+  if (patch.color) userColors[tool] = patch.color;
+  try { localStorage.setItem(STYLE_KEY, JSON.stringify(userStyle)); } catch { /* storage blocked */ }
+}
 const sourceColors = [[209, 45], [168, 37], [278, 39], [31, 67], [334, 47], [105, 36], [232, 46], [47, 65]];
 let focusAfterTask;
 let results = [], downloads = [], mergeOutputDownloaded = false;
@@ -380,7 +398,16 @@ async function output(list, options = {}) {
         target.node.set(PDFLib.PDFName.of('Contents'), content.clone());
       }
     }
-    for (const mark of page.marks) await drawMark(document, target, mark, fonts);
+    let blurSource;
+    const getBlurSource = async () => {
+      if (!blurSource) {
+        const canvas = window.document.createElement('canvas');
+        const view = await paint({ ...page, marks: [] }, canvas, 1500);
+        blurSource = { canvas, view };
+      }
+      return blurSource;
+    };
+    for (const mark of page.marks) await drawMark(document, target, mark, fonts, getBlurSource);
   }
   if (flatten.size) {
     const pages = [...flatten].map(index => index + 1).join(', ');
@@ -456,7 +483,7 @@ function blocks() {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(page);
   }
-  return [...groups.values()];
+  return [...groups.entries()].flatMap(([key, group]) => expandedFiles.has(key) ? group.map(page => [page]) : [group]);
 }
 function selectBlock(block, event, fromCheckbox = false) {
   const groups = blocks();
@@ -489,7 +516,9 @@ function refreshSelection() {
   master.disabled = !pages.length;
   $('clear-selection').disabled = !selected;
   document.body.classList.toggle('has-files', pages.length > 0);
-  $('selection-count').textContent = filesView
+  $('selection-count').textContent = filesView && expandedFiles.size
+    ? [...selection].length + ' of ' + pages.length + ' pages selected'
+    : filesView
     ? complete + ' of ' + groups.length + ' files selected' + (selected > complete ? ' · ' + (selected - complete) + ' partial' : '')
     : selection.size + ' of ' + groups.length + ' selected';
   $('document-count').textContent = mode === 'merge' && pages.length
@@ -548,8 +577,180 @@ async function preview(page) {
 function scrollEditor() {
   $('editor').scrollIntoView({ block: 'nearest' });
 }
+// Only the Edit PDF entry-point opts in; other workspace tools keep their current rail.
+const editPageRail = () => mode === 'workspace' && document.body.hasAttribute('data-editor-page-rail');
+let editorRailDrag;
+function editorRailThumb(id) {
+  return $('pages').querySelector('[data-pages="' + id + '"] .thumbnail-preview');
+}
+function revealEditorRailPage(id) {
+  if (continuousEditor && id != null) jumpContinuousPage(id);
+  else if (id != null) scrollEditor();
+}
+function moveEditorRailPage(id, position) {
+  if (!editPageRail() || busy || !$('inline-text').hidden) return;
+  const from = pages.findIndex(page => page.id === id);
+  const to = Math.max(0, Math.min(pages.length - 1, position));
+  if (from < 0 || from === to) return;
+  void task(async () => {
+    const next = pages.slice();
+    const [page] = next.splice(from, 1);
+    next.splice(to, 0, page);
+    // Keep the same page record, including its marks and source, when changing order.
+    change(next);
+    await render();
+    revealEditorRailPage(active);
+    focusAfterTask = editorRailThumb(id);
+    $('editor-hint').textContent = 'Page moved to position ' + (to + 1) + '.';
+  });
+}
+function editorPageDialog(name, parts) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'action-dialog edit-rail-dialog';
+  const heading = document.createElement('h2');
+  heading.textContent = name;
+  dialog.setAttribute('aria-label', name);
+  dialog.append(heading, ...parts(dialog));
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+function deleteEditorRailPage(page) {
+  if (!editPageRail() || busy || !$('inline-text').hidden) return;
+  const index = pages.indexOf(page);
+  if (index < 0) return;
+  const remove = () => void task(async () => {
+    if (pages[index]?.id !== page.id) return;
+    const wasActive = active === page.id;
+    removePages(new Set([page.id]));
+    if (wasActive) {
+      active = pages[Math.min(index, pages.length - 1)]?.id;
+      selectedObject = -1;
+    }
+    await render();
+    revealEditorRailPage(active);
+    focusAfterTask = editorRailThumb(active) || $('undo');
+    status('Deleted page ' + (index + 1) + '. Use Undo to restore it.', true);
+  });
+  if (!page.marks.length) { remove(); return; }
+  editorPageDialog('Delete page ' + (index + 1) + '?', dialog => {
+    const body = document.createElement('p');
+    body.textContent = 'This page contains ' + page.marks.length + ' added ' +
+      (page.marks.length === 1 ? 'object. It' : 'objects. They') +
+      ' will be removed with the page. You can restore the page and its content with Undo.';
+    const cancel = button('Cancel', () => dialog.close());
+    cancel.autofocus = true;
+    return [body, cancel, button('Delete Page', () => { dialog.close(); remove(); })];
+  });
+}
+function editorRailControls(page, number, previewButton) {
+  const wrapper = document.createElement('div');
+  wrapper.className = 'edit-rail-actions';
+  const direct = document.createElement('div');
+  direct.className = 'edit-rail-direct';
+  const available = () => editPageRail() && !busy && $('inline-text').hidden;
+  const add = () => {
+    if (!available()) return;
+    void task(async () => {
+      addBlank(page.id);
+      selectedObject = -1;
+      armed = false;
+      await render();
+      revealEditorRailPage(active);
+      focusAfterTask = editorRailThumb(active);
+      $('editor-hint').textContent = 'Blank page added.';
+    });
+  };
+  const insert = () => {
+    if (!available()) return;
+    insertAfter = page.id;
+    $('pick').click();
+  };
+  const remove = () => deleteEditorRailPage(page);
+  const commands = [
+    ['Add blank page after', 'blank', add], ['Insert PDF after', 'upload', insert], ['Delete page', 'delete', remove],
+    ['Preview page', '', () => { if (available()) void preview(page); }]
+  ];
+  const nameFor = label => label + (label.endsWith('page') ? ' ' : ' page ') + number;
+  for (const [label, image, handler] of commands) {
+    const control = iconButton(nameFor(label), '', handler);
+    control.innerHTML = image ? icon(image, 14) : '⌕';
+    direct.append(control);
+  }
+  const menu = iconButton('Actions for page ' + number, '⋯', () => {
+    if (!available()) return;
+    editorPageDialog('Page ' + number + ' actions', dialog => {
+      const entries = commands.map(([label, , action]) => button(nameFor(label), () => {
+        dialog.close();
+        action();
+      }));
+      const index = pages.findIndex(item => item.id === page.id);
+      const up = button('Move page earlier', () => { dialog.close(); moveEditorRailPage(page.id, index - 1); });
+      up.disabled = index <= 0;
+      const down = button('Move page later', () => { dialog.close(); moveEditorRailPage(page.id, index + 1); });
+      down.disabled = index >= pages.length - 1;
+      return [...entries, up, down, button('Close', () => dialog.close())];
+    });
+  });
+  menu.className = 'edit-rail-menu';
+  menu.setAttribute('aria-haspopup', 'dialog');
+  wrapper.append(direct, menu);
+  previewButton.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+  previewButton.title = 'Open page ' + number + '. Alt + Up or Down to move it.';
+  previewButton.onkeydown = event => {
+    if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    const index = pages.findIndex(item => item.id === page.id);
+    if (index >= 0) moveEditorRailPage(page.id, index + (event.key === 'ArrowUp' ? -1 : 1));
+  };
+  return wrapper;
+}
+function clearEditorRailMarker() {
+  if (!editorRailDrag?.marker) return;
+  editorRailDrag.marker.classList.remove('edit-rail-insert-before', 'edit-rail-insert-after');
+  editorRailDrag.marker = null;
+}
+function clearEditorRailDrag() {
+  if (!editorRailDrag) return;
+  clearEditorRailMarker();
+  editorRailDrag.card.classList.remove('edit-rail-dragging');
+  editorRailDrag = undefined;
+}
+function beginEditorRailDrag(event, card, page) {
+  if (busy || !$('inline-text').hidden || event.target.closest('.edit-rail-actions')) { event.preventDefault(); return; }
+  clearEditorRailDrag();
+  editorRailDrag = { id: page.id, card, marker: null, position: null };
+  event.dataTransfer.effectAllowed = 'move';
+  event.dataTransfer.setData('text/plain', String(page.id));
+  event.dataTransfer.setDragImage(card, Math.floor(card.offsetWidth / 2), Math.floor(card.offsetHeight / 2));
+  requestAnimationFrame(() => { if (editorRailDrag?.card === card) card.classList.add('edit-rail-dragging'); });
+}
+function markEditorRailDrop(event) {
+  if (!editPageRail()) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+  const all = [...$('pages').querySelectorAll(':scope > .thumb')];
+  const candidate = event.target.closest('.thumb');
+  const card = all.includes(candidate) ? candidate : all.at(-1);
+  if (!card) return;
+  const rect = card.getBoundingClientRect();
+  const boundary = all.indexOf(card) + (event.clientY >= rect.top + rect.height / 2 ? 1 : 0);
+  const source = pages.findIndex(page => page.id === editorRailDrag.id);
+  const position = Math.max(0, Math.min(pages.length - 1, boundary - Number(source < boundary)));
+  clearEditorRailMarker();
+  editorRailDrag.position = position;
+  if (source < 0 || source === position) return;
+  const before = boundary < all.length;
+  const marker = before ? all[boundary] : all.at(-1);
+  marker.classList.add(before ? 'edit-rail-insert-before' : 'edit-rail-insert-after');
+  editorRailDrag.marker = marker;
+}
 function createCard(block, number) {
   const first = block[0];
+  const sourceKey = first.source || first;
+  const expandedPage = filesView && expandedFiles.has(sourceKey);
+  const fileCard = filesView && !expandedPage;
   const card = document.createElement('article');
   card.className = 'thumb';
   card.classList.toggle('current', mode === 'workspace' && first.id === active);
@@ -562,7 +763,7 @@ function createCard(block, number) {
     card.style.setProperty('--source-edge', 'hsl(' + hue + ' ' + saturation + '% 63%)');
     card.style.setProperty('--source-ink', 'hsl(' + hue + ' ' + saturation + '% 27%)');
   }
-  card.draggable = mode !== 'workspace';
+  card.draggable = mode !== 'workspace' || editPageRail();
   const label = document.createElement('label');
   const check = document.createElement('input');
   check.type = 'checkbox';
@@ -574,8 +775,10 @@ function createCard(block, number) {
     if (mode !== 'workspace' && !event.target.closest('button, input, label')) selectBlock(block, event);
   };
   const source = first.source?.name || 'Blank A4';
-  label.append(check, filesView ? ' File ' + number : ' Page ' + number);
-  if (filesView) check.setAttribute('aria-label', 'Select ' + source);
+  const pageInFile = expandedPage ? pages.filter(page => (page.source || page) === sourceKey).indexOf(first) + 1 : 0;
+  label.append(check, fileCard ? ' File ' + (expandedFiles.size ? sourceNumber ?? number : number) : expandedPage ? ' Page ' + pageInFile : ' Page ' + number);
+  if (expandedPage) card.classList.add('expanded-page');
+  if (fileCard) check.setAttribute('aria-label', 'Select ' + source);
   const open = button('', event => {
     if (mode !== 'workspace') {
       selectBlock(block, event);
@@ -593,9 +796,9 @@ function createCard(block, number) {
     });
   });
   open.className = 'thumbnail-preview';
-  open.draggable = false;
+  open.draggable = editPageRail();
   open.setAttribute('aria-label', mode === 'workspace' ? 'Open page ' + number
-    : filesView ? 'Select ' + source : 'Select page ' + number);
+    : fileCard ? 'Select ' + source : 'Select page ' + number);
   const canvas = document.createElement('canvas');
   open.append(canvas);
   if (toolRefinements()) open.ondblclick = event => {
@@ -621,12 +824,19 @@ function createCard(block, number) {
   }
   const actions = document.createElement('div');
   actions.className = 'card-actions';
-  if (!filesView || mergeRefinements()) actions.append(iconButton('Preview', '⌕', () => preview(first)));
-  if (filesView) actions.append(iconButton('Show pages of ' + source, '▤', () => task(async () => {
-    filesView = false;
+  if ((!fileCard || mergeRefinements()) && !editPageRail()) actions.append(iconButton('Preview', '⌕', () => preview(first)));
+  if (fileCard) actions.append(iconButton('Show pages of ' + source, '▤', () => task(async () => {
+    expandedFiles.add(sourceKey);
     await render();
     $('pages').querySelector('[data-pages="' + first.id + '"]')?.scrollIntoView({ block: 'nearest' });
   })));
+  if (expandedPage && first === pages.find(page => (page.source || page) === sourceKey)) {
+    actions.append(iconButton('Hide pages of ' + source, '▣', () => task(async () => {
+      expandedFiles.delete(sourceKey);
+      await render();
+      $('pages').querySelector('[data-pages^="' + first.id + '"]')?.scrollIntoView({ block: 'nearest' });
+    })));
+  }
   if (mode !== 'workspace') actions.append(iconButton('Rotate clockwise', '↻', () => task(async () => {
     const ids = new Set(block.map(page => page.id));
     change(pages.map(page => ids.has(page.id)
@@ -637,11 +847,11 @@ function createCard(block, number) {
     actions.append(iconButton(mergeRefinements() ? 'Add Files After' : 'Add Pages After', '+', () => showAddPages(block.at(-1).id)));
   }
   if (mode !== 'workspace') actions.append(iconButton('Move to position', '⠿', () => choosePosition(block)),
-    iconButton(filesView ? 'Delete file' : 'Delete page', '×', () => task(async () => {
+    iconButton(fileCard ? 'Delete file' : 'Delete page', '×', () => task(async () => {
       removePages(new Set(block.map(page => page.id)));
       await render();
     })));
-  if (filesView) {
+  if (fileCard) {
     const count = document.createElement('small');
     count.textContent = block.length + (block.length === 1 ? ' page' : ' pages');
     const positions = block.map(page => pages.indexOf(page) + 1);
@@ -651,7 +861,7 @@ function createCard(block, number) {
     }
     card.append(label, open, captionWrap, count, actions);
   }
-  if (!filesView && mode === 'split') {
+  if (!fileCard && mode === 'split') {
     const group = document.createElement('small');
     const index = [...new Set(pages.map(page => page.group))].indexOf(first.group);
     group.textContent = 'Output ' + (index + 1);
@@ -661,8 +871,10 @@ function createCard(block, number) {
       await render();
     })));
     card.append(label, open, captionWrap, group, actions);
-  } else if (!filesView) card.append(label, open, captionWrap, actions);
+  } else if (!fileCard) card.append(label, open, captionWrap, actions);
+  if (editPageRail()) card.append(editorRailControls(first, number, open));
   card.ondragstart = event => {
+    if (editPageRail()) { beginEditorRailDrag(event, card, first); return; }
     if (busy || mode === 'workspace') { event.preventDefault(); return; }
     const cards = [...$('pages').querySelectorAll(':scope > .thumb')];
     const picked = card.classList.contains('selected') ? cards.filter(item => item.classList.contains('selected')) : [];
@@ -695,7 +907,7 @@ function createCard(block, number) {
     } else event.dataTransfer.setDragImage(card, event.clientX - rect.left, event.clientY - rect.top);
     requestAnimationFrame(() => { if (drag?.card === card) group.forEach(item => item.classList.add('dragging')); });
   };
-  card.ondragend = resetDrag;
+  card.ondragend = () => { clearEditorRailDrag(); resetDrag(); };
   return { card, canvas, page: first };
 }
 function iconButton(label, icon, handler) {
@@ -715,6 +927,7 @@ function resetDrag() {
   drag = undefined;
 }
 $('pages').ondragover = event => {
+  if (editorRailDrag) { markEditorRailDrop(event); return; }
   if (!drag) return;
   event.preventDefault();
   event.dataTransfer.dropEffect = 'move';
@@ -742,7 +955,22 @@ $('pages').ondragover = event => {
     card.style.translate = (target.left - origin.left) + 'px ' + (target.top - origin.top) + 'px';
   });
 };
+$('pages').addEventListener('dragleave', event => {
+  if (!editorRailDrag || $('pages').contains(event.relatedTarget)) return;
+  clearEditorRailMarker();
+  editorRailDrag.position = null;
+});
 $('pages').ondrop = event => {
+  if (editorRailDrag) {
+    if (!editPageRail()) { clearEditorRailDrag(); return; }
+    event.preventDefault();
+    // Some browsers emit dragleave before drop, so compute the insertion on the actual drop as well.
+    markEditorRailDrop(event);
+    const { id, position } = editorRailDrag;
+    clearEditorRailDrag();
+    if (position !== null) moveEditorRailPage(id, position);
+    return;
+  }
   if (!drag) return;
   event.preventDefault();
   const order = drag.order;
@@ -1006,7 +1234,7 @@ $('zoom').oninput = event => {
 };
 $('zoom').setAttribute('aria-label', 'Thumbnail zoom');
 $('zoom').setAttribute('aria-controls', 'pages');
-action('files-view', () => { filesView = true; });
+action('files-view', () => { filesView = true; expandedFiles.clear(); });
 action('pages-view', () => { filesView = false; });
 action('list-view', () => { listView = true; });
 action('thumbnails-view', () => { listView = false; });
@@ -1174,15 +1402,27 @@ function editAddedText(index) {
   const { x, y, scale, width, height } = objectEditor.geometry(mark);
   openInline({
     left: x, top: mark.type === 'text' ? y - mark.size * scale * 0.95 : y - height, width, value: mark.text, title: 'Apply',
-    handler: async value => {
+    format: mark,
+    locate: () => {
+      const item = $('object-layer').children[index];
+      if (!item?.classList.contains('edit-object') || activePage()?.marks[index] !== mark) return;
+      const box = item.getBoundingClientRect(), sheet = paper.getBoundingClientRect();
+      return { left: box.left - sheet.left, top: box.top - sheet.top, width: box.width };
+    },
+    handler: async (value, style) => {
       const text = mark.type === 'stamp' ? value.replace(/\s*\n\s*/g, ' ').trim() : value;
-      const textWidth = await validateText(text, mark.size, objectFont(mark));
+      const formatted = { ...mark, ...style, text };
+      const textWidth = await validateText(text, formatted.size, objectFont(formatted));
       const current = activePage();
       if (!current || current.marks[index] !== mark) return;
       change(pages.map(item => item === current
-        ? { ...current, marks: current.marks.map((entry, i) => i === index ? { ...mark, text, textWidth } : entry) } : item));
+        ? { ...current, marks: current.marks.map((entry, i) => i === index ? { ...formatted, textWidth } : entry) } : item));
+      if (style && style.color.some((channel, i) => channel !== mark.color[i])) {
+        document.dispatchEvent(new CustomEvent('qdot-style', { detail: { type: mark.type, color: style.color } }));
+      }
       selectedObject = index;
       await render();
+      focusAfterTask = $('object-layer').children[index];
     }
   });
 }
@@ -1373,6 +1613,14 @@ propHeader.className = 'prop-header';
   propHeader.append(title);
 }
 const workLayout = createWorkLayout({ get: $, makeButton: button, chooseTool: chooseEditTool, setZoom: stepZoom });
+// Sign PDF shares the editor but keeps its own save controls.
+const quickSave = location.pathname.split('/').pop() === 'sign-pdf.html'
+  ? null : button('Save & Continue', () => task(saveAndContinue));
+if (quickSave) {
+  quickSave.id = 'edit-save-continue';
+  quickSave.className = 'btn btn-secondary';
+  quickSave.title = 'Download a PDF and keep editing';
+}
 let resetGroup, editResetGroup;
 if (document.body.hasAttribute('data-visual-toolbar')) {
   resetGroup = document.createElement('div');
@@ -1402,6 +1650,10 @@ function syncWorkLayout() {
   const kind = pages.length && !$('work').hidden
     ? { workspace: 'editor', merge: 'merge', organize: 'organize' }[mode] : undefined;
   workLayout.sync(kind || 'default', firstName);
+  if (quickSave) {
+    if (kind === 'editor' && quickSave.previousElementSibling !== $('run')) $('run').after(quickSave);
+    else if (kind !== 'editor') quickSave.remove();
+  }
   if (!resetGroup) return;
   const editor = kind === 'editor';
   const group = editor ? editResetGroup : resetGroup;
@@ -1411,18 +1663,25 @@ function syncWorkLayout() {
   editResetGroup.hidden = !editor;
 }
 function chooseEditTool(tool) {
+  const changingBlur = tool === 'blur' || editTool === 'blur';
   $('status').dataset.important = 'false';
   if (tool === editTool && tool !== 'select') tool = 'select';
   editTool = tool;
   if (tool !== 'select' && tool !== 'existing-text') $('tool').value = tool;
   const remembered = userColors[tool] ?? toolColors[tool];
   if (remembered) $('color').value = remembered;
-  $('opacity').value = tool === 'highlight' ? 35 : 100;
+  const style = userStyle[tool] || {};
+  $('opacity').value = style.opacity ?? (tool === 'highlight' ? 35 : 100);
+  if (style.fill !== undefined) $('shape-fill').value = style.fill ? 'fill' : 'outline';
+  if (style.stroke) $('stroke').value = style.stroke;
+  $('opacity').dispatchEvent(new Event('input'));
+  syncFillButtons();
   armed = tool !== 'select';
   $('inline-text').hidden = true;
   paper.classList.toggle('armed', armed);
   $('object-layer').classList.toggle('placing', armed);
   editorFields();
+  if (changingBlur) objectEditor.render();
   updateTextTargets();
 }
 function stepZoom(direction) {
@@ -1611,7 +1870,7 @@ async function listedObjectAction(action, entry) {
 }
 const objectEditor = createObjectEditor({
   layer: $('object-layer'), panel: $('properties'), formatBar, header: propHeader, canvas: paper, guides: $('alignment-guides'),
-  getState: () => ({ page: activePage(), view: viewport, index: selectedObject,
+  getState: () => ({ page: activePage(), view: viewport, index: selectedObject, tool: editTool,
     isSelected: index => objectPicks.has(currentObjectKey(index)),
     select: index => {
       selectedObject = index;
@@ -1620,6 +1879,10 @@ const objectEditor = createObjectEditor({
       objectPickAnchor = key;
       syncObjectList();
       workLayout.tool(editTool, index !== -1);
+      if (activePage()?.marks[index]?.type === 'blur') $('editor-hint').replaceChildren(blurWarning());
+      else if (editTool !== 'blur' && $('editor-hint').querySelector('.edit-blur-warning')) {
+        $('editor-hint').textContent = 'Select an object to edit it, or choose a tool above.';
+      }
     }, placing: armed, useGrid: $('snap-grid').checked, gridStep: Number($('grid-size').value) || 20 }),
   commit(marks, index, keepProperties) {
     if (busy || mode !== 'workspace') return;
@@ -1669,6 +1932,7 @@ function updateZoom() {
   paperFrame.style.width = width + 'px';
   updateGrid();
   objectEditor.reposition();
+  inlineFormatting.update();
   positionTextTargets();
   sharpen();
 }
@@ -1744,6 +2008,7 @@ async function renderEditor(jump = false) {
     } catch { /* Existing canvas and property controls remain usable. */ }
   }
   const changedPage = page.id !== continuousActiveId;
+  if (changedPage) $('inline-text').hidden = true;
   continuousActiveId = page.id;
   syncContinuousPages(page);
   if (continuousEditor) {
@@ -1812,7 +2077,7 @@ function editorFields() {
   $('fill-field').hidden = !inList(type, 'rectangle', 'ellipse');
   $('stroke-field').hidden = !(inList(type, 'line', 'arrow') || (inList(type, 'rectangle', 'ellipse') && $('shape-fill').value === 'outline'));
   $('opacity-field').hidden = !inList(type, 'rectangle', 'ellipse', 'line', 'arrow', 'highlight');
-  $('color').hidden = inList(type, 'image', 'signature');
+  $('color').hidden = inList(type, 'image', 'signature', 'blur');
   $('arm').textContent = type === 'text' ? 'Add text on page' : 'Place on page';
   $('editor-hint').textContent = {
     select: 'Select an object to edit it, or choose a tool above.',
@@ -1828,14 +2093,67 @@ function editorFields() {
     line: 'Drag to draw a line. Hold Shift on the object to snap its angle.',
     arrow: 'Drag from the tail to the point of the arrow.'
   }[type] || 'Click the page to place the object.';
+  if (type === 'blur') $('editor-hint').replaceChildren('Drag a rectangle to blur an area.', blurWarning());
   document.body.dataset.editTool = editTool;
   workLayout.tool(editTool, selectedObject !== -1);
 }
-$('shape-fill').onchange = editorFields;
-$('color').oninput = () => { userColors[editTool] = $('color').value; };
+$('shape-fill').onchange = () => {
+  saveStyle(editTool, { fill: $('shape-fill').value !== 'outline' });
+  syncFillButtons();
+  editorFields();
+};
+$('color').oninput = () => saveStyle(editTool, { color: $('color').value });
+$('opacity').addEventListener('change', () => saveStyle(editTool, { opacity: Number($('opacity').value) }));
+$('stroke').addEventListener('change', () => { if (Number($('stroke').value) > 0) saveStyle(editTool, { stroke: Number($('stroke').value) }); });
+// Changes made in Properties become the style of the next object of that kind.
+document.addEventListener('qdot-style', event => {
+  const { type, color, fill, opacity, stroke } = event.detail || {};
+  const patch = {};
+  if (Array.isArray(color)) patch.color = '#' + color.map(value => Math.round(value * 255).toString(16).padStart(2, '0')).join('');
+  if (typeof fill === 'boolean') patch.fill = fill;
+  if (typeof opacity === 'number') patch.opacity = Math.round(opacity * 100);
+  if (typeof stroke === 'number' && stroke > 0) patch.stroke = stroke;
+  saveStyle(type, patch);
+});
 $('tool').onchange = () => {
   chooseEditTool($('tool').value);
 };
+// Stage 1.23: Filled / Outline as icon buttons, and opacity as a slider.
+function syncFillButtons() {
+  for (const item of document.querySelectorAll('#fill-field .fill-choice')) {
+    item.setAttribute('aria-pressed', String(item.dataset.value === $('shape-fill').value));
+  }
+}
+{
+  const shapeFill = $('shape-fill');
+  shapeFill.classList.add('visually-hidden');
+  shapeFill.tabIndex = -1;
+  for (const [value, label, filled] of [['fill', 'Filled', true], ['outline', 'Outline only', false]]) {
+    const item = button('', () => {
+      if (shapeFill.value === value) return;
+      shapeFill.value = value;
+      shapeFill.dispatchEvent(new Event('change'));
+    });
+    item.className = 'fill-choice';
+    item.dataset.value = value;
+    item.title = label;
+    item.setAttribute('aria-label', label);
+    item.innerHTML = '<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5" width="14" height="10" rx="1.5" fill="' +
+      (filled ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.6"/></svg>';
+    $('fill-field').append(item);
+  }
+  syncFillButtons();
+  const opacity = $('opacity');
+  opacity.type = 'range';
+  const readout = document.createElement('output');
+  readout.className = 'opacity-readout';
+  const showOpacity = () => { readout.textContent = opacity.value + '%'; };
+  opacity.addEventListener('input', showOpacity);
+  showOpacity();
+  const field = $('opacity-field');
+  for (const node of [...field.childNodes]) if (node.nodeType === Node.TEXT_NODE) node.remove();
+  field.append(readout);
+}
 editorFields();
 
 $('arm').onclick = () => {
@@ -1861,14 +2179,16 @@ async function validateText(text, size, fontName = PDFLib.StandardFonts.Helvetic
 const inlineText = $('inline-text');
 const textEntry = inlineText.querySelector('textarea');
 const textError = inlineText.querySelector('small');
-let textPoint, inlineHandler, suppressClick = false, sketch;
+const inlineFormatting = createInlineTextFormat({ form: inlineText, entry: textEntry, scroller: documentScroll });
+let inlineHandler, inlineReturnFocus, suppressClick = false, sketch;
 function autosize() {
   textEntry.style.height = 'auto';
   textEntry.style.height = Math.min(220, textEntry.scrollHeight + 2) + 'px';
 }
 textEntry.oninput = autosize;
-function openInline({ left, top, width = 0, value = '', title = 'Apply', handler }) {
+function openInline({ left, top, width = 0, value = '', title = 'Apply', handler, format, locate }) {
   inlineHandler = handler;
+  inlineReturnFocus = document.activeElement;
   const rect = paper.getBoundingClientRect();
   const boxWidth = Math.min(rect.width, Math.max(250, width + 24));
   Object.assign(inlineText.style, {
@@ -1880,6 +2200,12 @@ function openInline({ left, top, width = 0, value = '', title = 'Apply', handler
   textEntry.value = value;
   textError.textContent = '';
   inlineText.hidden = false;
+  inlineFormatting.open(format, () => {
+    if (!viewport) return;
+    const { left: originX, top: originY, width: pageWidth, height: pageHeight } = paper.getBoundingClientRect();
+    return { ...(locate?.() || { left, top, width }), originX, originY, pageWidth, pageHeight,
+      scale: viewport.scale * pageWidth / viewport.width };
+  });
   autosize();
   textEntry.focus({ preventScroll: true });
   textEntry.select();
@@ -1894,15 +2220,25 @@ paper.onclick = event => {
   const top = (event.clientY - rect.top) / rect.height;
   const point = viewport.convertToPdfPoint(left * viewport.width, top * viewport.height);
   if ($('tool').value === 'text') {
-    textPoint = point;
-    openInline({ left: left * rect.width, top: top * rect.height, title: 'Add', handler: value => placeMark(textPoint, value) });
+    openInline({
+      left: left * rect.width, top: top * rect.height, title: 'Add',
+      format: { ...newTextStyle(), size: Number($('size').value) || 20, color: parseColor($('color').value), type: 'text' },
+      locate: () => {
+        const [x, y] = viewport.convertToViewportPoint(...point);
+        return { left: x * paper.clientWidth / viewport.width, top: y * paper.clientHeight / viewport.height, width: 0 };
+      },
+      handler: (value, style) => placeMark(point, value, style)
+    });
     return;
   }
   task(() => placeMark(point));
 };
 function cancelInlineText() {
   inlineText.hidden = true;
-  $('arm').focus({ preventScroll: true });
+  const tool = document.querySelector('.edit-tool-row button[aria-pressed="true"]');
+  const target = inlineReturnFocus?.isConnected && inlineReturnFocus !== document.body
+    && inlineReturnFocus !== documentScroll ? inlineReturnFocus : tool || documentScroll;
+  target.focus({ preventScroll: true });
 }
 $('cancel-text').onclick = cancelInlineText;
 inlineText.onkeydown = event => {
@@ -1917,7 +2253,7 @@ inlineText.onkeydown = event => {
 inlineText.onsubmit = event => {
   event.preventDefault();
   task(async () => {
-    try { await inlineHandler(textEntry.value); }
+    try { await inlineHandler(textEntry.value, inlineFormatting.styling()); }
     catch (error) {
       textError.textContent = error.message;
       focusAfterTask = textEntry;
@@ -1931,14 +2267,15 @@ async function readImage(file) {
   const img = await (png ? probe.embedPng(bytes) : probe.embedJpg(bytes));
   return { bytes, png, ratio: img.height / img.width, pxWidth: img.width };
 }
-const drawTools = ['highlight', 'rectangle', 'whiteout', 'ellipse', 'line', 'arrow'];
+const drawTools = ['highlight', 'rectangle', 'whiteout', 'ellipse', 'line', 'arrow', 'blur'];
 const shapeSizes = { rectangle: [120, 60], ellipse: [120, 60], highlight: [150, 16], whiteout: [120, 24], line: [120, 0], arrow: [120, 0] };
 function styled(type, page) {
   const mark = { type, rotation: page.rotation, color: parseColor($('color').value) };
   const stroke = Number($('stroke').value) || 2;
   if (type === 'rectangle' || type === 'ellipse') Object.assign(mark, { fill: $('shape-fill').value !== 'outline', stroke });
   if (type === 'line' || type === 'arrow') mark.size = stroke;
-  if (type !== 'whiteout') mark.opacity = Math.min(1, Math.max(0.05, Number($('opacity').value) / 100 || 1));
+  if (type === 'blur') mark.strength = DEFAULT_BLUR;
+  if (type !== 'whiteout' && type !== 'blur') mark.opacity = Math.min(1, Math.max(0.05, Number($('opacity').value) / 100 || 1));
   return mark;
 }
 function clickShape(type, [x, y], page) {
@@ -1955,7 +2292,12 @@ function clickShape(type, [x, y], page) {
   };
 }
 function dragShape(type, from, to, page) {
-  const unit = point => [point[0] * viewport.width / paper.clientWidth, point[1] * viewport.height / paper.clientHeight];
+  const unit = ([x, y]) => {
+    const horizontal = x * viewport.width / paper.clientWidth, vertical = y * viewport.height / paper.clientHeight;
+    return type === 'blur'
+      ? [Math.max(0, Math.min(viewport.width, horizontal)), Math.max(0, Math.min(viewport.height, vertical))]
+      : [horizontal, vertical];
+  };
   const [ax, ay] = unit(from);
   const [bx, by] = unit(to);
   const mark = styled(type, page);
@@ -2008,7 +2350,11 @@ function endSketch(event, finished) {
   suppressClick = true;
   setTimeout(() => { suppressClick = false; }, 60);
   const page = activePage();
-  if (page) task(() => addMark(page, dragShape(done.type, done.from, done.to, page)));
+  if (page) {
+    const mark = dragShape(done.type, done.from, done.to, page);
+    if (mark.type === 'blur' && (mark.width < 1 || mark.size < 1)) return;
+    task(() => addMark(page, mark));
+  }
 }
 paper.addEventListener('pointerup', event => endSketch(event, true));
 paper.addEventListener('pointercancel', event => endSketch(event, false));
@@ -2018,25 +2364,30 @@ async function addMark(page, mark) {
   change(pages.map(item => item === current ? { ...current, marks } : item));
   selectedObject = marks.length - 1;
   chooseEditTool('select');
-  $('editor-hint').textContent = 'Added. Drag it, use the handles, or edit it in Properties.';
+  if (mark.type === 'blur') $('editor-hint').replaceChildren('Blur added. Adjust the strength in Properties.', blurWarning());
+  else $('editor-hint').textContent = 'Added. Drag it, use the handles, or edit it in Properties.';
   await render();
   focusAfterTask = $('object-layer').children[selectedObject];
 }
-async function placeMark([x, y], text) {
+function newTextStyle() {
+  return { fontFamily: $('font-family').value, fontStyle: $('font-style').value,
+    underline: $('font-underline').checked, strike: $('font-strike').checked };
+}
+async function placeMark([x, y], text, style) {
   const page = activePage();
   if (!page) return;
   const type = $('tool').value;
+  if (type === 'blur') return;
   if (drawTools.includes(type)) { await addMark(page, clickShape(type, [x, y], page)); return; }
   if (inList(type, 'image', 'signature', 'stamp')) { await insertPayload(await mediaPanel.getPayload(type), [x, y]); return; }
-  const size = Number($('size').value);
+  const size = style?.size ?? Number($('size').value);
   if (!(size >= 1 && size <= 500)) throw Error('Enter a size between 1 and 500 points.');
-  const mark = { x, y, size, type, rotation: page.rotation, color: parseColor($('color').value) };
-  mark.text = text;
-  mark.fontFamily = $('font-family').value;
-  mark.fontStyle = $('font-style').value;
-  if ($('font-underline').checked) mark.underline = true;
-  if ($('font-strike').checked) mark.strike = true;
+  const originalColor = parseColor($('color').value);
+  const mark = { x, y, type, rotation: page.rotation, ...newTextStyle(), ...style, size, color: style?.color ?? originalColor, text };
   mark.textWidth = await validateText(mark.text, size, objectFont(mark));
+  if (style && style.color.some((channel, i) => channel !== originalColor[i])) {
+    document.dispatchEvent(new CustomEvent('qdot-style', { detail: { type, color: style.color } }));
+  }
   await addMark(page, mark);
 }
 
@@ -2081,6 +2432,101 @@ async function insertPayload(payload, centre) {
   mark.y = cy - (width / 2 * Math.sin(radians) + height / 2 * Math.cos(radians));
   await addMark(page, mark);
   mediaPanel.remember(payload);
+}
+
+// Native paste is scoped to the Edit PDF entry point and leaves text inputs untouched.
+if (document.body.hasAttribute('data-editor-clipboard')) {
+  const canPaste = () => mode === 'workspace' && !busy && !$('work').hidden &&
+    $('done').hidden && !$('editor').hidden && !!viewport && !!activePage() && !sketch &&
+    inlineText.hidden && !document.querySelector('dialog[open]');
+  const hint = message => { $('editor-hint').textContent = message; status(message, true); };
+  function visibleBounds() {
+    const sheet = paper.getBoundingClientRect(), view = documentScroll.getBoundingClientRect();
+    if (!sheet.width || !sheet.height) return null;
+    const left = Math.max(sheet.left, view.left), right = Math.min(sheet.right, view.right);
+    const top = Math.max(sheet.top, view.top), bottom = Math.min(sheet.bottom, view.bottom);
+    if (right - left < 2 || bottom - top < 2) return null;
+    const sx = viewport.width / sheet.width, sy = viewport.height / sheet.height;
+    return { x: ((left + right) / 2 - sheet.left) * sx, y: ((top + bottom) / 2 - sheet.top) * sy,
+      width: (right - left) * sx, height: (bottom - top) * sy };
+  }
+
+  async function applyPaste(payload, at) {
+    if (!canPaste()) return;
+    if (at !== active) { hint('The page changed while reading the clipboard. Paste again on the page you want.'); return; }
+    await task(async () => {
+      let page = activePage(), bounds = visibleBounds();
+      // A paste can arrive before continuous scrolling updates the active page.
+      if (!bounds && continuousEditor) {
+        const scroller = documentScroll.getBoundingClientRect();
+        const index = nearestContinuousPage(scroller.top + scroller.height / 2);
+        const next = pages[index];
+        if (next) {
+          active = next.id;
+          selectedObject = -1;
+          await renderEditor();
+          page = activePage();
+          bounds = visibleBounds();
+        }
+      }
+      if (!page || !bounds) { hint('Scroll the page into view before pasting.'); return; }
+      const scale = viewport.scale;
+      let mark;
+      if (payload.kind === 'object') {
+        const source = payload.value;
+        const { from, removeText, ...editable } = source.mark;
+        mark = { ...editable, locked: false, rotation: editable.rotation + page.rotation - source.pageRotation };
+        if (source.pageId === page.id) {
+          const [x, y] = viewport.convertToViewportPoint(mark.x, mark.y);
+          [mark.x, mark.y] = viewport.convertToPdfPoint(x + 8 * scale, y + 8 * scale);
+        } else {
+          const box = objectEditor.geometry(mark);
+          const viewScale = viewport.width / paper.clientWidth;
+          [mark.x, mark.y] = viewport.convertToPdfPoint(bounds.x - box.width * viewScale / 2 + 8 * scale,
+            bounds.y + box.height * viewScale / 2 + 8 * scale);
+        }
+      } else if (payload.kind === 'image') {
+        const image = await readImage(await clipboardImage(payload.value));
+        const cap = .85 * Math.min(bounds.width / scale, bounds.height / scale / image.ratio);
+        const size = Math.min(image.pxWidth * .75, cap);
+        if (!(size >= 1)) throw Error('Zoom out or scroll the page into view before pasting an image.');
+        const [x, y] = viewport.convertToPdfPoint(bounds.x - size * scale / 2, bounds.y + size * image.ratio * scale / 2);
+        mark = { type: 'image', kind: 'image', label: 'Pasted image', color:[0,0,0], rotation:page.rotation, ...image, size, x, y };
+      } else {
+        const text = payload.value.replace(/\r\n?/g, '\n').replace(/\t/g, '    ');
+        if (text.length > 12000 || text.split('\n').length > 150) throw Error('This clipboard text is too long for one object. Paste it in smaller sections.');
+        const size = Number($('size').value);
+        if (!(size >= 1 && size <= 500)) throw Error('Enter a size between 1 and 500 points.');
+        mark = { type:'text', text, size, rotation:page.rotation, fontFamily:$('font-family').value,
+          fontStyle:$('font-style').value, underline:$('font-underline').checked, strike:$('font-strike').checked,
+          color:parseColor(editTool === 'text' ? $('color').value : userColors.text ?? toolColors.text) };
+        mark.textWidth = await validateText(text, size, objectFont(mark));
+        const height = size * 1.2 * text.split('\n').length;
+        const [x, y] = viewport.convertToPdfPoint(
+          Math.max(2 * scale, bounds.x - mark.textWidth * scale / 2),
+          Math.max(size * .95 * scale + 2 * scale, bounds.y - (height / 2 - size * .95) * scale));
+        Object.assign(mark, { x, y });
+      }
+      objectPicks.clear();
+      objectPickAnchor = null;
+      await addMark(page, mark);
+      hint(payload.kind === 'object' ? 'Object pasted.' : payload.kind === 'image' ? 'Image pasted.' : 'Text pasted.');
+    });
+  }
+
+  const bridge = editorClipboard({
+    available: canPaste, target: () => active, hint, apply: applyPaste,
+    selected: () => {
+      const page = activePage(), mark = page?.marks[selectedObject];
+      return mark && { mark: { ...mark }, pageId:page.id, pageRotation:page.rotation };
+    }
+  });
+  const paste = button('', bridge.pasteButton);
+  paste.id = 'edit-paste';
+  paste.title = 'Paste (Ctrl+V or Cmd+V)';
+  paste.setAttribute('aria-label', 'Paste');
+  paste.innerHTML = '<svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 12h8m-8 4h6"/></svg><span>Paste</span>';
+  $('editor').querySelector('[data-edit-tool="image"]').before(paste);
 }
 
 function fileStem(name) {
@@ -2146,11 +2592,18 @@ function showResults() {
   fileChoice.hidden = results.length === 1;
   const toolChoice = document.createElement('select');
   toolChoice.setAttribute('aria-label', 'Next tool');
-  for (const [id, config] of Object.entries(tools)) toolChoice.add(new Option(config[0], id));
+  const pageTools = document.createElement('optgroup');
+  pageTools.label = 'Pages and editing';
+  for (const [id, config] of Object.entries(tools)) pageTools.append(new Option(config[0], id));
+  const otherTools = document.createElement('optgroup');
+  otherTools.label = 'More tools';
+  for (const [page, name] of moreTools) otherTools.append(new Option(name, page));
+  toolChoice.append(pageTools, otherTools);
   toolChoice.value = 'workspace';
   next.append(fileChoice, toolChoice, button('Continue with this PDF', () => task(async () => {
     const output = results[Number(fileChoice.value)];
     if (toolChoice.value === 'split') { await sendToSplit(output); return; }
+    if (toolChoice.value.endsWith('.html')) { await sendToTool(output, toolChoice.value); return; }
     const { incoming, name } = await loadFiles([output], 0);
     setMode(toolChoice.value);
     pages = incoming;
@@ -2215,6 +2668,35 @@ if (toolRefinements()) {
   $('merge-start-over').onclick = startOverJob;
   $('merge-start-over-result').onclick = startOverJob;
 }
+async function saveAndContinue() {
+  if (mode !== 'workspace' || !pages.length || $('work').hidden) return;
+  focusAfterTask = quickSave;
+  if (!inlineText.hidden) {
+    textError.textContent = 'Apply or cancel this text first, then save.';
+    focusAfterTask = textEntry;
+    return;
+  }
+  const exportedRevision = revision;
+  const [file] = await generate(pages, false);
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file.name;
+  link.hidden = true;
+  document.body.append(link);
+  try { link.click(); }
+  finally {
+    link.remove();
+    // Let the browser finish opening the Blob URL before releasing it.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+  saved = exportedRevision;
+  persisted = 0;
+  mergeOutputDownloaded = true;
+  clearSession();
+  status('Download started. You can keep editing.', true);
+}
+
 $('run').onclick = () => task(runJob);
 async function runJob(reviewedBlankPages) {
   let list = pages;
@@ -2282,13 +2764,13 @@ function askExit(callback) {
   exitMessage.textContent = pages.length ? '' : 'There are no pages to save. Stay to undo or add pages.';
   if (!exitDialog.open) exitDialog.showModal();
 }
-for (const link of document.querySelectorAll('a[href="index.html"]')) {
-  link.onclick = event => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    askExit(() => location.assign(link.href));
-  };
-}
+// The editor's Exit link is mounted only after a PDF opens.
+document.addEventListener('click', event => {
+  const link = event.target.closest?.('a[href="index.html"]');
+  if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  askExit(() => location.assign(link.href));
+});
 window.addEventListener('popstate', () => {
   if (!guard || leaving) return;
   history.pushState(null, '');
