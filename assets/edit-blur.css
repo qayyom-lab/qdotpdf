@@ -1,0 +1,8 @@
+.edit-object.blur > canvas { display:block; width:100%; height:100%; pointer-events:none; }
+.edit-object.blur:not(.object-selected) { outline:1px dashed color-mix(in srgb,var(--accent-edge) 54%,transparent); }
+.draw-ghost.blur { background:color-mix(in srgb,var(--accent) 25%,transparent); border:1px dashed var(--accent); }
+body[data-edit-tool="blur"] #paper.armed, body[data-edit-tool="blur"] #object-layer.placing { cursor:crosshair; }
+.edit-blur-warning { display:block; margin-block:.3em; color:var(--ink); line-height:1.35; white-space:normal; }
+.edit-blur-warning a { color:var(--accent-ink); text-decoration:underline; }
+.edit-footer .edit-footer-status:has(.edit-blur-warning) { display:block; grid-column:1 / -1; }
+.edit-footer .edit-footer-status #editor-hint:has(.edit-blur-warning) { display:block; white-space:normal; overflow:visible; }

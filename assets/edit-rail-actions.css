@@ -1,0 +1,30 @@
+body[data-editor-page-rail][data-mode='workspace'] .edit-pages-rail .thumb { cursor: grab; }
+body[data-editor-page-rail][data-mode='workspace'] .edit-pages-rail .thumbnail-preview { cursor: grab; }
+.edit-rail-actions { order: 2; display: flex; justify-content: center; width: 100%; min-width: 0; margin-top: 2px; }
+.edit-rail-direct { display: grid; grid-template-columns: repeat(4, minmax(0, 21px)); width: 100%; justify-content: center; gap: 2px; opacity: 0; }
+.edit-pages-rail .thumb:hover .edit-rail-direct,
+.edit-pages-rail .thumb:focus-within .edit-rail-direct { opacity: 1; }
+.edit-rail-actions button {
+  display: grid; place-items: center; min-width: 0; height: 22px; padding: 1px;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--line-2);
+  border-radius: 4px; cursor: pointer;
+}
+.edit-rail-actions button:hover { background: var(--accent-soft); }
+.edit-rail-actions button:focus-visible { outline: 2px solid var(--select); outline-offset: 1px; }
+.edit-rail-actions .edit-rail-menu { display: none; width: 100%; max-width: 44px; min-height: 35px; font-size: 1.1rem; }
+.edit-pages-rail .thumb.edit-rail-dragging { opacity: .5; cursor: grabbing; }
+.edit-pages-rail .thumb.edit-rail-insert-before::after,
+.edit-pages-rail .thumb.edit-rail-insert-after::after {
+  content: ""; position: absolute; left: 0; right: 0; height: 4px; background: var(--accent);
+  z-index: 5; border-radius: 3px; pointer-events: none;
+}
+.edit-pages-rail .thumb.edit-rail-insert-before::after { top: -3px; }
+.edit-pages-rail .thumb.edit-rail-insert-after::after { bottom: -3px; }
+.edit-rail-dialog { max-width: min(340px, calc(100vw - 28px)); padding: 14px; }
+.edit-rail-dialog h2 { margin-top: 0; font-size: 1.16rem; }
+.edit-rail-dialog button { min-height: 38px; }
+.edit-rail-dialog[aria-label$='actions'] button { display: block; width: 100%; margin: 4px 0; }
+@media (max-width: 760px), (hover: none) {
+  .edit-rail-actions .edit-rail-direct { display: none; }
+  .edit-rail-actions .edit-rail-menu { display: grid; }
+}

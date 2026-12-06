@@ -1,5 +1,5 @@
 import { thumbnailZoom } from './thumbnail-zoom.js';
-import { icon } from './icons.js';
+import { icon } from './icons.js?v=stage-1-23b';
 export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   const $ = get;
   const element = (tag, className, text) => {
@@ -58,7 +58,7 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   const groups = [
     [['text', 'Add Text'], ['existing-text', 'Edit Text']],
     [['image', 'Image'], ['signature', 'Sign'], ['stamp', 'Stamp']],
-    [['highlight', 'Highlight'], ['whiteout', 'Whiteout']],
+    [['highlight', 'Highlight'], ['whiteout', 'Whiteout'], ...(document.body.hasAttribute('data-edit-blur') ? [['blur', 'Blur']] : [])],
     [['rectangle', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['arrow', 'Arrow']]
   ];
   for (const group of groups) {

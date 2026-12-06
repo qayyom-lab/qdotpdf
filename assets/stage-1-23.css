@@ -23,3 +23,13 @@ body:not(.has-files) #work:has(#undo:disabled) > #controls{display:none!importan
 #pages.files-view .thumb.expanded-page{outline:2px dashed var(--source-edge,#82c8c1);outline-offset:-2px}
 .pf-range > span{font-size:.85rem}
 .pf-range output{justify-self:end}
+
+/* Stage 1.23c */
+/* A hidden colour input also hides its swatch button (Blur, Image, Signature have no colour). */
+input[type="color"][hidden] + .swatch-button{display:none!important}
+/* The Blur warning stays in Properties; the footer keeps one line so the page counter does not jump. */
+.edit-footer .edit-blur-warning{display:none!important}
+@media (min-width:511px){
+  .edit-footer .edit-footer-status:has(.edit-blur-warning){display:flex!important;grid-column:auto!important}
+  .edit-footer .edit-footer-status #editor-hint:has(.edit-blur-warning){display:inline!important;white-space:nowrap!important;overflow:hidden!important}
+}

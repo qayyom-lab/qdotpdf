@@ -137,14 +137,24 @@ body[data-mode='workspace'] .thumb .thumbnail-preview { height: 115px; }
 #object-layer, #alignment-guides { position: absolute; inset: 0; pointer-events: none; }
 #object-layer.placing .edit-object { pointer-events: none; }
 .edit-object { position: absolute; inset: auto; transform-origin: top left; pointer-events: auto; touch-action: none; cursor: move; user-select: none; white-space: nowrap; }
-.edit-object.text, .edit-object.stamp { font-family: Arial, sans-serif; line-height: 1; }
-.edit-object.stamp { border: .07em solid currentColor; padding: .15em .22em; }
+.edit-object.text, .edit-object.stamp .object-text-content { font-family: Arial, sans-serif; line-height: 1; }
+.edit-object.stamp .object-text-content { border: .07em solid currentColor; padding: .15em .22em; }
 .edit-object.image img, .edit-object.signature img { display: block; width: 100%; height: 100%; pointer-events: none; }
 .edit-object.object-selected { outline:1px solid var(--select); z-index: auto; }
 .edit-object.object-locked { cursor: default; }
 .edit-object [data-handle] { display: none; position: absolute; width: 11px; height: 11px; border:1px solid var(--select); background: var(--surface); }
 .edit-object.object-selected:not(.object-locked) [data-handle] { display: block; }
 .edit-object [data-handle='resize'] { right: -5px; top: -5px; cursor: nwse-resize; }
+.edit-object .object-text-content { transform-origin: top left; pointer-events: none; }
+.edit-object [data-handle]:not([data-handle='resize']):not([data-handle='rotate']) { transform: translate(-50%, -50%); z-index: 1; }
+.edit-object [data-handle='nw'] { left: calc(-1 * var(--resize-out-x, 0px)); top: 0; cursor: nwse-resize; }
+.edit-object [data-handle='n'] { left: 50%; top: 0; cursor: ns-resize; }
+.edit-object [data-handle='ne'] { left: calc(100% + var(--resize-out-x, 0px)); top: 0; cursor: nesw-resize; }
+.edit-object [data-handle='e'] { left: calc(100% + var(--resize-out-x, 0px)); top: 50%; cursor: ew-resize; }
+.edit-object [data-handle='se'] { left: calc(100% + var(--resize-out-x, 0px)); top: 100%; cursor: nwse-resize; }
+.edit-object [data-handle='s'] { left: 50%; top: 100%; cursor: ns-resize; }
+.edit-object [data-handle='sw'] { left: calc(-1 * var(--resize-out-x, 0px)); top: 100%; cursor: nesw-resize; }
+.edit-object [data-handle='w'] { left: calc(-1 * var(--resize-out-x, 0px)); top: 50%; cursor: ew-resize; }
 .edit-object [data-handle='rotate'] { right: -5px; top: -21px; border-radius: 50%; cursor: grab; }
 #alignment-guides { overflow: hidden; }
 #alignment-guides::before, #alignment-guides::after { content: ''; position: absolute; border-color:var(--accent-dark); border-style: dashed; }

@@ -1,4 +1,5 @@
-import { icon } from './icons.js';
+import { icon } from './icons.js?v=stage-1-23b';
+import { blurWarning, DEFAULT_BLUR, paintBlur } from './edit-blur.js?v=stage-1-23b';
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
 import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js';
 
@@ -14,7 +15,7 @@ function fillIcon(shape, filled) {
     ' fill="' + (filled ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.6"/></svg>';
 }
 export const LINE_HEIGHT = 1.2;
-const BOX = new Set(['rectangle', 'highlight', 'whiteout', 'ellipse']);
+const BOX = new Set(['rectangle', 'highlight', 'whiteout', 'ellipse', 'blur']);
 const LINE = new Set(['line', 'arrow']);
 export const isBox = mark => BOX.has(mark.type);
 export const isLine = mark => LINE.has(mark.type);
@@ -30,10 +31,16 @@ function previewFont(mark) {
 }
 const typeNames = {
   text: 'Text', stamp: 'Stamp', image: 'Image', signature: 'Signature', rectangle: 'Rectangle',
-  highlight: 'Highlight', whiteout: 'Whiteout', ellipse: 'Ellipse', line: 'Line', arrow: 'Arrow'
+  highlight: 'Highlight', whiteout: 'Whiteout', blur: 'Blur', ellipse: 'Ellipse', line: 'Line', arrow: 'Arrow'
 };
 export const markName = mark => hasText(mark)
   ? (textLines(mark)[0] || typeNames[mark.type]) : mark.label || typeNames[mark.type] || mark.type;
+const resizeHandles = [
+  ['nw', -1, -1, 'top left'], ['n', 0, -1, 'top'], ['ne', 1, -1, 'top right'],
+  ['e', 1, 0, 'right'], ['se', 1, 1, 'bottom right'], ['s', 0, 1, 'bottom'],
+  ['sw', -1, 1, 'bottom left'], ['w', -1, 0, 'left']
+];
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const svgNS = 'http://www.w3.org/2000/svg';
 
 export function createObjectEditor({ layer, panel, formatBar, header, canvas, guides, getState, commit, validateText, readImage, report, editText, deleteSelection }) {
@@ -72,11 +79,12 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       width = mark.textWidth || Math.max(...textLines(mark).map(line => context.measureText(line).width));
       if (mark.type === 'stamp') { width += mark.size * 0.6; height *= 1.4; }
       else height = mark.size * LINE_HEIGHT * textLines(mark).length;
+      width *= mark.textScaleX || 1;
     } else if (mark.type === 'image' || mark.type === 'signature') {
       height *= mark.ratio || 1;
     } else if (isLine(mark)) width = mark.width ?? mark.size * 8;
     else width = mark.width ?? mark.size * 4;
-    return { x, y, angle, scale, width: width * scale, height: height * scale };
+    return { x, y, angle, scale, width: Math.max(1, width) * scale, height: height * scale };
   }
   function screen(x, y) {
     const { view } = getState();
@@ -116,13 +124,35 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       fontSize: mark.size * scale + 'px', transform: 'rotate(' + angle + 'deg) translateY(-' + lift + 'px)',
       color: line ? rgba(mark, markAlpha(mark)) : rgba(mark)
     });
-    if (isBox(mark)) {
+    if (mark.type === 'blur') {
+      const patch = element.querySelector('canvas');
+      if (patch) paintBlur(patch, mark, canvas, getState().view);
+    } else if (isBox(mark)) {
       const filled = mark.fill !== false || mark.type === 'whiteout' || mark.type === 'highlight';
       const alpha = markAlpha(mark);
       Object.assign(element.style, filled
         ? { background: rgba(mark, alpha), border: '0' }
         : { background: 'transparent', border: Math.max(1, (mark.stroke ?? 1.5) * scale) + 'px solid ' + rgba(mark, alpha) });
       element.style.borderRadius = mark.type === 'ellipse' ? '50%' : '0';
+    }
+    if (hasText(mark)) {
+      const content = element.querySelector('.object-text-content');
+      const stretch = mark.textScaleX || 1;
+      if (content) {
+        content.style.width = width / stretch + 'px';
+        content.style.transform = stretch === 1 ? '' : 'scaleX(' + stretch + ')';
+      }
+    }
+    // Keep corner and edge hit areas distinct even for thin marks or a page zoomed out.
+    element.style.setProperty('--resize-out-x', Math.max(0, (24 - width) / 2) + 'px');
+    element.style.setProperty('--resize-out-y', Math.max(0, (24 - height) / 2) + 'px');
+    for (const handle of element.querySelectorAll('[data-handle]')) {
+      const key = handle.dataset.handle;
+      const direction = resizeHandles.find(([name]) => name === key);
+      if (!direction) continue;
+      const cursorAngle = Math.atan2(direction[2], direction[1]) * 180 / Math.PI + angle;
+      const octant = ((Math.round(cursorAngle / 45) % 4) + 4) % 4;
+      handle.style.cursor = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'][octant];
     }
     if (line) drawLine(element, mark, Math.max(1, width), Math.max(1, height), scale);
     if (mark.text) Object.assign(element.style, {
@@ -166,6 +196,85 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     placeActions();
     renderProperties();
   }
+  function syncSizeFields(mark) {
+    const g = geometry(mark);
+    for (const [key, value] of Object.entries({ width: g.width / g.scale, height: g.height / g.scale, font: mark.size })) {
+      const input = panel.querySelector('[data-object-dimension="' + key + '"]');
+      if (input) input.value = Math.round(value * 100) / 100;
+    }
+  }
+
+  function resizeObject(g, mark, dx, dy, event, useGrid) {
+    const { angle, width, height, scale } = g.bounds;
+    const [, sideX, sideY] = resizeHandles.find(([name]) => name === g.kind);
+    const rad = angle * Math.PI / 180;
+    const c = Math.cos(rad), s = Math.sin(rad);
+    const rotate = (x, y) => [x * c - y * s, x * s + y * c];
+    const lift = mark.type === 'text' ? mark.size * scale * 0.95 : height;
+    const image = mark.type === 'image' || mark.type === 'signature';
+    const typedSignature = hasText(mark) && mark.kind === 'signature';
+    const lockRatio = (image || typedSignature) && sideX && sideY && !event.shiftKey;
+    const [hx, hy] = rotate((sideX + 1) * width / 2, (sideY + 1) * height / 2 - lift);
+    if (useGrid && !event.altKey) {
+      const step = getState().gridStep || 5;
+      const start = documentPoint(g.x + hx, g.y + hy);
+      const raw = documentPoint(g.x + hx + dx, g.y + hy + dy);
+      const gridRound = value => Math.round(value / step) * step;
+      if (lockRatio || !sideX || !sideY) {
+        // A side (or a proportional corner) travels on a single vector. Snap to
+        // the nearest intersection of that vector and a grid line, rather than
+        // snapping both axes and making the opposite edge drift.
+        const direction = lockRatio ? rotate(width * sideX, height * sideY)
+          : rotate(sideX, sideY);
+        const target = documentPoint(g.x + hx + direction[0], g.y + hy + direction[1]);
+        const vector = target.map((value, axis) => value - start[axis]);
+        const length = Math.hypot(...vector);
+        const unit = vector.map(value => value / length);
+        const travel = unit.reduce((sum, value, axis) => sum + value * (raw[axis] - start[axis]), 0);
+        const snappedTravel = unit.map((value, axis) => {
+          if (Math.abs(value) < 1e-8) return Infinity;
+          return (gridRound(start[axis] + travel * value) - start[axis]) / value;
+        }).reduce((best, value) => Math.abs(value - travel) < Math.abs(best - travel) ? value : best, Infinity);
+        raw.splice(0, 2, ...start.map((value, axis) => value + snappedTravel * unit[axis]));
+      } else raw.splice(0, 2, ...raw.map(gridRound));
+      const snapped = screen(...raw);
+      dx = snapped[0] - g.x - hx;
+      dy = snapped[1] - g.y - hy;
+    }
+    const [localX, localY] = [dx * c + dy * s, -dx * s + dy * c];
+    let nextW = width + localX * sideX, nextH = height + localY * sideY;
+    if (lockRatio) {
+      const factor = clamp((nextW * width + nextH * height) / (width * width + height * height),
+        typedSignature ? 1 / mark.size : scale / Math.min(width, height),
+        typedSignature ? 500 / mark.size : Math.max(500 * scale / width, 1));
+      nextW = width * factor;
+      nextH = height * factor;
+    } else {
+      if (sideX) nextW = clamp(nextW, scale, Math.max(width, (isBox(mark) || hasText(mark) ? 2000 : 500) * scale));
+      if (sideY) {
+        const minSize = hasText(mark) ? height / mark.size : scale;
+        const maxSize = hasText(mark) ? height * 500 / mark.size : 2000 * scale;
+        nextH = clamp(nextH, minSize, Math.max(height, isBox(mark) ? 500 * scale : maxSize));
+      }
+    }
+    const growthY = nextH / height;
+    if (isBox(mark)) {
+      mark.width = nextW / scale;
+      mark.size = nextH / scale;
+    } else if (image) {
+      mark.size = nextW / scale;
+      mark.ratio = nextH / nextW;
+    } else if (hasText(mark)) {
+      mark.size *= growthY;
+      if (g.mark.textWidth) mark.textWidth = g.mark.textWidth * growthY;
+      mark.textScaleX = (g.mark.textScaleX || 1) * nextW / width / growthY;
+    }
+    const nextLift = mark.type === 'text' ? lift * growthY : nextH;
+    const shiftX = sideX < 0 ? width - nextW : 0;
+    const shiftY = (sideY < 0 ? height - nextH : 0) + nextLift - lift;
+    const [x, y] = rotate(shiftX, shiftY);
+    [mark.x, mark.y] = documentPoint(g.x + x, g.y + y);
+  }
   function begin(event, element, index) {
     if (event.button !== 0) return;
     const state = getState();
@@ -179,7 +288,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     const [x, y] = screen(mark.x, mark.y);
     const rect = canvas.getBoundingClientRect();
     gesture = {
-      index, mark, element, id: event.pointerId, x, y,
+      index, mark, element, id: event.pointerId, x, y, bounds: geometry(mark),
       startX: event.clientX, startY: event.clientY,
       origin: [rect.left + x, rect.top + y], kind: event.target.closest('[data-handle]')?.dataset.handle || 'move'
     };
@@ -197,25 +306,12 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       [mark.x, mark.y] = documentPoint(g.x + dx, g.y + dy);
       snap(mark, page.marks, g.index, useGrid && !event.altKey);
     } else if (g.kind === 'resize') {
-      const { angle, width, scale } = geometry(g.mark);
+      // Lines keep their existing length-only handle.
+      const { angle, width, scale } = g.bounds;
       const rad = angle * Math.PI / 180;
-      const along = dx * Math.cos(rad) + dy * Math.sin(rad);
-      const down = -dx * Math.sin(rad) + dy * Math.cos(rad);
-      let shift = 0;
-      if (isBox(mark)) {
-        mark.width = Math.max(1, Math.min(2000, (width + along) / scale));
-        mark.size = Math.max(1, Math.min(500, g.mark.size + down / scale));
-        shift = (mark.size - g.mark.size) * scale;
-      } else if (isLine(mark)) {
-        mark.width = Math.max(2, Math.min(3000, (width + along) / scale));
-      } else {
-        mark.size = Math.max(1, Math.min(500, g.mark.size * (width + along) / width));
-        if (g.mark.textWidth) mark.textWidth = g.mark.textWidth * mark.size / g.mark.size;
-        const tall = mark.type === 'image' || mark.type === 'signature' ? (g.mark.ratio || 1) : mark.type === 'stamp' ? 1.4 : 0.95;
-        shift = (mark.size - g.mark.size) * tall * scale;
-      }
-      // The anchor is the bottom-left of the object, so move it down by the growth to keep the top-left corner in place.
-      if (shift) [mark.x, mark.y] = documentPoint(g.x - shift * Math.sin(rad), g.y + shift * Math.cos(rad));
+      mark.width = clamp((width + dx * Math.cos(rad) + dy * Math.sin(rad)) / scale, 2, 3000);
+    } else if (g.kind !== 'rotate') {
+      resizeObject(g, mark, dx, dy, event, useGrid);
     } else {
       const [x, y] = g.origin;
       const start = Math.atan2(g.startY - y, g.startX - x);
@@ -225,6 +321,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     }
     g.next = mark;
     position(g.element, mark);
+    if (g.kind !== 'move' && g.kind !== 'rotate') syncSizeFields(mark);
   }
   function finish(event) {
     if (!gesture || event.pointerId !== gesture.id) return;
@@ -232,7 +329,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     gesture = undefined;
     showGuides();
     if (next && event.type === 'pointerup') replace(index, next);
-    else position(element, mark);
+    else { position(element, mark); syncSizeFields(mark); }
   }
   function replace(index, mark, keepProperties = false) {
     const { page } = getState();
@@ -334,7 +431,11 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       item.setAttribute('role', 'button');
       item.setAttribute('aria-pressed', String(i === index || !!getState().isSelected?.(i)));
       item.setAttribute('aria-label', markName(mark) + ' object');
-      if (mark.type === 'image' || mark.type === 'signature') {
+      if (mark.type === 'blur') {
+        const patch = document.createElement('canvas');
+        patch.setAttribute('aria-hidden', 'true');
+        item.append(patch);
+      } else if (mark.type === 'image' || mark.type === 'signature') {
         const image = new Image();
         image.alt = '';
         image.draggable = false;
@@ -342,6 +443,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
         item.append(image);
       } else if (mark.text) {
         const text = document.createElement('span');
+        text.className = 'object-text-content';
         text.textContent = mark.text;
         item.append(text);
       } else if (isLine(mark)) {
@@ -357,10 +459,13 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
         }
         item.append(svg);
       }
-      for (const [label, kind] of [['Resize object', 'resize'], ['Rotate object', 'rotate']]) {
+      const handles = isLine(mark) ? [['Resize object', 'resize']]
+        : resizeHandles.map(([kind, , , name]) => ['Resize from ' + name, kind]);
+      for (const [label, kind] of [...handles, ['Rotate object', 'rotate']]) {
         const handle = document.createElement('span');
         handle.dataset.handle = kind;
         handle.title = label;
+        handle.setAttribute('aria-hidden', 'true');
         item.append(handle);
       }
       position(item, mark);
@@ -380,11 +485,12 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     if (restoreFocus) layer.children[index]?.focus({ preventScroll: true });
   }
   function renderProperties() {
-    const { page, index } = getState();
+    const { page, index, tool } = getState();
     panel.replaceChildren();
     formatBar.replaceChildren();
     if (header) panel.append(header);
     const mark = page?.marks[index];
+    if (tool === 'blur' && mark?.type !== 'blur') panel.append(blurWarning());
     const objectList = document.body.hasAttribute('data-object-list');
     if (page?.marks.length && !objectList) {
       const choices = document.createElement('select');
@@ -440,6 +546,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
           if (!patch || latest.page?.id !== state.page.id || latest.page.marks[index] !== current) return;
           replace(index, { ...current, ...patch }, true);
           rememberStyle(current.type, patch);
+          if (hasText(current)) syncSizeFields({ ...current, ...patch });
           if (patch.text) {
             const option = panel.querySelector('select.object-choice')?.options[index + 1];
             if (option) option.textContent = (index + 1) + '. ' + markName({ ...current, ...patch });
@@ -482,6 +589,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
           const latest = getState();
           if (latest.page?.marks[index] !== current || latest.index !== index) return;
           replace(index, next, true);
+          if (hasText(current)) syncSizeFields(next);
         } catch (error) {
           report(error.message);
           select.value = String(current[key] ?? fallback);
@@ -522,30 +630,75 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     number('Y (pt)', 'y', {}, where);
     field('∠ (°)', 'number', Math.round(normalize(page.rotation - mark.rotation) * 100) / 100,
       input => ({ rotation: page.rotation - normalize(Number(input.value)) }), { step: 'any' }, where);
-    if (!hasText(mark)) {
-      const dims = grid('two');
-      if (box) {
-        number('W (pt)', 'width', { min: 1, max: 2000 }, dims);
-        number('H (pt)', 'size', { min: 1, max: 500 }, dims);
-      } else if (line) {
-        number('Length (pt)', 'width', { min: 2, max: 3000 }, dims, mark.size * 8);
-        number('Thickness (pt)', 'size', { min: 0.25, max: 500 }, dims);
-      } else {
-        number('W (pt)', 'size', { min: 1, max: 500 }, dims);
-        field('H (pt)', 'number', Math.round(mark.size * (mark.ratio || 1) * 100) / 100,
-          (input, current) => ({ size: Math.min(500, Number(input.value) / (current.ratio || 1)) }), { step: 'any', min: 1 }, dims);
-      }
+    const dims = grid('two');
+    let widthField, heightField;
+    if (box) {
+      widthField = number('W (pt)', 'width', { min: 1, max: 2000 }, dims);
+      heightField = number('H (pt)', 'size', { min: 1, max: 500 }, dims);
+    } else if (line) {
+      widthField = number('Length (pt)', 'width', { min: 2, max: 3000 }, dims, mark.size * 8);
+      heightField = number('Thickness (pt)', 'size', { min: 0.25, max: 500 }, dims);
+    } else if (hasText(mark)) {
+      const current = geometry(mark);
+      const value = n => Math.round(n * 100) / 100;
+      widthField = field('W (pt)', 'number', value(current.width / current.scale), (input, live) => {
+        const g = geometry(live);
+        return { textScaleX: (live.textScaleX || 1) * Number(input.value) * g.scale / g.width };
+      }, { step: 'any', min: 1, max: Math.max(2000, Math.ceil(current.width / current.scale)) }, dims);
+      heightField = field('H (pt)', 'number', value(current.height / current.scale), (input, live) => {
+        const g = geometry(live);
+        const size = clamp(live.size * Number(input.value) * g.scale / g.height, 1, 500);
+        return { size, textWidth: live.textWidth && live.textWidth * size / live.size,
+          textScaleX: (live.textScaleX || 1) * live.size / size };
+      }, { step: 'any', min: 1 }, dims);
+    } else {
+      widthField = field('W (pt)', 'number', Math.round(mark.size * 100) / 100,
+        (input, current) => ({ size: Number(input.value), ratio: current.size * (current.ratio || 1) / Number(input.value) }),
+        { step: 'any', min: 1, max: Math.max(500, Math.ceil(mark.size)) }, dims);
+      heightField = field('H (pt)', 'number', Math.round(mark.size * (mark.ratio || 1) * 100) / 100,
+        (input, current) => ({ ratio: Number(input.value) / current.size }), { step: 'any', min: 1 }, dims);
     }
+    widthField.dataset.objectDimension = 'width';
+    heightField.dataset.objectDimension = 'height';
 
     const colourLabel = mark.type === 'whiteout' ? 'Cover colour' : 'Colour';
     const colourValue = '#' + mark.color.map(value => Math.round(value * 255).toString(16).padStart(2, '0')).join('');
     const applyColour = input => ({ color: [1, 3, 5].map(i => parseInt(input.value.slice(i, i + 2), 16) / 255) });
-    const hasColour = mark.type !== 'image' && mark.type !== 'signature';
+    const hasColour = !['image', 'signature', 'blur'].includes(mark.type);
+    if (mark.type === 'blur') {
+      group('Cosmetic Blur');
+      const label = document.createElement('label');
+      label.className = 'pf-range';
+      const caption = document.createElement('span');
+      caption.textContent = 'Blur strength';
+      const readout = document.createElement('output');
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.min = 5; input.max = 100; input.step = 5; input.value = mark.strength ?? DEFAULT_BLUR;
+      input.disabled = Boolean(mark.locked);
+      input.setAttribute('aria-label', 'Blur strength (%)');
+      const showStrength = () => { readout.textContent = input.value + '%'; };
+      showStrength();
+      input.oninput = () => {
+        showStrength();
+        const patch = layer.children[index]?.querySelector('canvas');
+        const current = getState().page?.marks[index];
+        if (patch && current?.type === 'blur') paintBlur(patch, { ...current, strength: Number(input.value) }, canvas, getState().view);
+      };
+      input.onchange = () => {
+        const state = getState(), current = state.page?.marks[index];
+        if (state.index === index && current?.type === 'blur' && !current.locked) {
+          replace(index, { ...current, strength: Number(input.value) }, true);
+        }
+      };
+      label.append(caption, readout, input);
+      section.append(label, blurWarning());
+    }
     if (mark.text || hasColour || mark.type === 'rectangle' || mark.type === 'ellipse') group('Appearance');
     if (mark.text) {
       choice('Font', 'fontFamily', FONT_FAMILIES.map(font => [font, fontLabel(font)]), 'Helvetica', undefined, true);
       const format = grid('format');
-      number('Size (pt)', 'size', { min: 1, max: 500 }, format);
+      number('Size (pt)', 'size', { min: 1, max: 500 }, format).dataset.objectDimension = 'font';
       const toggles = createFormatToggles({
         get: () => flagsOf(getState().page?.marks[index] || mark),
         set: async change => {
@@ -555,7 +708,10 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
           const next = { ...current, fontStyle: styleOf(flags), underline: flags.underline, strike: flags.strike };
           try {
             next.textWidth = await validateText(next.text, next.size, objectFont(next));
-            if (getState().page?.marks[index] === current && getState().index === index) replace(index, next, true);
+            if (getState().page?.marks[index] === current && getState().index === index) {
+              replace(index, next, true);
+              syncSizeFields(next);
+            }
           } catch (error) { report(error.message); }
         }
       });

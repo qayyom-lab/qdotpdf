@@ -2,6 +2,13 @@
 
 This file is kept in the repository and is not published on qdotpdf.com (see `_config.yml`). Newest records come first. Records under "Historical records" were written when the product was called QPDF.Tools or PDFQ.Tools, and describe the build of that time.
 
+## Stage 1.23b checks (6 December 2026, offline)
+
+- Added Edit PDF page-rail management, clipboard paste, Save & Continue, eight resize handles, inline text tools and cosmetic Blur. Blur is an overlay, not redaction.
+- Chrome for Testing 151.0.7922.34 completed all six feature checks and 10/10 core Edit, Sign, Merge, Organize and Split tests with 150-page and rotated PDFs. No site console errors in those workflows. Desktop and phone-width checks included touch emulation.
+- Organize ⇄ Edit retained editable objects; browser session restore recovered unsaved work. The Windows launcher and Edge workflows were not verified here; Edge could not start due to an environment socket restriction.
+- This release was prepared for offline testing only. See the accompanying Stage 1.23b report for filenames, checks and limitations.
+
 ## Current status (Stage 1.22, 5 December 2026)
 
 **In the build:** 34 tools: Merge, Split, Edit PDF, Organize, Rotate, Extract, Delete Pages, Add Blank Pages, Compress, Crop, Resize, Page Numbers, Watermark, Sign, Fill Forms, Flatten, Protect, Unlock, Redact, OCR (English), Compare, Grayscale, Metadata, Booklet, Multiple Pages per Sheet, PDF to JPG/PNG/WebP/Text, and JPG/PNG/WebP/Images/Text to PDF. Shared progress panel for long jobs (`assets/stage-progress.js`). Edit PDF Objects list with edit, duplicate and delete actions (`assets/edit-object-list.js`). OCR has no page cap; files of 60 pages or more get a long-job note, and Cancel keeps completed pages.
@@ -181,3 +188,12 @@ Home heading gone; bold toggles true/false/true/false on consecutive clicks; Esc
 ## Stage 1.14–1.18 checks
 New-tool picker matches old tools; status colours verified (warn amber, error red); header note gone on all pages; stamp image fully inside its frame; stamp history keeps pictures only, signature history unchanged; home gap 112px → 46px; regression t2/t3/t5/t12/t19/t27/t31 pass.
 
+
+## Stage 1.23c (Claude, 6 Dec 2026)
+
+Built on Stage 1.23 (Claude part) plus ChatGPT's Stage 1.23b engine work, kept as delivered after review.
+
+- Fixed: the colour button no longer shows when the chosen tool has no colour (Blur, Image, Signature).
+- Fixed: the Blur warning no longer makes the bottom bar three lines tall; it stays in Properties.
+- Checked in headless Chromium, served both by a simple server and by a copy of the Windows launcher's request handling: all 55 pages open and accept a PDF with no console errors. Edit PDF: add text, paste text, Blur, page drag reorder, delete page, Save & Continue and Save Changes all give correct PDFs.
+- Not checked here: the Windows launcher itself, Edge, touch devices.

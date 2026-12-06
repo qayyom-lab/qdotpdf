@@ -1,8 +1,18 @@
-import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js';
+import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-23b';
+import { embedBlur } from './edit-blur.js?v=stage-1-23b';
 import { embedPdfFont } from './font-catalog.js';
 
 /** Writes one edit-layer object into a PDF page. Coordinates are PDF points; rotation turns about the object's origin. */
-export async function drawMark(document, target, mark, fonts) {
+export async function drawMark(document, target, mark, fonts, getBlurSource) {
+  if ((mark.type === 'text' || mark.type === 'stamp') && mark.textScaleX && mark.textScaleX !== 1) {
+    const r = mark.rotation * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+    target.pushOperators(PDFLib.pushGraphicsState(), PDFLib.concatTransformationMatrix(
+      c * mark.textScaleX, s * mark.textScaleX, -s, c, mark.x, mark.y));
+    try {
+      await drawMark(document, target, { ...mark, x: 0, y: 0, rotation: 0, textScaleX: 1 }, fonts);
+    } finally { target.pushOperators(PDFLib.popGraphicsState()); }
+    return;
+  }
   const color = PDFLib.rgb(...mark.color);
   const rotate = PDFLib.degrees(mark.rotation);
   const radians = mark.rotation * Math.PI / 180;
@@ -36,7 +46,11 @@ export async function drawMark(document, target, mark, fonts) {
     }
   } else if (mark.type === 'image' || mark.type === 'signature') {
     const image = mark.png ? await document.embedPng(mark.bytes) : await document.embedJpg(mark.bytes);
-    target.drawImage(image, { x, y, width: size, height: size * image.height / image.width, rotate });
+    target.drawImage(image, { x, y, width: size, height: size * (mark.ratio || image.height / image.width), rotate });
+  } else if (mark.type === 'blur') {
+    const { canvas, view } = await getBlurSource();
+    const image = await embedBlur(document, mark, canvas, view);
+    target.drawImage(image, { x, y, width: mark.width, height: size, rotate });
   } else if (isBox(mark)) {
     const width = mark.width ?? size * 4;
     const filled = mark.fill !== false || mark.type === 'whiteout' || mark.type === 'highlight';
