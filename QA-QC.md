@@ -211,3 +211,10 @@ Built on Stage 1.23 (Claude part) plus ChatGPT's Stage 1.23b engine work, kept a
 - The launcher writes `serve-log.txt` next to it (start time, port, missing files, errors) to help find any further problem.
 - Inline text toolbar shows the font size rounded to one decimal (was e.g. 38.981217391304355).
 - Not testable in the cloud: the PowerShell launcher itself. First real test is on Windows.
+
+## Stage 1.27b checks (6 December 2026, offline)
+- Edit PDF: with a shape, highlight, whiteout, blur, line, arrow, text or image selected, its formatting (style, colour, opacity, font, size, bold/italic, blur strength) and the Arrange icons sit in the bar above the page; Properties shows only position and size (with the aspect-ratio lock for images) and the Objects list fills the rest of the column.
+- Opacity, Filled/Outline and Duplicate from the top bar changed the selected ellipse; Replace selected image still swaps the picture (the Properties copy is gone).
+- Edit Text on an existing line shows the same small floating bar: Duplicate added a copy one line below and opened it for typing; Delete removed the line; forward, back and pin are greyed out. Changing only the size of a line in the top bar and clicking outside applied it.
+- At 1024 px the tool, Reset and Start Over labels hide (names on hover) and Quick save shows as an icon; checked at 700, 1024, 1280 and 1440 px.
+- Earlier 1.27 flows (click-outside apply, Esc, ratio lock, Rotate 90°, pin, Reset/Undo, Quick save, Organize round trip) re-run with no console errors. Sign, Organize and Merge load with no errors.

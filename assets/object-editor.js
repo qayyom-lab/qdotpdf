@@ -204,7 +204,8 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
   function syncSizeFields(mark) {
     const g = geometry(mark);
     for (const [key, value] of Object.entries({ width: g.width / g.scale, height: g.height / g.scale, font: mark.size })) {
-      const input = panel.querySelector('[data-object-dimension="' + key + '"]');
+      const input = panel.querySelector('[data-object-dimension="' + key + '"]')
+        || formatBar?.querySelector('[data-object-dimension="' + key + '"]');
       if (input) input.value = Math.round(value * 100) / 100;
     }
   }
@@ -539,13 +540,22 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       return;
     }
     let section = panel;
+    const refined = document.body.hasAttribute('data-edit-refined');
+    // Stage 1.27b: formatting and Arrange sit in the top bar; Properties keeps position and size only.
+    const docked = ['Appearance', 'Arrange', 'Cosmetic Blur'];
     function group(title) {
       section = document.createElement('section');
       section.className = 'prop-group';
       const label = document.createElement('h4');
       label.textContent = title;
       section.append(label);
-      panel.append(section);
+      if (refined && formatBar && docked.includes(title)) {
+        section.classList.add('format-group');
+        section.dataset.group = title.toLowerCase().replace(/\s+/g, '-');
+        formatBar.append(section);
+      } else panel.append(section);
+      // Text is edited on the page and an image is replaced from the top bar, so their Content boxes stay hidden.
+      if (refined && title === 'Content') section.hidden = true;
     }
     function grid(kind) {
       const row = document.createElement('div');
@@ -752,7 +762,8 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
         }
       };
       label.append(caption, readout, input);
-      section.append(label, blurWarning());
+      section.append(label);
+      (refined ? panel : section).append(blurWarning());
     }
     if (mark.text || hasColour || mark.type === 'rectangle' || mark.type === 'ellipse') group('Appearance');
     if (mark.text) {
@@ -795,7 +806,6 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     group('Arrange');
     const row = document.createElement('div');
     row.className = 'object-commands';
-    const refined = document.body.hasAttribute('data-edit-refined');
     if (refined) row.classList.add('icon-commands');
     for (const [label, name, glyph, disabled, tone] of [
       ['Bring forward', 'forward', 'forward', index === page.marks.length - 1, 'primary'],
