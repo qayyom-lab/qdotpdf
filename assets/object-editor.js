@@ -4,9 +4,12 @@ import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
 import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js';
 
 // Stage 1.23: the editor toolbar listens for this and uses the same style for the next object.
+// Stage 1.33: text formatting is remembered as a whole, so the next text matches this one.
+const textStyleOf = mark => ({ size: mark.size, fontFamily: mark.fontFamily, fontStyle: mark.fontStyle || 'regular',
+  underline: Boolean(mark.underline), strike: Boolean(mark.strike) });
 function rememberStyle(type, patch) {
   const detail = { type };
-  for (const key of ['color', 'fill', 'opacity', 'stroke']) if (key in patch) detail[key] = patch[key];
+  for (const key of ['color', 'fill', 'opacity', 'stroke', 'size', 'fontFamily', 'fontStyle', 'underline', 'strike']) if (key in patch) detail[key] = patch[key];
   if (Object.keys(detail).length > 1) document.dispatchEvent(new CustomEvent('qdot-style', { detail }));
 }
 function fillIcon(shape, filled) {
@@ -582,7 +585,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
           const latest = getState();
           if (!patch || latest.page?.id !== state.page.id || latest.page.marks[index] !== current) return;
           replace(index, { ...current, ...patch }, true);
-          rememberStyle(current.type, patch);
+          rememberStyle(current.type, current.type === 'text' && 'size' in patch ? { ...patch, ...textStyleOf({ ...current, ...patch }) } : patch);
           if (hasText(current) || pictureMark(current)) syncSizeFields({ ...current, ...patch });
           if (patch.text) {
             const option = panel.querySelector('select.object-choice')?.options[index + 1];
@@ -626,6 +629,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
           const latest = getState();
           if (latest.page?.marks[index] !== current || latest.index !== index) return;
           replace(index, next, true);
+          if (key === 'fontFamily') rememberStyle(current.type, textStyleOf(next));
           if (hasText(current)) syncSizeFields(next);
         } catch (error) {
           report(error.message);
@@ -781,6 +785,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
             next.textWidth = await validateText(next.text, next.size, objectFont(next));
             if (getState().page?.marks[index] === current && getState().index === index) {
               replace(index, next, true);
+              rememberStyle(current.type, textStyleOf(next));
               syncSizeFields(next);
             }
           } catch (error) { report(error.message); }

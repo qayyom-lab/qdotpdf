@@ -3,7 +3,7 @@ import { FONT_FAMILIES, fontLabel, previewFontFamily } from './font-catalog.js';
 
 const css = document.createElement('link');
 css.rel = 'stylesheet';
-css.href = new URL('./inline-text-format.css?v=stage-1-23b', import.meta.url);
+css.href = new URL('./inline-text-format.css?v=stage-1-33', import.meta.url);
 document.head.append(css);
 
 const toHex = color => '#' + color.map(channel => Math.round(channel * 255).toString(16).padStart(2, '0')).join('');
@@ -27,23 +27,18 @@ export function createInlineTextFormat({ form, entry, scroller, dock }) {
   for (const font of FONT_FAMILIES) family.add(new Option(fontLabel(font), font));
   family.onchange = () => patch({ fontFamily: family.value });
 
-  const sizes = document.createElement('span');
+  // Stage 1.33: the same number box with up/down arrows as the top bar, so the control looks the same while typing.
+  const sizes = document.createElement('input');
+  sizes.type = 'number';
   sizes.className = 'inline-format-size';
-  sizes.setAttribute('role', 'group');
-  sizes.setAttribute('aria-label', 'Font size');
-  const display = document.createElement('output');
-  display.setAttribute('aria-live', 'polite');
-  const step = delta => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = delta < 0 ? '−' : '+';
-    button.title = delta < 0 ? 'Decrease font size' : 'Increase font size';
-    button.setAttribute('aria-label', button.title);
-    button.onclick = () => patch({ size: clamp(Math.round((draft.size + delta) * 100) / 100, 1, 500) });
-    return button;
+  sizes.min = '1'; sizes.max = '500'; sizes.step = '1';
+  sizes.title = 'Font size (pt)';
+  sizes.setAttribute('aria-label', 'Font size (pt)');
+  sizes.oninput = () => {
+    const value = Number(sizes.value);
+    if (sizes.value.trim() && value >= 1 && value <= 500) patch({ size: Math.round(value * 100) / 100 }, true);
   };
-  const smaller = step(-1), larger = step(1);
-  sizes.append(smaller, display, larger);
+  sizes.onchange = () => { if (draft) sizes.value = String(Math.round(draft.size * 10) / 10); };
   const format = createFormatToggles({
     get: () => flagsOf(draft || {}),
     set: change => {
@@ -59,23 +54,20 @@ export function createInlineTextFormat({ form, entry, scroller, dock }) {
 
   // A mouse click on a command should not steal the caret. Keyboard and touch may focus controls normally.
   bar.addEventListener('mousedown', event => {
-    if (event.target.closest('.fmt-toggle, .inline-format-size button')) event.preventDefault();
+    if (event.target.closest('.fmt-toggle')) event.preventDefault();
   });
   bar.onclick = event => event.stopPropagation();
 
-  function patch(change) {
+  function patch(change, typingSize = false) {
     if (!draft || form.hidden) return;
     Object.assign(draft, change);
-    refresh();
+    refresh(typingSize);
   }
-  function refresh() {
+  function refresh(typingSize = false) {
     family.value = draft.fontFamily;
     color.value = toHex(draft.color);
-    display.value = String(Math.round(draft.size * 10) / 10);
-    display.setAttribute('aria-label', Math.round(draft.size * 10) / 10 + ' points');
-    // Do not remove keyboard focus if a click brought the size to its limit.
-    smaller.setAttribute('aria-disabled', String(draft.size <= 1));
-    larger.setAttribute('aria-disabled', String(draft.size >= 500));
+    // Leave the box alone while the person is typing a number into it.
+    if (!typingSize) sizes.value = String(Math.round(draft.size * 10) / 10);
     format.refresh();
     for (const button of format.element.querySelectorAll('.fmt-underline, .fmt-strike')) {
       button.hidden = draft.type === 'stamp'; // stamp renderer does not draw decorations

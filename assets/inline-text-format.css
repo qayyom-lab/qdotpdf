@@ -25,11 +25,10 @@
   border: 1px solid var(--line-input);
   border-radius: 6px;
 }
-#inline-text .inline-format-size {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--line-input);
-  border-radius: 8px;
+#inline-text .inline-format-size,
+.inline-text-format input.inline-format-size {
+  width: 80px; height: 26px; margin: 0; padding: 3px 5px; box-sizing: border-box;
+  border: 1px solid var(--line-input); border-radius: 6px; background: var(--surface, #fff); color: var(--ink, #111827); font-size: 13px;
 }
 #inline-text .inline-format-size output { min-width: 30px; padding: 0 2px; text-align: center; font-size: .75rem; }
 #inline-text .inline-text-format :is(.inline-format-size button, .fmt-toggle) {
