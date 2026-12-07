@@ -1,13 +1,13 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=119';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-27b';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-33';
 import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=1';
 import { createWorkLayout } from './work-layout.js?v=stage-1-27';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js';
-import { drawMark } from './mark-draw.js?v=stage-1-27b';
+import { drawMark } from './mark-draw.js?v=stage-1-33';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-27';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-23b';
@@ -15,7 +15,7 @@ import { removeTextInRegions, textRemains } from './text-removal.js';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-27';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-33';
 import { icon } from './icons.js?v=stage-1-27';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
 
@@ -52,6 +52,10 @@ const runCache = new WeakMap();
 const toolColors = { text: '#111827', stamp: '#c92a2a', rectangle: '#2563eb', ellipse: '#2563eb', line: '#e03131', arrow: '#e03131', highlight: '#ffe14d', whiteout: '#ffffff' };
 const userColors = {};
 // Stage 1.23: last colour, fill, opacity and line thickness per tool, kept for later objects, pages and visits.
+// Stage 1.33: Edit PDF text size and style for the current document (see openNewText).
+const DEFAULT_TEXT_SIZE = 11;
+const TEXT_KEYS = ['size', 'fontFamily', 'fontStyle', 'underline', 'strike'];
+let docText, stampSize = 20;
 const STYLE_KEY = 'qdotpdf-edit-style';
 const userStyle = (() => {
   try { return JSON.parse(localStorage.getItem(STYLE_KEY)) || {}; } catch { return {}; }
@@ -225,6 +229,7 @@ async function pdfView(bytes, job) {
   finally { job.signal.removeEventListener('abort', stop); }
 }
 async function loadFiles(files, firstSource = sourceCount) {
+  if (!pages.length) resetDocText();
   const incoming = [];
   const opened = [];
   let name;
@@ -1459,6 +1464,7 @@ function editAddedText(index) {
       if (style && style.color.some((channel, i) => channel !== mark.color[i])) {
         document.dispatchEvent(new CustomEvent('qdot-style', { detail: { type: mark.type, color: style.color } }));
       }
+      if (style && mark.type === 'text' && TEXT_KEYS.some(key => (style[key] ?? false) !== (mark[key] ?? false))) rememberDocText(style);
       selectedObject = index;
       await render();
       focusAfterTask = $('object-layer').children[index];
@@ -1653,7 +1659,8 @@ propHeader.className = 'prop-header';
 }
 const workLayout = createWorkLayout({ get: $, makeButton: button, chooseTool: chooseEditTool, setZoom: stepZoom });
 // Sign PDF shares the editor but keeps its own save controls.
-const quickSave = location.pathname.split('/').pop() === 'sign-pdf.html'
+// Stage 1.33: Edit PDF keeps only Finish & Download ("Back to Edit PDF" on the download page continues editing).
+const quickSave = location.pathname.split('/').pop() === 'sign-pdf.html' || refined
   ? null : button('Save & Continue', () => task(saveAndContinue));
 if (quickSave) {
   quickSave.id = 'edit-save-continue';
@@ -1730,6 +1737,8 @@ function chooseEditTool(tool) {
   if (style.fill !== undefined) $('shape-fill').value = style.fill ? 'fill' : 'outline';
   if (style.stroke) $('stroke').value = style.stroke;
   $('opacity').dispatchEvent(new Event('input'));
+  if (refined && tool === 'stamp') $('size').value = String(stampSize);
+  else if (refined && tool === 'text') showDocText();
   syncFillButtons();
   armed = tool !== 'select';
   $('inline-text').hidden = true;
@@ -1759,6 +1768,7 @@ const setupToggles = createFormatToggles({
     $('font-style').value = styleOf(next);
     $('font-underline').checked = next.underline;
     $('font-strike').checked = next.strike;
+    if (editTool === 'text') rememberDocText(textFields());
   }
 });
 setupToggles.state = () => ({ bold: /bold/i.test($('font-style').value), italic: /italic/i.test($('font-style').value),
@@ -2184,8 +2194,19 @@ $('color').oninput = () => saveStyle(editTool, { color: $('color').value });
 $('opacity').addEventListener('change', () => saveStyle(editTool, { opacity: Number($('opacity').value) }));
 $('stroke').addEventListener('change', () => { if (Number($('stroke').value) > 0) saveStyle(editTool, { stroke: Number($('stroke').value) }); });
 // Changes made in Properties become the style of the next object of that kind.
+if (refined) {
+  $('size').addEventListener('change', () => {
+    const value = Number($('size').value);
+    if (!(value >= 1 && value <= 500)) return;
+    if (editTool === 'stamp') stampSize = value;
+    else if (editTool === 'text') rememberDocText({ size: value });
+  });
+  $('font-family').addEventListener('change', () => { if (editTool === 'text') rememberDocText({ fontFamily: $('font-family').value }); });
+}
 document.addEventListener('qdot-style', event => {
   const { type, color, fill, opacity, stroke } = event.detail || {};
+  if (type === 'text' && TEXT_KEYS.some(key => event.detail[key] !== undefined)) rememberDocText(event.detail);
+  if (type === 'stamp' && event.detail.size >= 1) stampSize = event.detail.size;
   const patch = {};
   if (Array.isArray(color)) patch.color = '#' + color.map(value => Math.round(value * 255).toString(16).padStart(2, '0')).join('');
   if (typeof fill === 'boolean') patch.fill = fill;
@@ -2322,6 +2343,7 @@ paper.onclick = event => {
   const top = (event.clientY - rect.top) / rect.height;
   const point = viewport.convertToPdfPoint(left * viewport.width, top * viewport.height);
   if ($('tool').value === 'text') {
+    if (refined) { openNewText(left, top, rect, point); return; }
     openInline({
       left: left * rect.width, top: top * rect.height, title: 'Add',
       format: { ...newTextStyle(), size: Number($('size').value) || 20, color: parseColor($('color').value), type: 'text' },
@@ -2337,6 +2359,71 @@ paper.onclick = event => {
   }
   task(() => placeMark(point));
 };
+// Stage 1.33 (Edit PDF): new text starts at the size of the nearest line on the page, or 11 pt.
+// Once the person changes the size, font or style, that choice is used for the rest of this document.
+// A new file starts fresh. Stamps keep their own size.
+function textFields() {
+  return { ...newTextStyle(), size: Number($('size').value) || DEFAULT_TEXT_SIZE };
+}
+function rememberDocText(patch) {
+  if (!refined) return;
+  const next = { ...(docText || textFields()) };
+  for (const key of TEXT_KEYS) if (patch[key] !== undefined) next[key] = patch[key];
+  docText = next;
+  if (editTool === 'text') showDocText();
+}
+function showDocText() {
+  const style = docText || { size: DEFAULT_TEXT_SIZE, fontFamily: 'Helvetica', fontStyle: 'regular', underline: false, strike: false };
+  $('size').value = String(style.size);
+  if (FONT_FAMILIES.includes(style.fontFamily)) $('font-family').value = style.fontFamily;
+  $('font-style').value = style.fontStyle || 'regular';
+  $('font-underline').checked = Boolean(style.underline);
+  $('font-strike').checked = Boolean(style.strike);
+  setupToggles.refresh();
+}
+function resetDocText() {
+  if (!refined) return;
+  docText = undefined;
+  stampSize = 20;
+  if (editTool === 'stamp') $('size').value = String(stampSize); else showDocText();
+}
+async function nearbyTextSize(page, [x, y]) {
+  if (!page?.source) return;
+  try {
+    const runs = await pageRuns(page);
+    let best, distance = Infinity;
+    for (const run of runs) {
+      if (!(run.size > 0)) continue;
+      const radians = (run.rotation || 0) * Math.PI / 180, c = Math.cos(radians), s = Math.sin(radians);
+      // Distance from the click to the line, measured along and across the line's own direction.
+      const along = (x - run.x) * c + (y - run.y) * s, across = -(x - run.x) * s + (y - run.y) * c;
+      const outside = along < 0 ? -along : along > run.width ? along - run.width : 0;
+      const d = Math.hypot(outside, across - run.size * 0.35);
+      if (d < distance) { distance = d; best = run; }
+    }
+    return best && Math.min(72, Math.max(4, Math.round(best.size * 2) / 2));
+  } catch { return undefined; }
+}
+async function openNewText(left, top, rect, point) {
+  const page = activePage();
+  const size = docText?.size ?? (await nearbyTextSize(page, point)) ?? DEFAULT_TEXT_SIZE;
+  if (activePage() !== page || !inlineText.hidden || mode !== 'workspace' || $('tool').value !== 'text') return;
+  const start = { ...textFields(), ...(docText || {}), size };
+  openInline({
+    left: left * rect.width, top: top * rect.height, title: 'Add',
+    format: { ...start, color: parseColor($('color').value), type: 'text' },
+    locate: () => {
+      const [x, y] = viewport.convertToViewportPoint(...point);
+      // The click marks where the text line sits, so show the typing box exactly where the text will land.
+      const lift = (inlineFormatting.styling()?.size || size) * viewport.scale * paper.clientWidth / viewport.width * 0.95;
+      return { left: x * paper.clientWidth / viewport.width, top: y * paper.clientHeight / viewport.height - lift, width: 0 };
+    },
+    handler: async (value, style) => {
+      if (style && TEXT_KEYS.some(key => (style[key] ?? false) !== (start[key] ?? false))) rememberDocText(style);
+      await placeMark(point, value, style);
+    }
+  });
+}
 function cancelInlineText() {
   inlineText.hidden = true;
   const tool = document.querySelector('.edit-tool-row button[aria-pressed="true"]');
@@ -2692,7 +2779,7 @@ if (document.body.hasAttribute('data-editor-clipboard')) {
       } else {
         const text = payload.value.replace(/\r\n?/g, '\n').replace(/\t/g, '    ');
         if (text.length > 12000 || text.split('\n').length > 150) throw Error('This clipboard text is too long for one object. Paste it in smaller sections.');
-        const size = Number($('size').value);
+        const size = refined ? docText?.size ?? DEFAULT_TEXT_SIZE : Number($('size').value);
         if (!(size >= 1 && size <= 500)) throw Error('Enter a size between 1 and 500 points.');
         mark = { type:'text', text, size, rotation:page.rotation, fontFamily:$('font-family').value,
           fontStyle:$('font-style').value, underline:$('font-underline').checked, strike:$('font-strike').checked,

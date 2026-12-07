@@ -78,15 +78,14 @@ body[data-edit-refined] .inline-text-format-docked select {
   width: 150px; height: 32px; padding: 3px 6px; color: var(--ink); background: var(--surface);
   border: 1px solid var(--line-input, var(--line-2)); border-radius: 8px;
 }
-body[data-edit-refined] .inline-text-format-docked .inline-format-size {
-  display: inline-flex; align-items: center; height: 32px; border: 1px solid var(--line-input, var(--line-2)); border-radius: 8px; background: var(--surface);
+/* Stage 1.33: the same number box with up/down arrows as the Add Text top bar. */
+body[data-edit-refined] .inline-text-format-docked input.inline-format-size {
+  width: 80px; height: 26px; margin: 0; padding: 3px 5px; box-sizing: border-box;
+  border: 1px solid var(--line-input, var(--line-2)); border-radius: 6px; background: var(--surface); color: var(--ink); font-size: 13px;
 }
-body[data-edit-refined] .inline-text-format-docked .inline-format-size output { min-width: 34px; text-align: center; font-size: .8rem; }
-body[data-edit-refined] .inline-text-format-docked :is(.inline-format-size button, .fmt-toggle) {
+body[data-edit-refined] .inline-text-format-docked .fmt-toggle {
   width: 30px; height: 30px; padding: 0; background: var(--surface); color: var(--ink);
 }
-body[data-edit-refined] .inline-text-format-docked .inline-format-size button { border: 0; border-radius: 8px; font: 600 1rem/1 system-ui, sans-serif; }
-body[data-edit-refined] .inline-text-format-docked .inline-format-size button[aria-disabled="true"] { opacity: .5; cursor: default; }
 body[data-edit-refined] .inline-text-format-docked button[aria-pressed="true"] { background: var(--accent-soft-2, var(--accent-soft)); color: var(--accent-dark, var(--accent-ink)); }
 body[data-edit-refined] .inline-text-format-docked button:hover:not([aria-disabled="true"]):not([aria-pressed="true"]) { background: var(--hover); }
 body[data-edit-refined] .inline-text-format-docked .swatch-button { width: 40px; min-height: 32px; padding: 3px; }
