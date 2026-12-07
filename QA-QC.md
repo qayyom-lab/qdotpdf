@@ -218,3 +218,11 @@ Built on Stage 1.23 (Claude part) plus ChatGPT's Stage 1.23b engine work, kept a
 - Edit Text on an existing line shows the same small floating bar: Duplicate added a copy one line below and opened it for typing; Delete removed the line; forward, back and pin are greyed out. Changing only the size of a line in the top bar and clicking outside applied it.
 - At 1024 px the tool, Reset and Start Over labels hide (names on hover) and Quick save shows as an icon; checked at 700, 1024, 1280 and 1440 px.
 - Earlier 1.27 flows (click-outside apply, Esc, ratio lock, Rotate 90°, pin, Reset/Undo, Quick save, Organize round trip) re-run with no console errors. Sign, Organize and Merge load with no errors.
+
+## Stage 1.33 Edit PDF checks (7 December 2026, offline)
+- Quick save is gone from Edit PDF; Finish & Download remains, and "← Back to Edit PDF" on the download page returns with edits still editable.
+- Add Text starts at 11 pt in the top bar; clicking beside the sample's body text started the typing box at 12 pt (the nearby line's size).
+- Changing the size with the up/down arrows while typing kept the text open; the next text elsewhere on the page used the same size. Changing a selected text to Times bold made the next text Times bold at that text's size.
+- Start Over and opening the file again reset text to 11 pt Helvetica regular. Stamp kept 20 pt.
+- The font size box looks the same (number box with up/down arrows) before typing, while typing and for a selected text.
+- Earlier 1.27/1.27b flows re-run with no console errors; Sign, Organize and Merge load with no errors.

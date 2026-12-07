@@ -49,7 +49,7 @@
     if (!drop || drop.querySelector('.tool-drop-mark, .merge-drop-mark')) return;
     const mark = document.createElement('img');
     mark.className = 'tool-drop-mark';
-    mark.src = 'assets/brand/qdotpdf-mark.svg?v=2';
+    mark.src = 'assets/brand/qdotpdf-mark.svg?v=3';
     mark.alt = '';
     mark.setAttribute('aria-hidden', 'true');
     drop.prepend(mark);

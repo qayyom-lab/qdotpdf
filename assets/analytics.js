@@ -1,5 +1,6 @@
 /* QdotPDF Stage 1.24: privacy-first Google Analytics 4.
-   - Google's script is loaded only after the visitor presses Accept on the cookie notice.
+   - Google's script loads at most once per page, only with analytics permission.
+   - Revocation disables the Google tag on the current page and clears analytics cookies.
    - Consent Mode defaults are "denied"; Accept grants analytics_storage only. Ads storage,
      ad user data and ad personalisation stay denied, and Google signals are off.
    - Events carry only the tool name (taken from the page address). File names, page text,
@@ -20,6 +21,9 @@
   const toolName = isToolPage ? file : null;
   const cleanLocation = location.origin + location.pathname;
 
+  // Default off, even before queued consent commands reach the Google tag.
+  const disableKey = 'ga-disable-' + MEASUREMENT_ID;
+  window[disableKey] = true;
   window.dataLayer = window.dataLayer || [];
   function gtag() { window.dataLayer.push(arguments); }
   gtag('consent', 'default', {
@@ -37,11 +41,16 @@
   }
   function saveChoice(value) { try { localStorage.setItem(STORE_KEY, value); } catch {} }
 
-  let started = false;
+  let allowed = false;
+  let initialized = false;
   function start() {
-    if (started) return;
-    started = true;
+    if (allowed) return;
+    allowed = true;
+    window[disableKey] = false;
     gtag('consent', 'update', { analytics_storage: 'granted' });
+    // Re-allowing resumes measurement but does not repeat the initial page view.
+    if (initialized) return;
+    initialized = true;
     gtag('js', new Date());
     gtag('config', MEASUREMENT_ID, {
       page_location: cleanLocation,
@@ -61,8 +70,13 @@
   }
 
   function stop() {
-    if (!started) return;
-    gtag('consent', 'update', { analytics_storage: 'denied' });
+    // Flip the hard stop before updating consent; a loaded tag can otherwise
+    // send cookieless events even when analytics_storage is denied.
+    window[disableKey] = true;
+    if (allowed) {
+      allowed = false;
+      gtag('consent', 'update', { analytics_storage: 'denied' });
+    }
     // Remove Google Analytics cookies that were set on this domain.
     document.cookie.split(';').map(c => c.split('=')[0].trim()).filter(n => /^_ga/.test(n)).forEach(name => {
       const host = location.hostname;
@@ -71,13 +85,14 @@
       });
       document.cookie = name + '=; Max-Age=0; path=/';
     });
-    started = false;
   }
 
   // Only the tool name is ever attached to an event.
   const lastSent = {};
   function track(name) {
-    if (!started || !toolName) return;
+    if (!toolName) return;
+    syncFromStorage();
+    if (!allowed) return;
     const now = Date.now();
     if (lastSent[name] && now - lastSent[name] < 1500) return;
     lastSent[name] = now;
@@ -130,21 +145,19 @@
     return nativeClick.apply(this, arguments);
   };
 
-  // Cookie notice (Stage 1.28: short acknowledgement style, one OK button, decline under "Manage preferences").
+  // Cookie notice (Stage 1.33: Allow and Don't allow side by side; details under "More details").
   const CSS = '.qd-consent{position:fixed;left:16px;bottom:16px;z-index:1300;width:380px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:18px 20px 12px;border:1px solid var(--line,#dbe5e9);border-left:5px solid var(--brand-pop,#e58b1e);border-radius:16px;background:var(--surface,#fff);color:var(--ink,#102b3d);box-shadow:0 12px 34px var(--shadow,#102b3d2e);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}'
     + '.qd-consent h2{margin:0 0 6px;font-size:15.5px;font-weight:700;color:var(--ink,#102b3d)}.qd-consent p{margin:0 0 14px;color:var(--ink,#102b3d)}.qd-consent a{color:var(--accent-ink,#087c79);text-decoration:underline;text-underline-offset:2px}'
-    + '.qd-consent .qd-accept{display:inline-block;min-width:96px;height:32px;padding:0 22px;border:0;border-radius:10px;background:var(--accent,#0c8584);color:var(--on-brand,#fff);font:700 14px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}'
-    + '.qd-consent .qd-accept[hidden]{display:none}.qd-consent .qd-accept:hover{background:var(--accent-hover,#075f63)}'
     + '.qd-consent .qd-manage{display:block;margin:8px auto 0;padding:6px 8px;border:0;background:none;color:var(--accent-ink,#087c79);font:600 13.5px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}.qd-consent .qd-manage:hover{text-decoration:underline}'
-    + '.qd-consent .qd-prefs{margin:0 0 4px;padding-top:12px;border-top:1px solid var(--line,#dbe5e9)}.qd-consent .qd-prefs[hidden]{display:none}.qd-consent .qd-prefs p{margin:0 0 12px;font-size:13.5px}'
-    + '.qd-consent .qd-pref-actions{display:flex;gap:10px;justify-content:center}.qd-consent .qd-pref-actions button{flex:0 0 96px;height:32px;padding:0 10px;border-radius:10px;font:700 13.5px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}'
+    + '.qd-consent .qd-prefs{margin:12px 0 4px;padding-top:12px;border-top:1px solid var(--line,#dbe5e9)}.qd-consent .qd-prefs[hidden]{display:none}.qd-consent .qd-prefs p{margin:0 0 12px;font-size:13.5px}'
+    + '.qd-consent .qd-pref-actions{display:flex;gap:10px;justify-content:center;margin:0 0 2px}.qd-consent .qd-pref-actions button{flex:1 1 0;min-width:0;max-width:150px;height:32px;padding:0 10px;white-space:nowrap;border-radius:10px;font:700 13.5px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}'
     + '.qd-consent .qd-allow{border:0;background:var(--accent,#0c8584);color:var(--on-brand,#fff)}.qd-consent .qd-allow:hover{background:var(--accent-hover,#075f63)}.qd-consent .qd-decline{border:1.5px solid var(--accent,#0c8584);background:transparent;color:var(--ink,#102b3d)}.qd-consent .qd-decline:hover{background:var(--hover,#eaf3f4)}'
     + '.qd-consent button:focus-visible{outline:3px solid var(--brand-pop,#e58b1e);outline-offset:2px}'
-    + '@media(max-width:520px){.qd-consent{left:8px;right:8px;bottom:8px;width:auto;max-width:none}}@media print{.qd-consent{display:none}}';
+    + '@media(pointer:coarse){.qd-consent .qd-pref-actions button{height:40px}}@media(max-width:520px){.qd-consent{left:8px;right:8px;bottom:8px;width:auto;max-width:none}}@media print{.qd-consent{display:none}}';
 
   let banner = null;
   function showBanner() {
-    if (banner) { banner.querySelector('.qd-accept').focus(); return; }
+    if (banner) { banner.querySelector('.qd-allow').focus(); return; }
     if (!document.getElementById('qd-consent-css')) {
       const style = document.createElement('style');
       style.id = 'qd-consent-css';
@@ -158,21 +171,17 @@
     banner.innerHTML = '<h2>Help us improve QdotPDF</h2>'
       + '<p>Your files never leave your device. We use Google Analytics only to see which tools are used most. '
       + '<a href="privacy.html#cookies">Privacy Policy</a></p>'
-      + '<button type="button" class="qd-accept">OK</button>'
-      + '<div class="qd-prefs" hidden><p>Google Analytics only measures which tools are used, never your files or their contents. You can change your choice anytime via <a href="privacy.html#cookies" >Cookie settings</a>.</p>'
-      + '<div class="qd-pref-actions"><button type="button" class="qd-allow">Allow</button><button type="button" class="qd-decline">Don\'t allow</button></div></div>'
-      + '<button type="button" class="qd-manage" aria-expanded="false">Manage preferences</button>';
-    const grant = () => { saveChoice('granted'); hideBanner(); start(); };
-    banner.querySelector('.qd-accept').addEventListener('click', grant);
-    banner.querySelector('.qd-allow').addEventListener('click', grant);
-    banner.querySelector('.qd-decline').addEventListener('click', () => { saveChoice('denied'); hideBanner(); stop(); });
+      + '<div class="qd-pref-actions"><button type="button" class="qd-allow">Allow</button><button type="button" class="qd-decline">Don\'t allow</button></div>'
+      + '<div class="qd-prefs" id="qd-consent-details" hidden><p>Google Analytics only measures which tools are used, never your files or their contents. You can change your choice anytime via <a href="privacy.html#cookies" data-cookie-settings>Cookie settings</a> at the bottom of every page.</p></div>'
+      + '<button type="button" class="qd-manage" aria-expanded="false" aria-controls="qd-consent-details">More details</button>';
+    banner.querySelector('.qd-allow').addEventListener('click', () => choose('granted'));
+    banner.querySelector('.qd-decline').addEventListener('click', () => choose('denied'));
     const manage = banner.querySelector('.qd-manage'), prefs = banner.querySelector('.qd-prefs');
     manage.addEventListener('click', () => {
       const open = prefs.hidden;
       prefs.hidden = !open;
-      banner.querySelector('.qd-accept').hidden = open;
       manage.setAttribute('aria-expanded', String(open));
-      manage.textContent = open ? 'Hide preferences' : 'Manage preferences';
+      manage.textContent = open ? 'Hide details' : 'More details';
     });
     document.body.appendChild(banner);
   }
@@ -193,8 +202,33 @@
     });
   }
 
+  // Apply a choice made on this page and save it, so other open tabs follow it too.
+  function choose(value) {
+    saveChoice(value);
+    lastSaved = value;
+    hideBanner();
+    if (value === 'granted') start(); else stop();
+  }
+
+  // Follow the saved choice. Other tabs of this site change it through localStorage;
+  // the "storage" event tells this tab at once, and the checks below catch tabs that
+  // were asleep or restored from the back/forward cache. No reload is needed, and the
+  // tool on this page (and any open PDF job) is not touched.
+  let lastSaved = readChoice();
+  function syncFromStorage() {
+    const saved = readChoice();
+    if (saved === lastSaved) return;
+    lastSaved = saved;
+    if (saved) hideBanner();
+    if (saved === 'granted') start(); else stop();
+  }
+  window.addEventListener('storage', e => { if (e.key === STORE_KEY || e.key === null) syncFromStorage(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncFromStorage(); });
+  window.addEventListener('pageshow', e => { if (e.persisted) syncFromStorage(); });
+  window.addEventListener('focus', syncFromStorage);
+
   const choice = readChoice();
   if (choice === 'granted') start();
-  const ready = () => { addSettingsLink(); if (!choice) showBanner(); };
+  const ready = () => { addSettingsLink(); if (!readChoice()) showBanner(); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
 })();
