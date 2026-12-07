@@ -131,14 +131,14 @@
   };
 
   // Cookie notice (Stage 1.28: short acknowledgement style, one OK button, decline under "Manage preferences").
-  const CSS = '.qd-consent{position:fixed;left:16px;bottom:16px;z-index:1300;width:340px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:20px 22px 14px;border:1px solid var(--line,#dbe5e9);border-radius:22px;background:var(--surface,#fff);color:var(--ink,#102b3d);box-shadow:0 12px 34px var(--shadow,#102b3d2e);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}'
-    + '.qd-consent p{margin:0 0 14px;color:var(--ink,#102b3d)}.qd-consent a{color:inherit;text-decoration:underline;text-underline-offset:2px}'
-    + '.qd-consent .qd-accept{display:block;width:100%;min-height:40px;border:1px solid var(--line-2,#c6d6db);border-radius:10px;background:var(--surface,#fff);color:var(--ink,#102b3d);font:600 14px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}'
-    + '.qd-consent .qd-accept:hover{background:var(--hover,#eaf3f4)}'
-    + '.qd-consent .qd-manage{display:block;margin:8px auto 0;padding:6px 8px;border:0;background:none;color:var(--ink,#102b3d);font:500 13.5px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}.qd-consent .qd-manage:hover{text-decoration:underline}'
-    + '.qd-consent .qd-prefs{margin:4px 0 6px;padding-top:12px;border-top:1px solid var(--line,#dbe5e9)}.qd-consent .qd-prefs[hidden]{display:none}.qd-consent .qd-prefs p{margin:0 0 10px;font-size:13px;color:var(--ink-2,#51636f)}'
-    + '.qd-consent .qd-pref-actions{display:flex;gap:8px}.qd-consent .qd-pref-actions button{flex:1;min-height:36px;border-radius:10px;font:600 13.5px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}'
-    + '.qd-consent .qd-allow{border:0;background:var(--accent,#0c8584);color:var(--on-brand,#fff)}.qd-consent .qd-decline{border:1px solid var(--line-2,#c6d6db);background:transparent;color:var(--ink,#102b3d)}.qd-consent .qd-decline:hover{background:var(--hover,#eaf3f4)}'
+  const CSS = '.qd-consent{position:fixed;left:16px;bottom:16px;z-index:1300;width:380px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:18px 20px 12px;border:1px solid var(--line,#dbe5e9);border-left:5px solid var(--brand-pop,#e58b1e);border-radius:16px;background:var(--surface,#fff);color:var(--ink,#102b3d);box-shadow:0 12px 34px var(--shadow,#102b3d2e);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}'
+    + '.qd-consent h2{margin:0 0 6px;font-size:15.5px;font-weight:700;color:var(--ink,#102b3d)}.qd-consent p{margin:0 0 14px;color:var(--ink,#102b3d)}.qd-consent a{color:var(--accent-ink,#087c79);text-decoration:underline;text-underline-offset:2px}'
+    + '.qd-consent .qd-accept{display:inline-block;min-width:110px;min-height:40px;padding:0 26px;border:0;border-radius:10px;background:var(--accent,#0c8584);color:var(--on-brand,#fff);font:700 14.5px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}'
+    + '.qd-consent .qd-accept[hidden]{display:none}.qd-consent .qd-accept:hover{background:var(--accent-hover,#075f63)}'
+    + '.qd-consent .qd-manage{display:block;margin:8px auto 0;padding:6px 8px;border:0;background:none;color:var(--accent-ink,#087c79);font:600 13.5px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}.qd-consent .qd-manage:hover{text-decoration:underline}'
+    + '.qd-consent .qd-prefs{margin:0 0 4px;padding-top:12px;border-top:1px solid var(--line,#dbe5e9)}.qd-consent .qd-prefs[hidden]{display:none}.qd-consent .qd-prefs p{margin:0 0 12px;font-size:13.5px}'
+    + '.qd-consent .qd-pref-actions{display:flex;gap:10px;justify-content:center}.qd-consent .qd-pref-actions button{flex:1;max-width:150px;min-height:38px;border-radius:10px;font:700 14px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}'
+    + '.qd-consent .qd-allow{border:0;background:var(--accent,#0c8584);color:var(--on-brand,#fff)}.qd-consent .qd-allow:hover{background:var(--accent-hover,#075f63)}.qd-consent .qd-decline{border:1.5px solid var(--accent,#0c8584);background:transparent;color:var(--ink,#102b3d)}.qd-consent .qd-decline:hover{background:var(--hover,#eaf3f4)}'
     + '.qd-consent button:focus-visible{outline:3px solid var(--brand-pop,#e58b1e);outline-offset:2px}'
     + '@media(max-width:520px){.qd-consent{left:8px;right:8px;bottom:8px;width:auto;max-width:none}}@media print{.qd-consent{display:none}}';
 
@@ -155,10 +155,11 @@
     banner.className = 'qd-consent';
     banner.setAttribute('role', 'region');
     banner.setAttribute('aria-label', 'Cookie notice');
-    banner.innerHTML = '<p>We use Google Analytics to see which tools people use. Your files never leave your device. '
+    banner.innerHTML = '<h2>Help us improve QdotPDF</h2>'
+      + '<p>Your files never leave your device. We use Google Analytics only to see which tools are used most. '
       + '<a href="privacy.html#cookies">Privacy Policy</a></p>'
       + '<button type="button" class="qd-accept">OK</button>'
-      + '<div class="qd-prefs" hidden><p>Analytics cookies only count visits and tool use. You can change this any time from "Cookie settings" at the bottom of the page.</p>'
+      + '<div class="qd-prefs" hidden><p>Google Analytics only measures which tools are used, never your files or their contents. You can change your choice anytime via <a href="privacy.html#cookies" >Cookie settings</a>.</p>'
       + '<div class="qd-pref-actions"><button type="button" class="qd-allow">Allow</button><button type="button" class="qd-decline">Don\'t allow</button></div></div>'
       + '<button type="button" class="qd-manage" aria-expanded="false">Manage preferences</button>';
     const grant = () => { saveChoice('granted'); hideBanner(); start(); };
@@ -169,6 +170,7 @@
     manage.addEventListener('click', () => {
       const open = prefs.hidden;
       prefs.hidden = !open;
+      banner.querySelector('.qd-accept').hidden = open;
       manage.setAttribute('aria-expanded', String(open));
       manage.textContent = open ? 'Hide preferences' : 'Manage preferences';
     });
