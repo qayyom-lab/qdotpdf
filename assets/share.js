@@ -62,7 +62,7 @@
   const doCopy = async (url, btn) => {
     const ok = await copyText(url);
     toast(ok ? 'Link copied' : 'Could not copy. The link is ' + url);
-    if (ok && btn && btn.classList.contains('qs-btn')) {
+    if (ok && btn && (btn.classList.contains('qs-btn') || btn.classList.contains('qs-menu-item'))) {
       const label = btn.querySelector('.qs-label');
       if (label) { label.textContent = 'Copied'; btn.classList.add('qs-done'); setTimeout(() => { label.textContent = 'Copy link'; btn.classList.remove('qs-done'); }, 2000); }
     }
@@ -166,7 +166,44 @@
     brand.appendChild(wrap);
   };
 
+  /* E/F: "Share" pill next to the header theme switch (not on the Edit PDF workspace). */
+  const addHeaderPill = () => {
+    const existing = document.querySelector('.qs-pill-wrap');
+    if (existing) {
+      // The theme switch is added after page load; keep the pill on its right.
+      const later = document.querySelector('header .theme-switch');
+      if (later && existing.previousElementSibling !== later) { existing.classList.remove('qs-pill-solo'); later.after(existing); }
+      return;
+    }
+    if (document.body.hasAttribute('data-edit-refined') || /(?:^|\/)(?:edit-pdf|edit|workspace)\.html$/.test(location.pathname)) return;
+    const sw = document.querySelector('header .theme-switch');
+    const header = document.querySelector('body > header, header.home-header');
+    // Pages without a theme switch (guides, About, Privacy) get the pill on its own at the right.
+    if (!sw && (!header || document.readyState === 'loading')) return;
+    const url = pageUrl(), text = pageTitle();
+    const wrap = el('div', { class: 'qs-pill-wrap' });
+    const pill = el('button', { type: 'button', class: 'qs-pill', 'aria-haspopup': 'true', 'aria-expanded': 'false', title: 'Share this page' }, ICON.share + '<span>Share</span>');
+    const menu = el('div', { class: 'qs-menu', role: 'menu', hidden: '' });
+    menu.appendChild(el('div', { class: 'qs-menu-title' }, 'Share QdotPDF'));
+    buttons('pill', () => url, text).forEach(b => { b.className = 'qs-menu-item'; b.setAttribute('role', 'menuitem'); menu.appendChild(b); });
+    menu.appendChild(el('div', { class: 'qs-menu-note' }, 'Shares this page\'s link only, never your files.'));
+    const close = () => { menu.hidden = true; pill.setAttribute('aria-expanded', 'false'); pill.classList.remove('qs-on'); };
+    pill.addEventListener('click', e => {
+      e.stopPropagation();
+      if (nativeShare()) { openNative(url, text, text); return; }
+      const open = menu.hidden;
+      menu.hidden = !open; pill.setAttribute('aria-expanded', String(open)); pill.classList.toggle('qs-on', open);
+      if (open) { const first = menu.querySelector('.qs-menu-item'); if (first) first.focus({ preventScroll: true }); }
+    });
+    menu.addEventListener('click', e => { if (e.target.closest('.qs-menu-item')) setTimeout(close, 150); });
+    document.addEventListener('click', e => { if (!wrap.contains(e.target)) close(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { close(); pill.focus(); } });
+    wrap.appendChild(pill); wrap.appendChild(menu);
+    if (sw) sw.after(wrap); else { wrap.classList.add('qs-pill-solo'); header.appendChild(wrap); }
+  };
+
   const start = () => {
+    addHeaderPill();
     addFooter();
     addGuide();
     scanResults();
@@ -174,7 +211,7 @@
     let queued = false;
     new MutationObserver(() => {
       if (queued) return; queued = true;
-      requestAnimationFrame(() => { queued = false; scanResults(); });
+      requestAnimationFrame(() => { queued = false; scanResults(); addHeaderPill(); });
     }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
