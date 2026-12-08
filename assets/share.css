@@ -24,7 +24,7 @@
 .qs-foot{margin-top:12px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:13px;color:var(--ink-2,#5b6770)}
 .qs-foot .qs-foot-link{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:underline;background:none;border:0;padding:0;font:inherit;cursor:pointer;white-space:nowrap}
 .qs-foot .qs-foot-link svg{width:16px;height:16px}
-.qs-foot .qs-mini{display:inline-flex;gap:6px;margin-left:4px}
+.qs-foot .qs-mini{display:inline-flex;gap:6px;margin-left:0}
 .qs-foot .qs-mini a,.qs-foot .qs-mini button{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:rgba(127,127,127,.1);border:0;padding:0;cursor:pointer;filter:grayscale(1);opacity:.8}
 .qs-foot .qs-mini a:hover,.qs-foot .qs-mini button:hover{filter:none;opacity:1}
 .qs-foot .qs-mini svg{width:16px;height:16px}

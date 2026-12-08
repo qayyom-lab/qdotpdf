@@ -88,8 +88,15 @@ while ($listener.IsListening) {
       $file = Join-Path $root ($local.Replace('/', '\'))
       if (-not $safe -or -not (Test-Path -LiteralPath $file -PathType Leaf)) {
         $response.StatusCode = 404
-        $response.ContentType = 'text/plain'
-        $body = [System.Text.Encoding]::ASCII.GetBytes('Not found')
+        # Stage 1.35: show the branded "page not found" page, like the live site.
+        $notFoundPage = Join-Path $root '404.html'
+        if (Test-Path -LiteralPath $notFoundPage -PathType Leaf) {
+          $response.ContentType = 'text/html; charset=utf-8'
+          $body = [System.IO.File]::ReadAllBytes($notFoundPage)
+        } else {
+          $response.ContentType = 'text/plain'
+          $body = [System.Text.Encoding]::ASCII.GetBytes('Not found')
+        }
         Write-Log ('404 ' + $local)
       } else {
         $extension = [System.IO.Path]::GetExtension($file).ToLowerInvariant()

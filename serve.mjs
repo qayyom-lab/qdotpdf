@@ -15,6 +15,13 @@ const types = {
   '.json': 'application/json; charset=utf-8'
 };
 const port = Number(process.argv[2] || 8080);
+// Stage 1.35: missing pages get the branded 404 page, like the live site.
+const notFound = async response => {
+  try {
+    const page = await readFile(new URL('404.html', root));
+    response.writeHead(404, { 'Content-Type': types['.html'], 'X-Content-Type-Options': 'nosniff' }).end(page);
+  } catch { response.writeHead(404).end(); }
+};
 
 createServer(async (request, response) => {
   try {
@@ -22,7 +29,7 @@ createServer(async (request, response) => {
     const localPath = path === '/' ? 'index.html' : path.slice(1);
     if (!/^(?:[a-z0-9_-]+\/)*[a-z0-9_.-]+$/i.test(localPath) ||
         localPath.split('/').some(part => part.startsWith('.'))) {
-      response.writeHead(404).end();
+      await notFound(response);
       return;
     }
     const data = await readFile(new URL(localPath, root));
@@ -31,6 +38,6 @@ createServer(async (request, response) => {
       'X-Content-Type-Options': 'nosniff'
     }).end(data);
   } catch {
-    response.writeHead(404).end();
+    await notFound(response);
   }
 }).listen(port, '127.0.0.1', () => console.log('QdotPDF.com is available at http://127.0.0.1:' + port));

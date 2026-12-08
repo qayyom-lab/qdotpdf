@@ -1,0 +1,31 @@
+/* Homepage-only add-on: positioned results don't rearrange the tool grid. */
+.find-tool[hidden] {display:none}
+.find-tool { position:relative; z-index:4; width:min(540px, 100%); margin:0 auto 28px; color:var(--ink); text-align:left; }
+.find-tool label {display:block; margin:0 2px 8px; font-weight:750; font-size:.94rem}
+.find-tool-field {display:flex; align-items:center; gap:10px; min-height:49px; box-sizing:border-box; padding:0 7px 0 13px; border:1px solid var(--line-input); border-radius:13px; background:var(--surface); box-shadow:0 3px 13px color-mix(in srgb,var(--shadow-soft) 28%,transparent)}
+.find-tool-field:focus-within {border-color:var(--accent-ink); box-shadow:0 0 0 3px color-mix(in srgb,var(--accent-ink) 22%,transparent)}
+.find-tool-logo {width:24px;height:24px;object-fit:contain;flex:none}
+.find-tool input {flex:1; width:0; min-width:0; min-height:46px; border:0; padding:0; margin:0; outline:0; color:var(--ink); background:transparent; font:inherit; font-size:1rem; box-shadow:none}
+.find-tool input::placeholder {color:var(--ink-2);opacity:1}
+.find-tool-clear {border:0; border-radius:8px; flex:none; min-width:38px; min-height:38px; background:var(--surface-2); color:var(--ink); cursor:pointer; font-size:1.2rem; line-height:1}
+.find-tool-clear:hover {background:var(--hover)}
+.find-tool-clear:focus-visible {outline:2px solid var(--accent-ink);outline-offset:2px}
+.find-tool-dropdown {position:absolute; inset:calc(100% + 7px) 0 auto; border:1px solid var(--line-2); border-radius:13px; padding:7px 8px 8px; box-sizing:border-box; background:var(--surface); box-shadow:0 10px 26px var(--shadow-soft)}
+.find-tool-results {max-height:min(320px,40vh); overflow:auto; overscroll-behavior:contain}
+.find-tool-status {color:var(--ink-2);font-weight:700;font-size:.78rem;margin:3px 8px 6px}
+.find-tool-hit {display:flex;align-items:center; gap:11px; color:var(--ink); padding:8px; margin:0; border-radius:8px; text-decoration:none; min-height:48px}
+.find-tool-hit[aria-selected="true"],.find-tool-hit:hover {background:var(--accent-soft);color:var(--ink)}
+.find-tool-icon {display:grid; place-items:center; flex:none; width:36px;height:36px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;color:var(--accent-ink)}
+.find-tool-icon svg {width:30px;height:30px;display:block}
+.find-tool-copy {flex:1; min-width:0; overflow-wrap:anywhere; line-height:1.35}
+.find-tool-copy strong,.find-tool-copy small {display:block}
+.find-tool-copy small {color:var(--ink-2);font-size:.83rem;margin-top:2px}
+.find-tool-arrow {color:var(--accent-ink);flex:none}
+@media(max-width:600px){.find-tool {margin-bottom:22px} .find-tool-clear {min-width:42px;min-height:42px}}
+
+.find-tool-empty[hidden], .find-tool-office-note[hidden], .find-tool-results[hidden] {display:none}
+.find-tool-office-note {margin:0 8px 6px;color:var(--ink-2);font-size:.83rem}
+.find-tool-empty-links {display:flex;flex-wrap:wrap;gap:1px 14px;padding:0 8px 2px}
+.find-tool-empty-links a {display:inline-flex;align-items:center;min-height:42px;color:var(--accent-ink);font-size:.87rem;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.find-tool-empty-links a:focus-visible {outline:2px solid var(--accent-ink);outline-offset:2px;border-radius:4px}
+@media(max-width:600px){.find-tool-results {max-height:min(320px,40vh,var(--find-tool-list-room,320px))}}
