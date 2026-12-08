@@ -1,4 +1,4 @@
-/* QdotPDF Stage 1.34: share buttons.
+/* QdotPDF Stage 1.34/1.35: share buttons.
    Plain share links only: no third-party scripts, widgets or trackers.
    Shares a QdotPDF page link, never the user's file. */
 (() => {
@@ -21,6 +21,9 @@
 
   // The page's public address (from its canonical link), so shares from an offline copy still point to qdotpdf.com.
   const pageUrl = () => {
+    // A page can name the link to share (the 404 page shares the home page, not the broken address).
+    const own = document.body && document.body.getAttribute('data-share-url');
+    if (own && /^https:\/\/qdotpdf\.com\//.test(own)) return own;
     const c = document.querySelector('link[rel="canonical"]');
     const href = c && c.getAttribute('href');
     if (href && /^https:\/\//.test(href)) return href;
@@ -122,18 +125,10 @@
   /* B: guide and article pages. */
   const addGuide = () => {
     const main = document.querySelector('main.guide-main');
-    if (!main || main.querySelector('.qs-guide')) return;
+    if (!main || main.querySelector('.qs-end')) return;
     const isGuide = /how-to-/.test(location.pathname);
     const url = pageUrl(), text = pageTitle();
-    const row = el('div', { class: 'qs-guide', 'data-qdot-share': 'guide-top' });
-    row.appendChild(el('span', { class: 'qs-lbl' }, isGuide ? 'Share this guide' : 'Share this page'));
-    if (nativeShare()) {
-      const b = el('button', { type: 'button', class: 'qs-icon', 'aria-label': 'Share', title: 'Share' }, ICON.share);
-      b.addEventListener('click', () => openNative(url, text, text));
-      row.appendChild(b);
-    } else buttons('icon', () => url, text).forEach(b => row.appendChild(b));
-    const anchor = main.querySelector('.guide-cta') || main.querySelector('.static-lead') || main.querySelector('h1');
-    if (anchor) anchor.after(row);
+    // Stage 1.35: no share row at the top of guides (the header Share pill covers it); keep the box at the end.
 
     const end = el('div', { class: 'qs-end', 'data-qdot-share': 'guide-end' });
     end.appendChild(el('strong', {}, isGuide ? 'Found this guide useful? Send it to a colleague.' : 'Found this useful? Send it to a colleague.'));
@@ -154,13 +149,8 @@
     if (!brand || brand.querySelector('.qs-foot')) return;
     const text = 'QdotPDF: ' + BLURB;
     const wrap = el('div', { class: 'qs-foot', 'data-qdot-share': 'footer' });
-    const link = el('button', { type: 'button', class: 'qs-foot-link' }, ICON.share + '<span>Share QdotPDF</span>');
-    link.addEventListener('click', () => {
-      if (typeof navigator.share === 'function') openNative(SITE, text, 'QdotPDF');
-      else doCopy(SITE, null);
-    });
-    wrap.appendChild(link);
-    const mini = el('span', { class: 'qs-mini' });
+    // Stage 1.35: icons only, without the "Share QdotPDF" words.
+    const mini = el('span', { class: 'qs-mini', role: 'group', 'aria-label': 'Share QdotPDF' });
     buttons('mini', () => SITE, text).forEach(b => mini.appendChild(b));
     wrap.appendChild(mini);
     brand.appendChild(wrap);

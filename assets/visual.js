@@ -3082,7 +3082,7 @@ function askExit(callback) {
 }
 // The editor's Exit link is mounted only after a PDF opens.
 document.addEventListener('click', event => {
-  const link = event.target.closest?.('a[href="index.html"]');
+  const link = event.target.closest?.('a[href="index.html"], a[href="/"]');
   if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   askExit(() => location.assign(link.href));
