@@ -1,4 +1,4 @@
-import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-33';
+import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-37';
 import { embedBlur } from './edit-blur.js?v=stage-1-23b';
 import { embedPdfFont } from './font-catalog.js';
 

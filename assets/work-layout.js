@@ -1,5 +1,5 @@
 import { thumbnailZoom } from './thumbnail-zoom.js';
-import { icon } from './icons.js?v=stage-1-27';
+import { icon } from './icons.js?v=stage-1-37';
 export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   const $ = get;
   // Stage 1.27: Edit PDF layout (icon-only shapes, resizable page rail, header order).

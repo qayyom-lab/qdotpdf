@@ -1,22 +1,23 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=119';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-33';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-37';
 import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=1';
 import { createWorkLayout } from './work-layout.js?v=stage-1-27';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-36';
-import { drawMark } from './mark-draw.js?v=stage-1-33';
+import { drawMark } from './mark-draw.js?v=stage-1-37';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
-import { createMediaPanel } from './media-panel.js?v=stage-1-27';
+import { createMediaPanel } from './media-panel.js?v=stage-1-37';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-23b';
 import { removeTextInRegions, textRemains } from './text-removal.js';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
 import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-33';
-import { icon } from './icons.js?v=stage-1-27';
+import { icon } from './icons.js?v=stage-1-37';
+import { attachPen } from './pen-stroke.js?v=stage-1-37';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
 
 const $ = id => document.getElementById(id);
@@ -71,6 +72,7 @@ const sourceColors = [[209, 45], [168, 37], [278, 39], [31, 67], [334, 47], [105
 let focusAfterTask;
 let results = [], downloads = [], mergeOutputDownloaded = false;
 const thumbnails = new WeakMap();
+let previewGeneration = 0, previewNote, pagePen;
 const status = (message, important = false) => {
   $('status').textContent = message;
   $('status').dataset.important = String(important);
@@ -1143,6 +1145,7 @@ function refreshControls() {
 }
 async function render() {
   $('inline-text').hidden = true;
+  ++previewGeneration;
   refreshControls();
   if (mode === 'workspace' && !pages.some(page => page.id === active)) active = pages[0]?.id;
   const groups = blocks();
@@ -1160,29 +1163,74 @@ async function render() {
   // Paint the editor's active page before its thumbnail backlog; batch the rail
   // afterwards so the browser can report and draw each phase while staying responsive.
   const batch = 4;
+  const paintCard = async ({ page, card, canvas }) => {
+    try {
+      if (!thumbnails.has(page)) {
+        const thumbnail = document.createElement('canvas');
+        await paint(page, thumbnail, 180);
+        thumbnails.set(page, thumbnail);
+      }
+      const thumbnail = thumbnails.get(page);
+      canvas.width = thumbnail.width;
+      canvas.height = thumbnail.height;
+      canvas.closest('.thumbnail-preview')?.style.setProperty('--ar', thumbnail.width + ' / ' + thumbnail.height);
+      canvas.getContext('2d').drawImage(thumbnail, 0, 0);
+    } catch {
+      card.classList.add('preview-error');
+      failures++;
+    }
+    canvas.closest('.thumbnail-preview')?.classList.remove('preview-pending');
+  };
+  // Stage 1.37 (Edit PDF): editing starts as soon as the first page shows. The page list fills in
+  // behind it, with a small note in the corner, so a big file never locks the page.
+  if (refined && mode === 'workspace' && cards.length) {
+    const ready = cards.filter(item => thumbnails.has(item.page));
+    for (const item of ready) await paintCard(item);
+    const waiting = cards.filter(item => !thumbnails.has(item.page));
+    const generation = previewGeneration;
+    if (waiting.length) {
+      for (const item of waiting) item.canvas.closest('.thumbnail-preview')?.classList.add('preview-pending');
+      void fillPreviews(waiting, generation, paintCard, cards.length, ready.length);
+    } else backgroundNote();
+    return;
+  }
+  backgroundNote();
   for (let offset = 0; offset < cards.length; offset += batch) {
     toolProgress('Reading page ' + (offset + 1) + ' of ' + cards.length + '…', offset, cards.length);
     await stageYield();
-    await Promise.all(cards.slice(offset, offset + batch).map(async ({ page, card, canvas }) => {
-      try {
-        if (!thumbnails.has(page)) {
-          const thumbnail = document.createElement('canvas');
-          await paint(page, thumbnail, 180);
-          thumbnails.set(page, thumbnail);
-        }
-        const thumbnail = thumbnails.get(page);
-        canvas.width = thumbnail.width;
-        canvas.height = thumbnail.height;
-        canvas.closest('.thumbnail-preview')?.style.setProperty('--ar', thumbnail.width + ' / ' + thumbnail.height);
-        canvas.getContext('2d').drawImage(thumbnail, 0, 0);
-      } catch {
-        card.classList.add('preview-error');
-        failures++;
-      }
-    }));
+    await Promise.all(cards.slice(offset, offset + batch).map(paintCard));
   }
   if (mode !== 'workspace' || !cards.length) await renderEditor();
   if (failures) status(failures + ' thumbnails could not be rendered.');
+}
+// (previewGeneration and previewNote are declared near the top.)
+// The corner note for page previews still loading. With no arguments it is removed.
+function backgroundNote(done, total) {
+  if (done === undefined || done >= total) { previewNote?.remove(); previewNote = undefined; return; }
+  if (!previewNote) {
+    previewNote = document.createElement('section');
+    previewNote.className = 'preview-loading-note';
+    previewNote.setAttribute('aria-label', 'Page previews loading');
+    previewNote.innerHTML = '<strong>Loading page previews</strong><p role="status"><span></span> <b>You can start editing now.</b></p><progress></progress>';
+    document.body.append(previewNote);
+  }
+  previewNote.querySelector('span').textContent = 'Page ' + Math.max(1, done) + ' of ' + total + '.';
+  const bar = previewNote.querySelector('progress');
+  bar.max = total; bar.value = done;
+}
+async function fillPreviews(waiting, generation, paintCard, total, start) {
+  let done = start;
+  // Only show the note when the wait is long enough to notice.
+  const showNote = waiting.length > 8;
+  for (let offset = 0; offset < waiting.length; offset += 4) {
+    if (generation !== previewGeneration) return;
+    if (showNote) backgroundNote(done, total);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    if (generation !== previewGeneration) return;
+    await Promise.all(waiting.slice(offset, offset + 4).map(paintCard));
+    done += Math.min(4, waiting.length - offset);
+  }
+  if (generation === previewGeneration) backgroundNote();
 }
 function action(id, handler) {
   $(id).onclick = () => task(async () => {
@@ -1731,6 +1779,7 @@ const selectHint = () => refined
 let quickText = false;
 function chooseEditTool(tool) {
   quickText = false;
+  if (pagePen) pagePen.cancel();
   const changingBlur = tool === 'blur' || editTool === 'blur';
   $('status').dataset.important = 'false';
   if (tool === editTool && tool !== 'select') tool = 'select';
@@ -2133,6 +2182,7 @@ let dockedImagePane;
 const mediaPanel = createMediaPanel({
   colorInput: $('color'), hint: message => { $('editor-hint').textContent = message; },
   place: payload => task(() => insertPayload(payload)),
+  signOnPage: refined ? color => startPagePen(color) : undefined,
   // Stage 1.27: Upload image and Replace selected image sit in the top bar, so the page never jumps down.
   dockImage: refined ? pane => {
     dockedImagePane = pane;
@@ -2177,9 +2227,9 @@ function editorFields() {
     select: selectHint(),
     'existing-text': 'Click any text on the page to change it.',
     text: 'Click the page to type. Hover over existing text to edit it instead.',
-    image: 'Upload an image. It appears at its original size.',
-    signature: 'Draw, upload or type, then press Insert.',
-    stamp: 'Pick a stamp, then press Insert.',
+    image: refined ? 'Upload an image, or click the page to choose one and place it there.' : 'Upload an image. It appears at its original size.',
+    signature: refined ? 'Draw, upload or type, then click the page. Or use Sign on the page.' : 'Draw, upload or type, then press Insert.',
+    stamp: refined ? 'Pick a stamp, type your own or upload one, then click the page.' : 'Pick a stamp, then press Insert.',
     highlight: 'Drag across text to highlight it.',
     whiteout: 'Drag over anything you want to hide.',
     rectangle: 'Drag to draw a rectangle.',
@@ -2361,6 +2411,11 @@ paper.onclick = event => {
       },
       handler: (value, style) => placeMark(point, value, style)
     });
+    return;
+  }
+  // Stage 1.37: no picture chosen yet, so open the file picker and put the picture where the person clicked.
+  if (refined && $('tool').value === 'image' && !mediaPanel.hasImage()) {
+    mediaPanel.pickImage().then(payload => { if (payload) task(() => insertPayload(payload, point)); });
     return;
   }
   task(() => placeMark(point));
@@ -2733,14 +2788,91 @@ function mediaWidth(kind, info) {
   const cap = { image: viewport.width / viewport.scale * 0.8, signature: 180, stamp: 150 }[kind] ?? 200;
   return Math.max(24, Math.min(natural, cap));
 }
-async function insertPayload(payload, centre) {
+// Stage 1.37: sign straight onto the page with a mouse, pen or finger, as well as in the signature box.
+function startPagePen(color) {
+  if (pagePen || busy || !viewport || !activePage()) return;
+  const ratio = Math.max(2, window.devicePixelRatio || 1);
+  const canvas = document.createElement('canvas');
+  canvas.className = 'page-pen-layer';
+  canvas.width = Math.round(paper.clientWidth * ratio);
+  canvas.height = Math.round(paper.clientHeight * ratio);
+  Object.assign(canvas.style, { left: paper.offsetLeft + 'px', top: paper.offsetTop + 'px',
+    width: paper.clientWidth + 'px', height: paper.clientHeight + 'px' });
+  canvas.setAttribute('aria-label', 'Draw your signature on the page');
+  paperFrame.append(canvas);
+  const cssPerPoint = paper.clientWidth / (viewport.width / viewport.scale);
+  const bar = document.createElement('div');
+  bar.className = 'page-pen-bar';
+  bar.setAttribute('role', 'toolbar');
+  bar.setAttribute('aria-label', 'Sign on the page');
+  const note = document.createElement('span');
+  note.textContent = 'Sign on the page: draw with your mouse, pen or finger.';
+  const make = (label, cls, handler) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.textContent = label;
+    if (cls) item.className = cls;
+    item.onclick = handler;
+    return item;
+  };
+  const done = make('Done', 'btn btn-primary', () => finish());
+  done.disabled = true;
+  const control = attachPen(canvas, {
+    point: event => {
+      const rect = canvas.getBoundingClientRect();
+      return [(event.clientX - rect.left) * canvas.width / rect.width, (event.clientY - rect.top) * canvas.height / rect.height];
+    },
+    color: () => color, width: () => Math.max(2, 1.4 * cssPerPoint) * ratio, scale: ratio,
+    onChange: count => { done.disabled = !count; }
+  });
+  bar.append(note, make('Undo line', '', () => control.undo()), make('Clear', '', () => control.clear()),
+    make('Cancel', '', () => end()), done);
+  const area = documentScroll.getBoundingClientRect();
+  Object.assign(bar.style, { top: Math.max(8, area.top + 10) + 'px', left: area.left + area.width / 2 + 'px' });
+  document.body.append(bar);
+  const keys = event => { if (event.key === 'Escape') { event.preventDefault(); end(); } };
+  document.addEventListener('keydown', keys);
+  document.body.dataset.pagePen = 'on';
+  $('editor-hint').textContent = 'Draw your signature on the page, then press Done.';
+  function end() {
+    canvas.remove();
+    bar.remove();
+    document.removeEventListener('keydown', keys);
+    delete document.body.dataset.pagePen;
+    pagePen = undefined;
+  }
+  async function finish() {
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+    let x0 = canvas.width, y0 = canvas.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) {
+      if (data[(y * canvas.width + x) * 4 + 3] > 16) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 < 0) { end(); return; }
+    const pad = Math.round(2 * ratio);
+    x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad);
+    x1 = Math.min(canvas.width - 1, x1 + pad); y1 = Math.min(canvas.height - 1, y1 + pad);
+    const out = document.createElement('canvas');
+    out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+    out.getContext('2d').drawImage(canvas, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+    const blob = await new Promise(resolve => out.toBlob(resolve, 'image/png'));
+    // Where the drawing sits on the page, so the signature lands exactly where it was drawn.
+    const centre = viewport.convertToPdfPoint((x0 + out.width / 2) * viewport.width / canvas.width,
+      (y0 + out.height / 2) * viewport.height / canvas.height);
+    const width = out.width * viewport.width / canvas.width / viewport.scale;
+    end();
+    if (blob) task(() => insertPayload({ type: 'image', kind: 'signature', blob, label: 'Signature' }, centre, width));
+  }
+  pagePen = { cancel: end };
+}
+async function insertPayload(payload, centre, fixedWidth) {
   const page = activePage();
   if (!page || !viewport) return;
   const [cx, cy] = centre || visibleCenter();
   let mark, width, height;
   if (payload.type === 'image') {
     const info = await readImage(payload.blob);
-    const size = mediaWidth(payload.kind, info);
+    const size = fixedWidth || mediaWidth(payload.kind, info);
     mark = { type: payload.kind === 'signature' ? 'signature' : 'image', kind: payload.kind, label: payload.label,
       rotation: page.rotation, color: [0, 0, 0], ...info, size };
     width = size;
