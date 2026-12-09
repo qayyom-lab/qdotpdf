@@ -204,10 +204,16 @@ export function createMediaPanel({ place, hint, colorInput, dockImage, signOnPag
     },
     color: () => inkColor, width: () => 4.5
   });
-  const clear = h('button', { type: 'button', onclick: () => pen.clear() }, 'Clear');
-  const undoStroke = h('button', { type: 'button', onclick: () => pen.undo(), title: 'Remove the last line you drew' }, 'Undo line');
+  // Stage 1.37: a slim strip beside the box: ink colours (blue first), then Undo line, then Clear a little apart.
+  const iconButton = (glyph, label, onclick, cls = '') => {
+    const button = h('button', { type: 'button', class: 'media-strip-button ' + cls, title: label, 'aria-label': label, onclick });
+    button.innerHTML = icon(glyph, 15);
+    return button;
+  };
+  const undoStroke = iconButton('undo', 'Undo line', () => pen.undo());
+  const clear = iconButton('close', 'Clear', () => pen.clear(), 'media-strip-clear');
   const inkChoices = h('div', { class: 'media-inks', role: 'group', 'aria-label': 'Pen colour' });
-  for (const [hex, name] of INKS) {
+  for (const [hex, name] of [INKS[2], INKS[1], INKS[0]]) {
     const swatch = h('button', { type: 'button', class: 'ink', title: name, 'aria-label': name, 'aria-pressed': String(hex === inkColor), style: 'background:' + hex });
     swatch.onclick = () => { inkColor = hex; for (const s of inkChoices.children) s.setAttribute('aria-pressed', String(s === swatch)); };
     inkChoices.append(swatch);
@@ -215,21 +221,32 @@ export function createMediaPanel({ place, hint, colorInput, dockImage, signOnPag
   const [signUpload, signInput] = fileButton('Upload signature picture', 'image/*', file => signPicture.set(file));
   const typed = h('input', { type: 'text', class: 'media-text', placeholder: 'Type your name', maxlength: '40', 'aria-label': 'Typed signature' });
   const tabs = h('div', { class: 'segmented media-tabs', role: 'tablist' });
+  let signInsert;
   const tabPanes = {
-    draw: h('div', { class: 'media-pane' }, pad, h('div', { class: 'media-col' }, inkChoices, undoStroke, clear, ...(signOnPage ? [pagePenButton()] : []))),
+    draw: h('div', { class: 'media-pane media-draw' }, pad, h('div', { class: 'media-strip' }, inkChoices, undoStroke, clear)),
+    ...(signOnPage ? { page: h('div', { class: 'media-pane' }, h('div', { class: 'media-page-note' },
+      'Draw your signature straight on the page below.', h('br'), 'Press Done on the page when finished.')) } : {}),
     upload: h('div', { class: 'media-pane' }, signUpload, signInput, signPicture.box),
     type: h('div', { class: 'media-pane' }, typed)
   };
-  for (const [key, label] of [['draw', 'Draw'], ['upload', 'Upload'], ['type', 'Type']]) {
+  for (const [key, label] of [['draw', 'Draw'], ['upload', 'Upload'], ['type', 'Type'], ...(signOnPage ? [['page', 'On the page']] : [])]) {
     const tab = h('button', { type: 'button', role: 'tab', 'data-tab': key }, label);
-    tab.onclick = () => { state.tab = key; syncTabs(); };
+    if (key === 'page') tab.innerHTML = icon('signature', 15) + '<span>On the page</span>';
+    tab.onclick = () => {
+      state.tab = key;
+      syncTabs();
+      // "On the page": sign straight on the PDF; afterwards the panel goes back to Draw.
+      if (key === 'page') signOnPage(inkColor, () => { if (state.tab === 'page') { state.tab = 'draw'; syncTabs(); } });
+    };
     tabs.append(tab);
   }
   function syncTabs() {
     for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.tab === state.tab));
+    if (signInsert) signInsert.disabled = state.tab === 'page';
     for (const [key, pane] of Object.entries(tabPanes)) pane.hidden = key !== state.tab;
   }
-  panes.signature = h('div', { class: 'media-block' }, h('div', { class: 'media-row media-top' }, tabs, insertButton('Insert', 'signature')), ...Object.values(tabPanes));
+  signInsert = insertButton('Insert', 'signature');
+  panes.signature = h('div', { class: 'media-block media-sign' }, h('div', { class: 'media-row media-top' }, tabs, signInsert), ...Object.values(tabPanes));
 
   // Stamp
   const stampText = h('input', { type: 'text', class: 'media-text', maxlength: '40', placeholder: 'Type your own', 'aria-label': 'Stamp text' });
@@ -316,7 +333,7 @@ export function createMediaPanel({ place, hint, colorInput, dockImage, signOnPag
     }
     if (tool === 'signature') {
       if (state.tab === 'draw') {
-        if (!pen.count) throw Error('Draw your signature in the box first, or use Sign on the page.');
+        if (!pen.count) throw Error('Draw your signature in the box first, or choose On the page.');
         const { blob } = await prepare(await toBlob(cropCanvas(pad), 'image/png'));
         return { type: 'image', kind: 'signature', blob, label: 'Signature' };
       }
@@ -398,12 +415,6 @@ export function createMediaPanel({ place, hint, colorInput, dockImage, signOnPag
       input.addEventListener('cancel', () => resolve(null));
       input.click();
     });
-  }
-  function pagePenButton() {
-    const button = h('button', { type: 'button', class: 'media-page-pen', title: 'Draw your signature straight onto the page' });
-    button.innerHTML = icon('signature', 16) + '<span>Sign on the page</span>';
-    button.onclick = () => signOnPage(inkColor);
-    return button;
   }
   return { root, show, getPayload, remember, recentPayload, hasImage, pickImage };
 }

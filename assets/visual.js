@@ -2009,7 +2009,8 @@ const objectEditor = createObjectEditor({
       else if (editTool !== 'blur' && $('editor-hint').querySelector('.edit-blur-warning')) {
         $('editor-hint').textContent = selectHint();
       }
-    }, placing: armed, useGrid: $('snap-grid').checked, gridStep: Number($('grid-size').value) || 20 }),
+    // Stage 1.37: with Sign, Stamp, Image or Add Text on, objects already on the page can still be moved and resized.
+    }, placing: armed && !(refined && ['signature', 'stamp', 'image', 'text'].includes(editTool)), useGrid: $('snap-grid').checked, gridStep: Number($('grid-size').value) || 20 }),
   commit(marks, index, keepProperties) {
     if (busy || mode !== 'workspace') return;
     const page = activePage();
@@ -2188,7 +2189,7 @@ let dockedImagePane;
 const mediaPanel = createMediaPanel({
   colorInput: $('color'), hint: message => { $('editor-hint').textContent = message; },
   place: payload => task(() => insertPayload(payload)),
-  signOnPage: refined ? color => startPagePen(color) : undefined,
+  signOnPage: refined ? (color, onEnd) => startPagePen(color, onEnd) : undefined,
   // Stage 1.27: Upload image and Replace selected image sit in the top bar, so the page never jumps down.
   dockImage: refined ? pane => {
     dockedImagePane = pane;
@@ -2795,8 +2796,8 @@ function mediaWidth(kind, info) {
   return Math.max(24, Math.min(natural, cap));
 }
 // Stage 1.37: sign straight onto the page with a mouse, pen or finger, as well as in the signature box.
-function startPagePen(color) {
-  if (pagePen || busy || !viewport || !activePage()) return;
+function startPagePen(color, onEnd) {
+  if (pagePen || busy || !viewport || !activePage()) { onEnd?.(); return; }
   const ratio = Math.max(2, window.devicePixelRatio || 1);
   const canvas = document.createElement('canvas');
   canvas.className = 'page-pen-layer';
@@ -2846,6 +2847,7 @@ function startPagePen(color) {
     document.removeEventListener('keydown', keys);
     delete document.body.dataset.pagePen;
     pagePen = undefined;
+    onEnd?.();
   }
   async function finish() {
     const context = canvas.getContext('2d', { willReadFrequently: true });

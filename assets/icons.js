@@ -45,6 +45,7 @@ const paths = {
   pin: '<path d="M9 3.5h6l-1 6 3 3.5H7l3-3.5z"/><path d="M12 13v7.5"/>',
   unpin: '<path d="M9 3.5h6l-1 6 3 3.5H7l3-3.5z" opacity=".55"/><path d="M12 13v7.5M4 4l16 16"/>',
   'rotate-cw': '<path d="M4 15a8 8 0 0 1 16 0"/><path d="M16.5 12 20 15.5 23 12"/>',
+  close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   'rotate-ccw': '<path d="M20 15a8 8 0 0 0-16 0"/><path d="M7.5 12 4 15.5 1 12"/>',
   'start-over': '<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M12 11v6M9 14h6"/>',
   'ratio-lock': '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 018 0v3"/>',
