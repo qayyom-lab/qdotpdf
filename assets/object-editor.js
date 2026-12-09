@@ -1,4 +1,4 @@
-import { icon } from './icons.js?v=stage-1-27';
+import { icon } from './icons.js?v=stage-1-37';
 import { blurWarning, DEFAULT_BLUR, paintBlur } from './edit-blur.js?v=stage-1-23b';
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
 import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js';
@@ -44,6 +44,16 @@ const resizeHandles = [
   ['sw', -1, 1, 'bottom left'], ['w', -1, 0, 'left']
 ];
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+// Stage 1.37: position and size can be shown in inches, centimetres, millimetres or points (the PDF's own unit).
+const UNITS = { in: [72, 'in', 'Inches'], cm: [72 / 2.54, 'cm', 'Centimetres'], mm: [72 / 25.4, 'mm', 'Millimetres'], pt: [1, 'pt', 'Points'] };
+const UNIT_KEY = 'qdotpdf-edit-unit';
+function unitName() {
+  try { const saved = localStorage.getItem(UNIT_KEY); if (saved in UNITS) return saved; } catch { /* storage blocked */ }
+  return 'in';
+}
+const unitFactor = () => document.body.hasAttribute('data-edit-refined') ? UNITS[unitName()][0] : 1;
+const unitLabel = () => document.body.hasAttribute('data-edit-refined') ? UNITS[unitName()][1] : 'pt';
+const toUnit = pt => Math.round(pt / unitFactor() * (unitName() === 'pt' ? 100 : 1000)) / (unitName() === 'pt' ? 100 : 1000);
 // Stage 1.27: text never stretches (4 corners scale it evenly). Images and signatures keep their aspect ratio
 // unless it is unlocked in Properties; then all 8 handles return. Shapes always have 8 handles.
 const pictureMark = mark => mark.type === 'image' || mark.type === 'signature';
@@ -209,7 +219,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     for (const [key, value] of Object.entries({ width: g.width / g.scale, height: g.height / g.scale, font: mark.size })) {
       const input = panel.querySelector('[data-object-dimension="' + key + '"]')
         || formatBar?.querySelector('[data-object-dimension="' + key + '"]');
-      if (input) input.value = Math.round(value * 100) / 100;
+      if (input) input.value = input.dataset.unit ? toUnit(value) : Math.round(value * 100) / 100;
     }
   }
 
@@ -351,6 +361,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     if (!mark || (mark.locked && name !== 'lock')) return;
     if (name === 'lock') { replace(index, { ...mark, locked: !mark.locked }); return; }
     if (name === 'rotate') { replace(index, quarterTurn(mark)); return; }
+    if (name === 'rotate-left') { replace(index, quarterTurn(mark, -1)); return; }
     const marks = page.marks.slice();
     if (name === 'delete') { marks.splice(index, 1); commit(marks, -1); return; }
     if (name === 'duplicate') {
@@ -363,8 +374,8 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     [marks[index], marks[target]] = [marks[target], marks[index]];
     commit(marks, target);
   }
-  // Turn an object 90° clockwise about its centre.
-  function quarterTurn(mark) {
+  // Turn an object 90° clockwise (or, with direction -1, anticlockwise) about its centre.
+  function quarterTurn(mark, direction = 1) {
     const g = geometry(mark);
     const line = isLine(mark);
     const boxHeight = line ? Math.max(g.height, 12) : g.height;
@@ -375,8 +386,8 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     };
     const [ox, oy] = turn(g.angle, g.width / 2, boxHeight / 2 - lift);
     const [cx, cy] = [g.x + ox, g.y + oy];
-    const [nx, ny] = turn(g.angle + 90, g.width / 2, boxHeight / 2 - lift);
-    const next = { ...mark, rotation: normalize(mark.rotation - 90) };
+    const [nx, ny] = turn(g.angle + 90 * direction, g.width / 2, boxHeight / 2 - lift);
+    const next = { ...mark, rotation: normalize(mark.rotation - 90 * direction) };
     [next.x, next.y] = documentPoint(cx - nx, cy - ny);
     return next;
   }
@@ -566,8 +577,19 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       section.append(row);
       return row;
     }
-    function field(label, type, value, apply, limits, container) {
+    function field(label, type, value, apply, limits = {}, container) {
       container ??= section;
+      // Fields marked _unit show their value in the chosen unit; the apply functions still work in points.
+      const { _unit: unit, ...rest } = limits;
+      limits = rest;
+      if (unit) {
+        const factor = unitFactor();
+        label = label.replace('(pt)', '(' + unitLabel() + ')');
+        value = toUnit(Number(value));
+        for (const key of ['min', 'max']) if (limits[key] !== undefined) limits = { ...limits, [key]: Math.round(limits[key] / factor * 1000) / 1000 };
+        const applyPoints = apply;
+        apply = (input, current) => applyPoints({ value: String(Number(input.value) * factor), files: input.files }, current);
+      }
       const wrapper = document.createElement('label');
       wrapper.className = 'pf' + (type === 'color' ? ' pf-colour' : '') + (type === 'file' ? ' pf-file' : '');
       const input = document.createElement(type === 'textarea' ? 'textarea' : 'input');
@@ -575,6 +597,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       if (type !== 'file') input.value = value;
       input.disabled = Boolean(mark.locked);
       Object.assign(input, limits);
+      if (unit) input.dataset.unit = '1';
       input.onchange = async () => {
         if (!input.checkValidity() || (type === 'number' && !input.value.trim())) { input.value = value; return; }
         const state = getState();
@@ -666,18 +689,35 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     }
 
     group('Position & size');
+    if (refined) {
+      const units = document.createElement('label');
+      units.className = 'pf unit-choice';
+      const caption = document.createElement('span');
+      caption.textContent = 'Units';
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', 'Units for position and size');
+      for (const [key, [, short, name]] of Object.entries(UNITS)) select.add(new Option(name + ' (' + short + ')', key));
+      select.value = unitName();
+      select.onchange = () => {
+        try { localStorage.setItem(UNIT_KEY, select.value); } catch { /* storage blocked */ }
+        renderProperties();
+        panel.querySelector('.unit-choice select')?.focus();
+      };
+      units.append(caption, select);
+      section.append(units);
+    }
     const where = grid('three');
-    number('X (pt)', 'x', {}, where);
-    number('Y (pt)', 'y', {}, where);
+    number('X (pt)', 'x', { _unit: true }, where);
+    number('Y (pt)', 'y', { _unit: true }, where);
     field('∠ (°)', 'number', Math.round(normalize(page.rotation - mark.rotation) * 100) / 100,
       input => ({ rotation: page.rotation - normalize(Number(input.value)) }), { step: 'any' }, where);
     const dims = grid('two');
     let widthField, heightField;
     if (box) {
-      widthField = number('W (pt)', 'width', { min: 1, max: 2000 }, dims);
-      heightField = number('H (pt)', 'size', { min: 1, max: 500 }, dims);
+      widthField = number('W (pt)', 'width', { min: 1, max: 2000, _unit: true }, dims);
+      heightField = number('H (pt)', 'size', { min: 1, max: 500, _unit: true }, dims);
     } else if (line) {
-      widthField = number('Length (pt)', 'width', { min: 2, max: 3000 }, dims, mark.size * 8);
+      widthField = number('Length (pt)', 'width', { min: 2, max: 3000, _unit: true }, dims, mark.size * 8);
       heightField = number('Thickness (pt)', 'size', { min: 0.25, max: 500 }, dims);
     } else if (hasText(mark)) {
       const current = geometry(mark);
@@ -685,20 +725,20 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       widthField = field('W (pt)', 'number', value(current.width / current.scale), (input, live) => {
         const g = geometry(live);
         return { textScaleX: (live.textScaleX || 1) * Number(input.value) * g.scale / g.width };
-      }, { step: 'any', min: 1, max: Math.max(2000, Math.ceil(current.width / current.scale)) }, dims);
+      }, { step: 'any', min: 1, max: Math.max(2000, Math.ceil(current.width / current.scale)), _unit: true }, dims);
       heightField = field('H (pt)', 'number', value(current.height / current.scale), (input, live) => {
         const g = geometry(live);
         const size = clamp(live.size * Number(input.value) * g.scale / g.height, 1, 500);
         return { size, textWidth: live.textWidth && live.textWidth * size / live.size,
           textScaleX: (live.textScaleX || 1) * live.size / size };
-      }, { step: 'any', min: 1 }, dims);
+      }, { step: 'any', min: 1, _unit: true }, dims);
     } else {
       // Locked aspect ratio: changing W also changes H (and the other way round), as in Office.
       widthField = field('W (pt)', 'number', Math.round(mark.size * 100) / 100,
         (input, current) => current.ratioFree
           ? { size: Number(input.value), ratio: current.size * (current.ratio || 1) / Number(input.value) }
           : { size: Number(input.value) },
-        { step: 'any', min: 1, max: Math.max(500, Math.ceil(mark.size)) }, dims);
+        { step: 'any', min: 1, max: Math.max(500, Math.ceil(mark.size)), _unit: true }, dims);
       if (pictureMark(mark)) {
         dims.classList.add('with-ratio-lock');
         const lock = document.createElement('button');
@@ -723,7 +763,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       heightField = field('H (pt)', 'number', Math.round(mark.size * (mark.ratio || 1) * 100) / 100,
         (input, current) => current.ratioFree || !pictureMark(current)
           ? { ratio: Number(input.value) / current.size }
-          : { size: Number(input.value) / (current.ratio || 1) }, { step: 'any', min: 1 }, dims);
+          : { size: Number(input.value) / (current.ratio || 1) }, { step: 'any', min: 1, _unit: true }, dims);
       if (pictureMark(mark)) {
         const note = document.createElement('small');
         note.className = 'prop-hint ratio-note';
@@ -815,7 +855,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     for (const [label, name, glyph, disabled, tone] of [
       ['Bring forward', 'forward', 'forward', index === page.marks.length - 1, 'primary'],
       ['Send backward', 'backward', 'backward', index === 0, ''], ['Duplicate', 'duplicate', 'duplicate', false, ''],
-      ...(refined ? [['Rotate 90°', 'rotate', 'rotate-cw', false, '']] : []),
+      ...(refined ? [['Rotate left 90°', 'rotate-left', 'rotate-ccw', false, ''], ['Rotate right 90°', 'rotate', 'rotate-cw', false, '']] : []),
       refined ? [mark.locked ? 'Unpin' : 'Pin in place', 'lock', 'pin', false, mark.locked ? 'active' : '']
         : ['Lock', 'lock', mark.locked ? 'lock' : 'unlock', false, mark.locked ? 'active' : ''],
       ['Delete', 'delete', 'delete', false, 'danger']

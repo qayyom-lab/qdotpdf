@@ -1,0 +1,52 @@
+/* Stage 1.37 (Edit PDF) */
+/* Image and Whiteout use the same plain crosshair as the shapes. */
+body[data-edit-tool='image'] #paper.armed, body[data-edit-tool='image'] #object-layer.placing,
+body[data-edit-tool='whiteout'] #paper.armed, body[data-edit-tool='whiteout'] #object-layer.placing { cursor: crosshair; }
+
+/* Stamp row blinks when the page is clicked before a stamp is chosen. */
+@keyframes qdot-blink { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 25%, 75% { box-shadow: 0 0 0 3px #e58b1e; background: #fff4e5; } 50% { box-shadow: 0 0 0 0 transparent; } }
+.media-row.stamp-row.media-blink { animation: qdot-blink 1.1s ease 1; border-radius: 10px; }
+
+/* Units choice in Properties */
+#properties .pf.unit-choice { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+#properties .pf.unit-choice span { flex: 0 0 auto; }
+#properties .pf.unit-choice select { flex: 1 1 auto; min-width: 0; }
+
+/* Page previews still loading */
+.thumbnail-preview.preview-pending { position: relative; }
+.thumbnail-preview.preview-pending::after { content: 'Loading…'; position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-2, #6b7c86); font-size: 12px; background: var(--surface-3, #eef2f4); border-radius: 4px; }
+.preview-loading-note { position: fixed; right: 24px; bottom: 56px; z-index: 1200; width: min(360px, calc(100vw - 32px)); box-sizing: border-box; padding: 14px 18px 16px; background: var(--surface, #fff); color: var(--ink, #102b3d); border: 1px solid var(--line, #dbe5e9); border-left: 5px solid var(--brand-pop, #e58b1e); border-radius: 14px; box-shadow: 0 12px 34px var(--shadow, #102b3d2e); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.preview-loading-note strong { font-size: 15px; }
+.preview-loading-note p { margin: 4px 0 10px; color: var(--ink-2, #3d5566); }
+.preview-loading-note p b { color: var(--accent-ink, #087b82); }
+.preview-loading-note progress { width: 100%; height: 8px; accent-color: var(--accent, #0b8a87); }
+
+/* Sign on the page */
+.page-pen-layer { position: absolute; z-index: 30; cursor: crosshair; touch-action: none; }
+.page-pen-bar { position: fixed; z-index: 1250; transform: translateX(-50%); display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: calc(100vw - 24px); padding: 8px 10px 8px 14px; background: var(--surface, #fff); color: var(--ink, #102b3d); border: 1px solid var(--line, #dbe5e9); border-radius: 12px; box-shadow: 0 10px 28px var(--shadow, #102b3d2e); font-size: 14px; }
+.page-pen-bar span { margin-right: 4px; font-weight: 600; }
+.page-pen-bar button { min-height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line-2, #cbd5e1); background: var(--surface, #fff); color: var(--ink, #102b3d); cursor: pointer; font: inherit; }
+.page-pen-bar button.btn-primary { background: var(--accent, #0b8a87); border-color: var(--accent, #0b8a87); color: #fff; font-weight: 600; }
+.page-pen-bar button:disabled { opacity: .5; cursor: not-allowed; }
+.media-page-pen { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Stage 1.37b: Sign panel. Insert right after the tabs, a wider box and a slim strip on its right edge. */
+.media-sign .media-top { gap: 10px; }
+.media-sign .media-tabs button { display: inline-flex; align-items: center; gap: 5px; }
+.media-sign .media-draw { flex-wrap: nowrap; align-items: stretch; gap: 6px; }
+.media-sign .media-pad { width: min(540px, calc(100vw - 120px)); }
+.media-strip { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 5px; border: 1px solid var(--line-2, #d5e0e5); border-radius: 10px; background: var(--surface, #fff); }
+.media-strip .media-inks { flex-direction: column; gap: 6px; }
+.media-strip .media-inks .ink { width: 18px; height: 18px; }
+.media-strip-button { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line-2, #cbd5e1); border-radius: 7px; background: var(--surface, #fff); color: var(--ink, #102b3d); }
+.media-strip-button:hover { border-color: var(--accent, #0b8a87); }
+.media-strip-clear { margin-top: 6px; }
+.media-page-note { width: min(540px, calc(100vw - 120px)); aspect-ratio: 720 / 220; display: grid; place-content: center; text-align: center; padding: 12px; box-sizing: border-box; border: 1.5px solid #9fd3cf; border-radius: 10px; background: #eaf6f5; color: #0b5f5c; font-weight: 500; }
+.media-sign .media-insert:disabled { opacity: .45; cursor: not-allowed; }
+/* Pen-shaped pointer while signing on the page, the same as in the signature box. */
+.page-pen-layer { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'><path d='M5 23l1.2-5L18.5 5.7a2.2 2.2 0 013.1 0l.7.7a2.2 2.2 0 010 3.1L10 21.8z' fill='%23fff' stroke='%23162338' stroke-width='1.6' stroke-linejoin='round'/><path d='M5 23l1.2-5 3.8 3.8z' fill='%23162338'/></svg>") 4 24, crosshair; }
+/* Objects on the page stay movable while Sign, Stamp, Image or Add Text is on; an empty spot still places a new one. */
+body[data-edit-refined][data-edit-tool='signature'] #object-layer.placing .edit-object,
+body[data-edit-refined][data-edit-tool='stamp'] #object-layer.placing .edit-object,
+body[data-edit-refined][data-edit-tool='image'] #object-layer.placing .edit-object,
+body[data-edit-refined][data-edit-tool='text'] #object-layer.placing .edit-object { pointer-events: auto; cursor: move; }

@@ -1,5 +1,6 @@
 // Image, signature and stamp panel: upload, draw, type, recent history (kept only in this browser).
-import { icon } from './icons.js?v=stage-1-27';
+import { icon } from './icons.js?v=stage-1-37';
+import { attachPen } from './pen-stroke.js?v=stage-1-37';
 
 const KEY = 'qpdf-recent-v1';
 const MAX_RECENT = 5;
@@ -129,9 +130,11 @@ async function thumbnail(blob, maxSide) {
 async function dataUrlBlob(url) { return (await fetch(url)).blob(); }
 
 // ---- the panel -----------------------------------------------------------
-export function createMediaPanel({ place, hint, colorInput, dockImage }) {
+export function createMediaPanel({ place, hint, colorInput, dockImage, signOnPage }) {
   const root = h('section', { class: 'media-panel', hidden: true, 'aria-label': 'Insert picture, signature or stamp' });
-  const state = { image: null, upload: null, stampImage: null, tab: 'draw', stamp: STAMPS[0][0], tool: '' };
+  // Stage 1.37: no stamp is picked at the start. The last stamp chosen (ready-made, typed, uploaded or recent) is the one
+  // a click on the page places.
+  const state = { image: null, upload: null, stampImage: null, tab: 'draw', stamp: null, stampSource: null, stampRecent: null, tool: '' };
   const panes = {};
   const recentBoxes = {};
   let recent = loadRecent();
@@ -150,7 +153,10 @@ export function createMediaPanel({ place, hint, colorInput, dockImage }) {
   const insertButton = (label, tool) => {
     const control = h('button', { type: 'button', class: 'media-insert' });
     control.innerHTML = icon('check', 16) + '<span>' + label + '</span>';
-    control.onclick = () => run(async () => place(await getPayload(tool)));
+    control.onclick = () => run(async () => {
+      if (tool === 'stamp' && stampText.value.trim()) state.stampSource = 'text';
+      place(await getPayload(tool));
+    });
     return control;
   };
   // A chosen picture is shown on a chequered background so the person can see what "transparent" means.
@@ -189,25 +195,25 @@ export function createMediaPanel({ place, hint, colorInput, dockImage }) {
 
   // Signature: draw / upload / type
   const pad = h('canvas', { width: 720, height: 220, 'aria-label': 'Signature drawing area', class: 'media-pad' });
-  const ink = pad.getContext('2d');
-  let drawing = false, signed = false, inkColor = INKS[0][0];
-  const point = event => {
-    const rect = pad.getBoundingClientRect();
-    return [(event.clientX - rect.left) * pad.width / rect.width, (event.clientY - rect.top) * pad.height / rect.height];
+  // Stage 1.37: blue ink by default, and smoother lines.
+  let inkColor = INKS[2][0];
+  const pen = attachPen(pad, {
+    point: event => {
+      const rect = pad.getBoundingClientRect();
+      return [(event.clientX - rect.left) * pad.width / rect.width, (event.clientY - rect.top) * pad.height / rect.height];
+    },
+    color: () => inkColor, width: () => 4.5
+  });
+  // Stage 1.37: a slim strip beside the box: ink colours (blue first), then Undo line, then Clear a little apart.
+  const iconButton = (glyph, label, onclick, cls = '') => {
+    const button = h('button', { type: 'button', class: 'media-strip-button ' + cls, title: label, 'aria-label': label, onclick });
+    button.innerHTML = icon(glyph, 15);
+    return button;
   };
-  pad.onpointerdown = event => {
-    pad.setPointerCapture(event.pointerId);
-    drawing = true;
-    ink.strokeStyle = inkColor; ink.lineWidth = 4.5; ink.lineCap = 'round'; ink.lineJoin = 'round';
-    ink.beginPath(); const [x, y] = point(event); ink.moveTo(x, y); ink.lineTo(x + 0.01, y); ink.stroke();
-    signed = true;
-  };
-  pad.onpointermove = event => { if (!drawing) return; const [x, y] = point(event); ink.lineTo(x, y); ink.stroke(); };
-  pad.onpointerup = pad.onpointercancel = () => { drawing = false; };
-  const clearPad = () => { ink.clearRect(0, 0, pad.width, pad.height); signed = false; };
-  const clear = h('button', { type: 'button', onclick: clearPad }, 'Clear');
+  const undoStroke = iconButton('undo', 'Undo line', () => pen.undo());
+  const clear = iconButton('close', 'Clear', () => pen.clear(), 'media-strip-clear');
   const inkChoices = h('div', { class: 'media-inks', role: 'group', 'aria-label': 'Pen colour' });
-  for (const [hex, name] of INKS) {
+  for (const [hex, name] of [INKS[2], INKS[1], INKS[0]]) {
     const swatch = h('button', { type: 'button', class: 'ink', title: name, 'aria-label': name, 'aria-pressed': String(hex === inkColor), style: 'background:' + hex });
     swatch.onclick = () => { inkColor = hex; for (const s of inkChoices.children) s.setAttribute('aria-pressed', String(s === swatch)); };
     inkChoices.append(swatch);
@@ -215,44 +221,70 @@ export function createMediaPanel({ place, hint, colorInput, dockImage }) {
   const [signUpload, signInput] = fileButton('Upload signature picture', 'image/*', file => signPicture.set(file));
   const typed = h('input', { type: 'text', class: 'media-text', placeholder: 'Type your name', maxlength: '40', 'aria-label': 'Typed signature' });
   const tabs = h('div', { class: 'segmented media-tabs', role: 'tablist' });
+  let signInsert;
   const tabPanes = {
-    draw: h('div', { class: 'media-pane' }, pad, h('div', { class: 'media-col' }, inkChoices, clear)),
+    draw: h('div', { class: 'media-pane media-draw' }, pad, h('div', { class: 'media-strip' }, inkChoices, undoStroke, clear)),
+    ...(signOnPage ? { page: h('div', { class: 'media-pane' }, h('div', { class: 'media-page-note' },
+      'Draw your signature straight on the page below.', h('br'), 'Press Done on the page when finished.')) } : {}),
     upload: h('div', { class: 'media-pane' }, signUpload, signInput, signPicture.box),
     type: h('div', { class: 'media-pane' }, typed)
   };
-  for (const [key, label] of [['draw', 'Draw'], ['upload', 'Upload'], ['type', 'Type']]) {
+  for (const [key, label] of [['draw', 'Draw'], ['upload', 'Upload'], ['type', 'Type'], ...(signOnPage ? [['page', 'On the page']] : [])]) {
     const tab = h('button', { type: 'button', role: 'tab', 'data-tab': key }, label);
-    tab.onclick = () => { state.tab = key; syncTabs(); };
+    if (key === 'page') tab.innerHTML = icon('signature', 15) + '<span>On the page</span>';
+    tab.onclick = () => {
+      state.tab = key;
+      syncTabs();
+      // "On the page": sign straight on the PDF; afterwards the panel goes back to Draw.
+      if (key === 'page') signOnPage(inkColor, () => { if (state.tab === 'page') { state.tab = 'draw'; syncTabs(); } });
+    };
     tabs.append(tab);
   }
   function syncTabs() {
     for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.tab === state.tab));
+    if (signInsert) signInsert.disabled = state.tab === 'page';
     for (const [key, pane] of Object.entries(tabPanes)) pane.hidden = key !== state.tab;
   }
-  panes.signature = h('div', { class: 'media-block' }, h('div', { class: 'media-row media-top' }, tabs, insertButton('Insert', 'signature')), ...Object.values(tabPanes));
+  signInsert = insertButton('Insert', 'signature');
+  panes.signature = h('div', { class: 'media-block media-sign' }, h('div', { class: 'media-row media-top' }, tabs, signInsert), ...Object.values(tabPanes));
 
   // Stamp
-  const stampText = h('input', { type: 'text', class: 'media-text', maxlength: '40', placeholder: 'Enter your own', value: STAMPS[0][0], 'aria-label': 'Stamp text' });
+  const stampText = h('input', { type: 'text', class: 'media-text', maxlength: '40', placeholder: 'Type your own', 'aria-label': 'Stamp text' });
+  const pressChips = name => { for (const chip of chips.children) chip.setAttribute('aria-pressed', String(chip.dataset.stamp === name)); };
+  stampText.oninput = () => {
+    state.stamp = null;
+    pressChips(null);
+    state.stampSource = stampText.value.trim() ? 'text' : state.stampSource === 'text' ? null : state.stampSource;
+  };
   const chips = h('div', { class: 'media-chips', role: 'group', 'aria-label': 'Stamp presets' });
   const dateText = () => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   for (const [name, color] of STAMPS) {
-    const chip = h('button', { type: 'button', class: 'chip', style: 'color:' + color + ';border-color:' + color, 'aria-pressed': String(name === state.stamp) }, name === 'DATE' ? 'TODAY’S DATE' : name);
+    const chip = h('button', { type: 'button', class: 'chip', style: 'color:' + color + ';border-color:' + color, 'aria-pressed': 'false', 'data-stamp': name }, name === 'DATE' ? 'TODAY’S DATE' : name);
     chip.onclick = () => {
       state.stamp = name;
+      state.stampSource = 'text';
       stampText.value = name === 'DATE' ? dateText() : name;
       colorInput.value = color;
       colorInput.dispatchEvent(new Event('input'));
-      for (const other of chips.children) other.setAttribute('aria-pressed', String(other === chip));
+      pressChips(name);
+      hint('Stamp ready. Click the page where it should go.');
     };
     chips.append(chip);
   }
-  const [stampUpload, stampInput] = fileButton('Upload', 'image/*', file => stampPicture.set(file));
+  const [stampUpload, stampInput] = fileButton('Upload', 'image/*', async file => {
+    await stampPicture.set(file);
+    state.stampSource = 'picture';
+    state.stamp = null;
+    pressChips(null);
+    hint('Stamp picture ready. Click the page where it should go.');
+  });
   const insertPicture = h('button', { type: 'button', class: 'media-insert' });
   insertPicture.innerHTML = icon('check', 16) + '<span>Insert this picture</span>';
-  insertPicture.onclick = () => run(async () => place(await getPayload('stamp', true)));
+  insertPicture.onclick = () => run(async () => { state.stampSource = 'picture'; place(await getPayload('stamp', true)); });
   stampPicture.box.querySelector('.media-col').insertBefore(insertPicture, stampPicture.box.querySelector('.link'));
+  let stampRow;
   panes.stamp = h('div', { class: 'media-block' },
-    h('div', { class: 'media-row stamp-row' }, h('span', { class: 'media-line-title' }, 'Stamps'), chips,
+    stampRow = h('div', { class: 'media-row stamp-row' }, h('span', { class: 'media-line-title' }, 'Stamps'), chips,
       stampText, insertButton('Insert', 'stamp'), stampUpload, stampInput),
     stampPicture.box);
 
@@ -277,7 +309,10 @@ export function createMediaPanel({ place, hint, colorInput, dockImage }) {
       };
       if (item.url) entry.append(h('img', { src: item.url, alt: '' }));
       else entry.append(h('span', { class: 'recent-text', style: 'color:' + item.color + ';font-style:' + (kind === 'signature' ? 'italic' : 'normal') }, item.text));
-      entry.onclick = () => run(async () => place(await payloadFromRecent(kind, item)));
+      entry.onclick = () => run(async () => {
+        if (kind === 'stamp') { state.stampSource = 'recent'; state.stampRecent = item; state.stamp = null; pressChips(null); }
+        place(await payloadFromRecent(kind, item));
+      });
       const del = h('button', { type: 'button', class: 'recent-del', title: 'Remove from recent', 'aria-label': 'Remove from recent' }, '×');
       del.onclick = () => { recent[kind] = (recent[kind] || []).filter(other => other.id !== item.id); storeRecent(recent); renderRecent(); };
       wrap.append(entry, del);
@@ -298,7 +333,7 @@ export function createMediaPanel({ place, hint, colorInput, dockImage }) {
     }
     if (tool === 'signature') {
       if (state.tab === 'draw') {
-        if (!signed) throw Error('Draw your signature in the box first.');
+        if (!pen.count) throw Error('Draw your signature in the box first, or choose On the page.');
         const { blob } = await prepare(await toBlob(cropCanvas(pad), 'image/png'));
         return { type: 'image', kind: 'signature', blob, label: 'Signature' };
       }
@@ -311,9 +346,17 @@ export function createMediaPanel({ place, hint, colorInput, dockImage }) {
       return { type: 'text', kind: 'signature', text: name, fontFamily: 'Times', fontStyle: 'italic', size: 30, color: hexToRgb(inkColor), label: 'Signature' };
     }
     if (tool === 'stamp') {
-      if (preferImage && stampPicture.blob()) return { type: 'image', kind: 'stamp', blob: stampPicture.blob(), label: 'Stamp' };
+      const source = preferImage ? 'picture' : state.stampSource;
+      if (source === 'picture' && stampPicture.blob()) return { type: 'image', kind: 'stamp', blob: stampPicture.blob(), label: 'Stamp' };
+      if (source === 'recent' && state.stampRecent) return payloadFromRecent('stamp', state.stampRecent);
       const text = stampText.value.trim();
-      if (!text) throw Error('Type the stamp text first.');
+      if (!text) {
+        // Nothing chosen yet: make the stamp row blink so the person sees where to start.
+        stampRow.classList.remove('media-blink');
+        void stampRow.offsetWidth;
+        stampRow.classList.add('media-blink');
+        throw Error('Pick a stamp, type your own or upload one first, then click the page.');
+      }
       return { type: 'stamp', kind: 'stamp', text, color: hexToRgb(colorInput.value), label: 'Stamp' };
     }
     throw Error('Choose an image, signature or stamp tool first.');
@@ -357,5 +400,21 @@ export function createMediaPanel({ place, hint, colorInput, dockImage }) {
     const item = (recent[kind] || []).find(other => other.id === id);
     return item ? payloadFromRecent(kind, item) : null;
   }
-  return { root, show, getPayload, remember, recentPayload };
+  // Stage 1.37: with the Image tool and no picture chosen yet, a click on the page opens the file picker.
+  const hasImage = () => Boolean(state.image);
+  function pickImage() {
+    return new Promise(resolve => {
+      const input = h('input', { type: 'file', accept: 'image/*' });
+      input.onchange = () => run(async () => {
+        const file = input.files[0];
+        if (!file) { resolve(null); return; }
+        state.image = (await prepare(file)).blob;
+        state.image.label = file.name;
+        resolve(await getPayload('image'));
+      });
+      input.addEventListener('cancel', () => resolve(null));
+      input.click();
+    });
+  }
+  return { root, show, getPayload, remember, recentPayload, hasImage, pickImage };
 }

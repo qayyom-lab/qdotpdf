@@ -8,7 +8,8 @@ export const moreTools = [
   ['pdf-metadata.html', 'Edit metadata'], ['pdf-to-jpg.html', 'PDF to JPG'], ['pdf-to-text.html', 'PDF to text']
 ];
 export function sendToTool(file, page) {
-  if (!moreTools.some(([target]) => target === page)) return Promise.reject(Error('Unknown tool.'));
+  // Stage 1.37: Edit PDF is also reachable, so other tools open the real Edit PDF page instead of an older built-in copy.
+  if (page !== 'edit-pdf.html' && !moreTools.some(([target]) => target === page)) return Promise.reject(Error('Unknown tool.'));
   return new Promise((resolve, reject) => {
     const open = indexedDB.open('qdotpdf-home-handoff', 1);
     open.onupgradeneeded = () => open.result.createObjectStore('handoff');
