@@ -6,7 +6,7 @@ import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=1';
 import { createWorkLayout } from './work-layout.js?v=stage-1-27';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
-import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js';
+import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-36';
 import { drawMark } from './mark-draw.js?v=stage-1-33';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-27';
@@ -1724,7 +1724,13 @@ function syncWorkLayout() {
   resetGroup.hidden = editor || !pages.length;
   editResetGroup.hidden = !editor;
 }
+// Stage 1.36: in Edit PDF, a double-click on the page edits existing text or starts new text there.
+const selectHint = () => refined
+  ? 'Double-click any text to edit it, or a blank spot to add text. Click an object to select it.'
+  : 'Select an object to edit it, or choose a tool above.';
+let quickText = false;
 function chooseEditTool(tool) {
+  quickText = false;
   const changingBlur = tool === 'blur' || editTool === 'blur';
   $('status').dataset.important = 'false';
   if (tool === editTool && tool !== 'select') tool = 'select';
@@ -1946,7 +1952,7 @@ const objectEditor = createObjectEditor({
       workLayout.tool(editTool, index !== -1);
       if (activePage()?.marks[index]?.type === 'blur') $('editor-hint').replaceChildren(blurWarning());
       else if (editTool !== 'blur' && $('editor-hint').querySelector('.edit-blur-warning')) {
-        $('editor-hint').textContent = 'Select an object to edit it, or choose a tool above.';
+        $('editor-hint').textContent = selectHint();
       }
     }, placing: armed, useGrid: $('snap-grid').checked, gridStep: Number($('grid-size').value) || 20 }),
   commit(marks, index, keepProperties) {
@@ -2168,7 +2174,7 @@ function editorFields() {
   $('color').hidden = inList(type, 'image', 'signature', 'blur');
   $('arm').textContent = type === 'text' ? 'Add text on page' : 'Place on page';
   $('editor-hint').textContent = {
-    select: 'Select an object to edit it, or choose a tool above.',
+    select: selectHint(),
     'existing-text': 'Click any text on the page to change it.',
     text: 'Click the page to type. Hover over existing text to edit it instead.',
     image: 'Upload an image. It appears at its original size.',
@@ -2359,6 +2365,42 @@ paper.onclick = event => {
   }
   task(() => placeMark(point));
 };
+function runAt(runs, [px, py]) {
+  let best, distance = Infinity;
+  for (const run of runs) {
+    const radians = (run.rotation || 0) * Math.PI / 180, c = Math.cos(radians), s = Math.sin(radians);
+    const along = (px - run.x) * c + (py - run.y) * s, up = -(px - run.x) * s + (py - run.y) * c;
+    if (along < -2 || along > run.width + 2 || up < -0.3 * run.size || up > run.size) continue;
+    const d = Math.abs(up - run.size * 0.35);
+    if (d < distance) { distance = d; best = run; }
+  }
+  return best;
+}
+if (refined) paper.addEventListener('dblclick', event => {
+  if (busy || !viewport || mode !== 'workspace' || editTool !== 'select' || !inlineText.hidden) return;
+  const page = activePage();
+  if (!page) return;
+  event.preventDefault();
+  const rect = paper.getBoundingClientRect();
+  const left = (event.clientX - rect.left) / rect.width;
+  const top = (event.clientY - rect.top) / rect.height;
+  const point = viewport.convertToPdfPoint(left * viewport.width, top * viewport.height);
+  // Not run as a task: a task locks the page while it runs, and the typing box must take focus at the end.
+  (async () => {
+    let run;
+    if (page.source) {
+      try {
+        const replaced = new Set(page.marks.map(mark => mark.from).filter(Boolean));
+        run = runAt((await pageRuns(page)).filter(item => !replaced.has(item.key)), point);
+      } catch { run = undefined; }
+    }
+    if (activePage() !== page || editTool !== 'select' || !inlineText.hidden) return;
+    if (run) { editRun(page, run); return; }
+    chooseEditTool('text');
+    quickText = true;
+    await openNewText(left, top, paper.getBoundingClientRect(), point);
+  })().catch(() => {});
+});
 // Stage 1.33 (Edit PDF): new text starts at the size of the nearest line on the page, or 11 pt.
 // Once the person changes the size, font or style, that choice is used for the rest of this document.
 // A new file starts fresh. Stamps keep their own size.
@@ -2426,6 +2468,8 @@ async function openNewText(left, top, rect, point) {
 }
 function cancelInlineText() {
   inlineText.hidden = true;
+  // A double-click that ends with nothing typed leaves nothing behind and goes back to normal mode.
+  if (quickText) chooseEditTool('select');
   const tool = document.querySelector('.edit-tool-row button[aria-pressed="true"]');
   const target = inlineReturnFocus?.isConnected && inlineReturnFocus !== document.body
     && inlineReturnFocus !== documentScroll ? inlineReturnFocus : tool || documentScroll;

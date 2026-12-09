@@ -29,8 +29,6 @@ body.qdot-compact-tool[data-mode='finish'] main {
   min-width: 0;
   overflow-wrap: anywhere;
   margin: 0;
-  padding-inline-start: 13px;
-  border-inline-start: 1px solid var(--line-2);
   font-size: clamp(1.15rem, 2.1vw, 1.6rem);
   line-height: 1.18;
 }

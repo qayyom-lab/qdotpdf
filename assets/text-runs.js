@@ -38,11 +38,23 @@ export async function readRuns(source, index, rotation) {
     let angle = Math.atan2(b, a) * 180 / Math.PI - rotation;
     angle = ((angle + 540) % 360) - 180;
     if (Math.abs(angle) > 3) continue;
+    // Stage 1.36: some PDFs (often Excel exports) pad cells with long runs of blank spaces, sometimes up to
+    // the page edge. Blank pieces are left out and padding is trimmed, so a line's box covers only its words.
+    const trimmed = item.str.trim();
+    if (!trimmed) continue;
+    const lead = item.str.length - item.str.trimStart().length;
+    const trail = item.str.length - item.str.trimEnd().length;
+    const space = Math.min(0.3 * size, item.width / item.str.length);
+    const width = Math.max(item.width / item.str.length, item.width - (lead + trail) * space);
+    const u = e * cos + f * sin + Math.min(lead * space, item.width - width);
     parts.push({
-      str: item.str, size, width: item.width, fontName: item.fontName,
-      u: e * cos + f * sin, v: -e * sin + f * cos
+      str: trimmed, size, width, fontName: item.fontName,
+      u, v: -e * sin + f * cos
     });
   }
+  // Never let a line reach past the edge of the page.
+  const [vx0, vy0, vx1, vy1] = page.view;
+  const pageEnd = Math.max(...[[vx0, vy0], [vx1, vy0], [vx0, vy1], [vx1, vy1]].map(([x, y]) => x * cos + y * sin));
   parts.sort((p, q) => q.v - p.v || p.u - q.u);
   const lines = [];
   for (const part of parts) {
@@ -77,6 +89,7 @@ export async function readRuns(source, index, rotation) {
     flush();
   }
   return runs.map(run => {
+    if (run.u + run.width > pageEnd) run.width = Math.max(run.size * 0.5, pageEnd - run.u);
     const x = run.u * cos - run.v * sin;
     const y = run.u * sin + run.v * cos;
     const font = fontInfo(page, styles, run.fontName);
