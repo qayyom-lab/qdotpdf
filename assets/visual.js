@@ -3,7 +3,7 @@ import { beginStageProgress, stageYield, checkStageCancel } from './stage-progre
 import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-37';
 import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js';
 import { sendToSplit } from './split-handoff.js';
-import { moreTools, sendToTool } from './continue-handoff.js?v=1';
+import { moreTools, sendToTool } from './continue-handoff.js?v=2';
 import { createWorkLayout } from './work-layout.js?v=stage-1-27';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-36';
@@ -1383,7 +1383,13 @@ function setMode(next) {
   armed = false;
   editorFields();
 }
-action('switch-tool', () => {
+action('switch-tool', async () => {
+  // Stage 1.37: "Edit PDF →" from another tool opens the real Edit PDF page with this document, not an older built-in editor.
+  if (mode !== 'workspace' && !refined && pages.length) {
+    const [file] = await generate(pages, false);
+    await sendToTool(file, 'edit-pdf.html');
+    return;
+  }
   setMode(mode === 'workspace' ? 'organize' : 'workspace');
   status('Working with the same document.');
 });
@@ -3064,6 +3070,8 @@ function showResults() {
     const output = results[Number(fileChoice.value)];
     if (toolChoice.value === 'split') { await sendToSplit(output); return; }
     if (toolChoice.value.endsWith('.html')) { await sendToTool(output, toolChoice.value); return; }
+    // Stage 1.37: from any other tool, Edit PDF opens on its own page (only that page has the current editor).
+    if (toolChoice.value === 'workspace' && !refined) { await sendToTool(output, 'edit-pdf.html'); return; }
     const { incoming, name } = await loadFiles([output], 0);
     setMode(toolChoice.value);
     pages = incoming;
