@@ -77,3 +77,6 @@ body.home .qd-logo{height:40px}
 .site-footer .sf-copy{grid-column:1/-1;margin:10px 0 0;font-size:12px;opacity:.7}
 @media(max-width:700px){.site-footer nav{gap:10px 32px}}
 @media(max-width:560px){.site-footer .sf-logo .qd-logo{height:45px}}
+/* Stage 1.39 fix: in-page links (e.g. "All tools ↓") stop below the sticky header instead of under it. */
+html{scroll-padding-top:84px}
+@media(max-width:600px){html{scroll-padding-top:70px}}
