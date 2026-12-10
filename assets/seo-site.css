@@ -60,3 +60,20 @@ body.home .qd-logo{height:40px}
 :root[data-theme='dark'] .qd-logo-dark{display:block}
 .edit-brand .qd-logo{height:30px}
 @media(max-width:560px){.qd-logo,body.home .qd-logo{height:30px}}
+/* Stage 1.39: footer with the logo (1.5x the header logo), link lists, Chrome extension button, copyright. */
+.site-footer .sf-logo{display:block;width:max-content;margin-bottom:4px}
+.site-footer .sf-logo .qd-logo{height:60px;width:auto}
+.site-footer .sf-brand>.sf-ext{order:2}
+.site-footer .sf-ext{display:inline-flex;align-items:center;gap:8px;margin-top:6px;font-weight:700;text-decoration:none;color:inherit;border:1.5px solid currentColor;border-radius:999px;padding:6px 12px 6px 8px;width:max-content}
+.site-footer .sf-ext:hover{text-decoration:none;background:rgba(10,151,159,.08)}
+.site-footer .sf-ext img{width:20px;height:20px}
+.site-footer nav{display:grid;gap:12px 40px;align-content:start;font-size:14px}
+.site-footer nav h2{margin:0 0 2px}
+.site-footer nav[aria-label="Popular tools"]{grid-template-columns:max-content max-content;grid-template-rows:auto repeat(5,auto);grid-auto-flow:column}
+.site-footer nav[aria-label="Popular tools"] h2{grid-column:1/-1;grid-row:1}
+.site-footer nav[aria-label="Popular tools"] h2~a:nth-of-type(-n+5){grid-column:1}
+.site-footer nav[aria-label="Popular tools"] h2~a:nth-of-type(n+6){grid-column:2}
+.site-footer .sf-all{font-weight:800}
+.site-footer .sf-copy{grid-column:1/-1;margin:10px 0 0;font-size:12px;opacity:.7}
+@media(max-width:700px){.site-footer nav{gap:10px 32px}}
+@media(max-width:560px){.site-footer .sf-logo .qd-logo{height:45px}}

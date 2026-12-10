@@ -55,14 +55,14 @@
   const norm = (value) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const ignored = new Set(['a', 'an', 'the', 'my', 'how', 'can', 'i', 'do', 'with', 'from', 'in', 'on']);
   const seen = new Set();
-  const cards = [...document.querySelectorAll('main .tool-group a.tool-card[href]')].flatMap((card) => {
+  const cards = [...document.querySelectorAll('main .tool-group a.tool-card[href], main .tool-group a.tool-link[href]')].flatMap((card) => {
     const href = card.getAttribute('href');
     if (!/^[a-z0-9-]+\.html$/.test(href) || seen.has(href)) return [];
     const name = card.querySelector('strong')?.textContent.trim();
     if (!name) return [];
     seen.add(href);
     const slug = href.slice(0,-5);
-    const description = card.querySelector('p')?.textContent.trim() || '';
+    const description = card.dataset.desc || card.querySelector('p')?.textContent.trim() || '';
     const title = norm(name), alias = norm(aliases[slug] || '');
     return [{card,href,slug,name,description,title,alias,titleWords:title.split(' '),aliasWords:alias.split(' '),words:norm(name+' '+slug+' '+description+' '+alias).split(' ')}];
   });
