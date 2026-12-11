@@ -127,3 +127,6 @@ a.b4-sub:focus-visible{outline:2px solid #ffc83d;outline-offset:2px}
 .dz-hold-x{margin-left:auto;width:36px;height:36px;border:0;border-radius:9px;background:rgba(255,255,255,.12);color:#fff;font-size:22px;cursor:pointer}
 [data-theme='dark'] .dz-card h2{color:#4fd0cc}
 
+.dz-group{margin:14px 0 8px;font-size:14px;font-weight:700;color:#102b3d}.dz-group:first-of-type{margin-top:4px}
+.dz-note{margin:8px 0 0;font-size:13px;color:#51636f}.dz-skip{color:#9a5a00}
+[data-theme='dark'] .dz-group{color:#e6f0f4}[data-theme='dark'] .dz-note{color:#b9cbd5}[data-theme='dark'] .dz-skip{color:#ffb04d}

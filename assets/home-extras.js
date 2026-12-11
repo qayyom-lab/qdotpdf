@@ -65,8 +65,19 @@
 
   /* ---------- Drop a file anywhere on the homepage ---------- */
   const PDF_TOOLS = ['edit-pdf.html', 'compress-pdf.html', 'sign-pdf.html', 'split-pdf.html', 'organize-pdf.html', 'rotate-pdf.html', 'protect-pdf.html', 'pdf-to-jpg.html'];
-  const MANY_PDF = ['merge-pdf.html', 'compress-pdf.html'];
-  const IMG = { 'image/jpeg': 'jpg-to-pdf.html', 'image/png': 'png-to-pdf.html', 'image/webp': 'webp-to-pdf.html' };
+  const IMG_TOOLS = ['images-to-pdf.html', 'jpg-to-pdf.html', 'png-to-pdf.html', 'webp-to-pdf.html'];
+  const isPdf = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+  const isImg = (f) => /^image\/(jpeg|png|webp)$/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name);
+  const isTxt = (f) => f.type === 'text/plain' || /\.txt$/i.test(f.name);
+  // Which of the held files a tool can really take: Merge takes every PDF, image tools take every image,
+  // Text to PDF and the one-PDF tools take a single file.
+  const filesFor = (href, list) => {
+    const pdfs = list.filter(isPdf), imgs = list.filter(isImg), txts = list.filter(isTxt);
+    if (href === 'merge-pdf.html') return pdfs;
+    if (IMG_TOOLS.includes(href)) return imgs;
+    if (href === 'text-to-pdf.html') return txts.slice(0, 1);
+    return pdfs.slice(0, 1);
+  };
   const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   const veil = document.createElement('div');
   veil.className = 'dz-veil'; veil.hidden = true;
@@ -86,22 +97,30 @@
     files = [...e.dataTransfer.files]; if (files.length) openPanel();
   });
   const size = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   const openPanel = () => {
-    const pdfs = files.filter((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
-    const imgs = files.filter((f) => IMG[f.type]);
-    const txts = files.filter((f) => f.type === 'text/plain' || /\.txt$/i.test(f.name));
-    let tools = [], lead = '';
-    if (pdfs.length > 1) { tools = MANY_PDF; lead = `${pdfs.length} PDFs`; }
-    else if (pdfs.length === 1) { tools = PDF_TOOLS; lead = pdfs[0].name; }
-    else if (imgs.length) { const types = [...new Set(imgs.map((f) => IMG[f.type]))]; tools = ['images-to-pdf.html', ...types]; lead = imgs.length > 1 ? `${imgs.length} images` : imgs[0].name; }
-    else if (txts.length) { tools = ['text-to-pdf.html']; lead = txts[0].name; }
-    lastLead = lead; const total = files.reduce((s, f) => s + f.size, 0);
+    const pdfs = files.filter(isPdf), imgs = files.filter((f) => !isPdf(f) && isImg(f)), txts = files.filter((f) => !isPdf(f) && !isImg(f) && isTxt(f));
+    const other = files.filter((f) => !isPdf(f) && !isImg(f) && !isTxt(f));
+    const groups = [];
+    if (pdfs.length === 1) groups.push({ title: 'For your PDF', tools: PDF_TOOLS });
+    if (pdfs.length > 1) groups.push({ title: 'For your ' + pdfs.length + ' PDFs', tools: ['merge-pdf.html'], note: 'Other tools work on one PDF at a time. Drop a single PDF to see them.' });
+    if (imgs.length) groups.push({ title: imgs.length > 1 ? 'For your ' + imgs.length + ' images' : 'For your image', tools: ['images-to-pdf.html'] });
+    if (txts.length) groups.push({ title: 'For your text file', tools: ['text-to-pdf.html'], note: txts.length > 1 ? 'Text to PDF uses one file at a time, so it will use ' + txts[0].name + '.' : '' });
+    const kinds = [...new Set(other.map((f) => ((f.name.match(/\.([a-z0-9]+)$/i) || [])[1] || 'These').toUpperCase()))];
+    const skipped = other.length ? (groups.length ? plural(other.length, 'file', 'files') + ' skipped: ' : '') + kinds.join(', ') + ' files aren’t supported yet.' : '';
+    const supported = pdfs.length + imgs.length + txts.length;
+    const one = groups.length === 1;
+    lastLead = !supported ? '' : one ? (pdfs.length > 1 ? pdfs.length + ' PDFs' : imgs.length > 1 ? imgs.length + ' images' : (pdfs[0] || imgs[0] || txts[0]).name) : plural(supported, 'file', 'files');
+    const total = files.reduce((t, f) => t + f.size, 0);
+    const btn = (h) => `<button type="button" class="dz-tool" data-href="${h}">${iconOf(h)}<strong>${nameOf(h)}</strong></button>`;
     panel.innerHTML = `<div class="dz-card"><button type="button" class="dz-x" aria-label="Close">×</button>
       <h2 id="dz-title">What do you want to do?</h2>
-      <p class="dz-file">${tools.length ? `<b></b> · ${size(total)} · stays on your device` : 'This file type isn’t supported yet. Try a PDF, an image (JPG, PNG, WebP) or a text file.'}</p>
-      <div class="dz-grid">${tools.map((h) => `<button type="button" class="dz-tool" data-href="${h}">${iconOf(h)}<strong>${nameOf(h)}</strong></button>`).join('')}</div>
-      ${tools.length ? '<button type="button" class="dz-all">Or choose a tool manually</button>' : ''}<p class="dz-msg" role="status"></p></div>`;
-    const b = panel.querySelector('.dz-file b'); if (b) b.textContent = lead;
+      <p class="dz-file">${supported ? `<b></b> · ${size(total)} · stays on your device` : 'This file type isn’t supported yet. Try a PDF, an image (JPG, PNG, WebP) or a text file.'}</p>
+      ${groups.map((g) => `${one ? '' : `<h3 class="dz-group">${g.title}</h3>`}<div class="dz-grid">${g.tools.map(btn).join('')}</div>${g.note ? `<p class="dz-note">${g.note.replace(/[<&]/g, (c) => c === '<' ? '&lt;' : '&amp;')}</p>` : ''}`).join('')}
+      ${skipped && supported ? `<p class="dz-note dz-skip">${skipped}</p>` : ''}
+      ${supported ? '<button type="button" class="dz-all">Or choose a tool manually</button>' : ''}<p class="dz-msg" role="status"></p></div>`;
+    const b = panel.querySelector('.dz-file b'); if (b) b.textContent = lastLead;
+    files = [...pdfs, ...imgs, ...txts];
     panel.hidden = false;
     (panel.querySelector('.dz-tool') || panel.querySelector('.dz-x')).focus();
   };
@@ -124,7 +143,12 @@
   document.body.appendChild(bar);
   const hold = (list, name) => {
     held = list;
-    bar.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg><span><b></b> is ready. Pick any tool below and it opens with your file.</span><button type="button" class="dz-hold-x" aria-label="Forget this file">×</button>';
+    const pdfN = list.filter(isPdf).length, kinds = (pdfN ? 1 : 0) + (list.some((f) => !isPdf(f) && isImg(f)) ? 1 : 0) + (list.some((f) => !isPdf(f) && !isImg(f) && isTxt(f)) ? 1 : 0);
+    const text = list.length === 1 ? ' is ready. Pick any tool below and it opens with your file.'
+      : kinds > 1 ? ' are ready. Pick any tool below and it opens with the files that suit it.'
+      : pdfN > 1 ? ' are ready. Merge PDF uses all of them; other tools use the first one.'
+      : ' are ready. Pick any tool below and it opens with them.';
+    bar.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg><span><b></b>' + text + '</span><span class="dz-hold-msg" role="status"></span><button type="button" class="dz-hold-x" aria-label="Forget this file">×</button>';
     bar.querySelector('b').textContent = name;
     bar.hidden = false;
     bar.querySelector('.dz-hold-x').addEventListener('click', () => { held = null; bar.hidden = true; });
@@ -136,7 +160,9 @@
     const href = a.getAttribute('href');
     if (href === 'compare-pdf.html') return; // two pickers: the person chooses both files there
     e.preventDefault();
-    handoff(href, held);
+    const fit = filesFor(href, held);
+    if (!fit.length) { bar.querySelector('.dz-hold-msg').textContent = nameOf(href) + ' can’t open this file. Pick another tool, or press × to forget it.'; return; }
+    handoff(href, fit);
   }, true);
   // The search box also takes files: a "Choose file" button inside it, and it lights up while a file is dragged over the page.
   const field = document.querySelector('.find-tool-field');
@@ -155,7 +181,7 @@
     if (e.target === panel || e.target.closest('.dz-x')) return closePanel();
     if (e.target.closest('.dz-all')) { hold(files, lead()); panel.hidden = true; return; }
     const t = e.target.closest('.dz-tool'); if (!t) return;
-    handoff(t.dataset.href, files);
+    handoff(t.dataset.href, filesFor(t.dataset.href, files));
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !panel.hidden) closePanel(); });
 })();

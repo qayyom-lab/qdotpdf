@@ -3286,6 +3286,12 @@ window.addEventListener('beforeunload', event => {
 
 // ---- Restore unsaved work after an accidental close -------------------------------------------------------
 let persisted = 0;
+// Stage 1.40: unsaved work belongs to the tool page that made it. It is offered only there, and a restore
+// never switches this page into another tool (that showed the old built-in editor layout).
+const thisPage = location.pathname.split('/').pop() || '';
+const modePages = { workspace: 'edit-pdf.html', merge: 'merge-pdf.html', organize: 'organize-pdf.html', rotate: 'rotate-pdf.html',
+  delete: 'delete-pdf-pages.html', extract: 'extract-pdf-pages.html', blank: 'add-blank-page-to-pdf.html' };
+const workBelongsHere = meta => !!meta && (meta.page ? meta.page === thisPage : meta.tool === tools[initialMode]?.[0]);
 function sessionRecord() {
   const sources = new Map();
   for (const page of pages) if (page.source) sources.set(page.source.number, { number: page.source.number, name: page.source.name, bytes: page.source.bytes });
@@ -3300,7 +3306,7 @@ setInterval(async () => {
   if (persisted === revision) return;
   const target = revision;
   try {
-    await saveSession(sessionRecord(), { name: firstName, tool: tools[mode][0], pages: pages.length,
+    await saveSession(sessionRecord(), { name: firstName, tool: tools[mode][0], page: thisPage, mode, pages: pages.length,
       edits: pages.reduce((total, page) => total + page.marks.length, 0), time: Date.now() });
     persisted = target;
     if (!dirty() || leaving) { persisted = 0; clearSession(); }
@@ -3309,6 +3315,11 @@ setInterval(async () => {
 async function restoreSession() {
   const record = await loadSession();
   if (!record || !record.pages?.length) throw Error('The saved work could not be found.');
+  if (record.mode !== initialMode) {
+    const target = modePages[record.mode];
+    if (target && target !== thisPage) { leaving = true; location.assign(target); return; }
+    throw Error('This saved work belongs to another tool.');
+  }
   const sources = new Map();
   for (const item of record.sources) {
     const doc = await PDFLib.PDFDocument.load(item.bytes, { updateMetadata: false });
@@ -3336,7 +3347,7 @@ async function restoreSession() {
   status('Your unsaved work was restored.');
 }
 const lastWork = sessionMeta();
-if (lastWork) {
+if (workBelongsHere(lastWork)) {
   const banner = document.createElement('div');
   banner.className = 'restore-banner';
   banner.setAttribute('role', 'status');
