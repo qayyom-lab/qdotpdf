@@ -138,3 +138,5 @@ a.b4-sub:focus-visible{outline:2px solid #ffc83d;outline-offset:2px}
 .dz-again:hover{background:#087f7b}.dz-again:focus-visible{outline:3px solid #ff9100;outline-offset:2px}
 [data-theme='dark'] .dz-card h2{color:#4fd0cc}[data-theme='dark'] .dz-warn{background:#4a1f1c;color:#ff8a80}
 [data-theme='dark'] .dz-badbox{background:#3a1d1c;border-color:#ff6b61;color:#e6f0f4}[data-theme='dark'] .dz-badline{color:#b9cbd5}
+body:has(.dz-hold:not([hidden])) .go-top{bottom:var(--go-top-lift,96px)}
+@media(max-width:600px){body:has(.dz-hold:not([hidden])) .go-top{bottom:136px}}
