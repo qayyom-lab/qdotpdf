@@ -1,0 +1,85 @@
+/* Stage 1.40 homepage: Option 4 card (teal band with figures + How it works), wide text + Questions,
+   turning hero ring, gentle card motion. Approved by Qayyom 11 Dec 2026. */
+
+/* ---------- Hero ring that turns (top left) ---------- */
+.home-main .hero-orbit{position:absolute;z-index:-1;pointer-events:none;width:clamp(480px,66vw,740px);aspect-ratio:1;left:calc(24% - 28px);top:132px;transform:translate(-50%,-50%);--ring:clamp(68px,9vw,116px)}
+.home-main .hero-orbit i{position:absolute;inset:0;border-radius:50%;animation:qd-orbit 18s linear infinite}
+.home-main .hero-orbit i::before{content:"";position:absolute;left:50%;top:calc(var(--ring) / 2);width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#ff9100;opacity:.9;box-shadow:0 0 0 4px rgba(255,145,0,.18)}
+@keyframes qd-orbit{to{transform:rotate(360deg)}}
+@media (max-width:820px){.home-main .hero-orbit{width:clamp(300px,66vw,480px);left:calc(14% - 38px);top:160px}.home-main .hero-orbit i::before{width:12px;height:12px;margin:-6px 0 0 -6px;opacity:.65}}
+@media (prefers-reduced-motion:reduce){.home-main .hero-orbit i{animation:none}}
+
+/* ---------- Option 4 card ---------- */
+.home-main .b4{margin:40px 0 0;padding:0 0 20px;overflow:hidden;text-align:center;background:#fff;border:1px solid #dcebea;border-radius:16px;box-shadow:0 6px 20px rgba(16,43,61,.07)}
+.b4-trust{display:flex;align-items:center;gap:22px;padding:16px 22px 16px 28px;background:linear-gradient(135deg,#0a979f,#077a82);color:#fff}
+.b4-figs{display:flex;align-items:center;flex:1;gap:18px;margin:0;padding:0;list-style:none}
+.b4-figs li{flex:1;display:flex;align-items:center;justify-content:center;gap:11px;text-align:left}
+.b4-figs li+li{border-left:1px solid rgba(255,255,255,.35);padding-left:18px}
+.b4-figs svg{box-sizing:content-box;flex:none;width:22px;height:22px;padding:8px;border-radius:50%;background:rgba(255,255,255,.16);color:#fff}
+.b4-figs b{display:block;font-size:26px;line-height:1;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.b4-figs small{display:block;margin-top:3px;font-size:13.5px;font-weight:650;line-height:1.2;opacity:.95}
+.b4-chrome{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:9px;background:#fff;color:#102b3d;text-decoration:none;font-weight:750;font-size:15px;padding:7px 18px 7px 7px;border-radius:999px;box-shadow:0 0 0 2px #ffc83d,0 3px 10px rgba(0,0,0,.18);transition:transform .2s}
+.b4-chrome:hover{transform:translateY(-2px)}
+.b4-chrome:focus-visible{outline:3px solid #ffc83d;outline-offset:3px}
+.b4-chrome span{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#e6f6f4}
+.b4-chrome img{width:20px;height:20px}
+.b4 h2{font-size:21px;margin:22px 0 16px}
+.b4-steps{list-style:none;margin:0;padding:0 26px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.b4-steps li:not(.b4-arrow){display:flex;align-items:center;gap:12px;text-align:left}
+.b4-steps li>b{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;border:2.5px solid #ff9100;color:#0a979f;font-size:20px;font-weight:800;box-sizing:border-box}
+.b4-ic{display:grid;place-items:center;flex:none;width:42px;height:42px;color:#0a979f}.b4-ic svg{width:34px;height:34px}
+.b4-steps strong{display:block;font-size:15.5px;margin-bottom:2px}.b4-steps small{display:block;font-size:13px;color:#5b6770}
+.b4-arrow{flex:1;max-width:80px;height:2px;border-top:2.5px dashed #9fd3d0;position:relative}
+.b4-arrow::after{content:"";position:absolute;right:-2px;top:-7px;width:9px;height:9px;border-top:2.5px solid #9fd3d0;border-right:2.5px solid #9fd3d0;transform:rotate(45deg)}
+.b4-note{display:flex;align-items:center;justify-content:center;gap:8px;margin:20px 0 0;padding:0 18px;font-size:13.5px;color:#36505c}
+.b4-note svg{flex:none;width:18px;height:18px;color:#ff9100}
+.b4-figs b.qd-pop{animation:qd-pop .5s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes qd-pop{0%{transform:scale(.3);opacity:0}100%{transform:none;opacity:1}}
+
+@media (max-width:1000px){.b4-figs{gap:12px}.b4-figs li+li{padding-left:12px}.b4-figs svg{display:none}}
+@media (max-width:820px){
+  .b4-trust{flex-direction:column;align-items:stretch;gap:14px;padding:16px}
+  .b4-figs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .b4-figs li,.b4-figs li+li{border:0;padding:0;justify-content:flex-start}
+  .b4-figs svg{display:block;width:18px;height:18px;padding:7px}
+  .b4-chrome{margin:0 auto}
+  .b4-steps{flex-direction:column;align-items:flex-start;gap:14px}
+  .b4-arrow{display:none}
+  .b4-note{justify-content:flex-start;text-align:left;align-items:flex-start}
+}
+
+/* ---------- Text + Questions, full width, two columns ---------- */
+.home-main .home-seo.bwide{max-width:none;display:grid;grid-template-columns:1fr 1fr;gap:40px;margin:40px 0 0;padding:0;text-align:left}
+.bw-text h2,.bw-faq h2{margin-top:0}
+.bw-faq details{background:#fff;border:1px solid #dcebea;border-radius:12px;margin:0 0 10px;padding:0 16px}
+.bw-faq summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 0}
+.bw-faq summary::-webkit-details-marker{display:none}
+.bw-faq summary::after{content:"";width:9px;height:9px;border-right:2px solid #087b7a;border-bottom:2px solid #087b7a;transform:rotate(45deg);margin-top:-4px;flex:none;transition:transform .2s}
+.bw-faq details[open] summary::after{transform:rotate(-135deg);margin-top:4px}
+.bw-faq summary:focus-visible{outline:3px solid #ff9100;outline-offset:2px;border-radius:6px}
+.bw-faq summary h3{margin:0;font-size:15.5px}
+.bw-faq details p{margin:0 0 14px;color:#5b6770}
+@media (max-width:820px){.home-main .home-seo.bwide{grid-template-columns:1fr;gap:20px}}
+
+/* ---------- Dark theme ---------- */
+[data-theme='dark'] .home-main .b4{background:#172b39;border-color:#344d5b;box-shadow:0 10px 28px rgba(0,0,0,.35)}
+[data-theme='dark'] .b4-trust{background:linear-gradient(135deg,#0c8a92,#065f67)}
+[data-theme='dark'] .b4-chrome{background:#fff;color:#102b3d}
+[data-theme='dark'] .b4-steps li>b{color:#3fcfd6}
+[data-theme='dark'] .b4-ic{color:#3fcfd6}
+[data-theme='dark'] .b4-steps small,[data-theme='dark'] .b4-note{color:#b9cbd5}
+[data-theme='dark'] .b4-arrow,[data-theme='dark'] .b4-arrow::after{border-color:#3f7f86}
+[data-theme='dark'] .bw-faq details{background:#172b39;border-color:#344d5b}
+[data-theme='dark'] .bw-faq details p{color:#b9cbd5}
+[data-theme='dark'] .bw-faq summary::after{border-color:#3fcfd6}
+
+/* ---------- Card motion (only with motion allowed; content stays visible without JS) ---------- */
+@media (prefers-reduced-motion:no-preference){
+  .home-main .tool-card .tool-icon,.home-main .tool-link .tool-icon{transition:transform .25s ease}
+  .home-main .tool-card:hover .tool-icon{transform:rotate(-8deg) scale(1.06)}
+  .home-main .tool-link:hover .tool-icon{transform:rotate(-8deg)}
+  .home-main .tool-link strong{transition:transform .2s ease}
+  .home-main .tool-link:hover strong{transform:translateX(4px)}
+  .qd-reveal #popular .tool-card,.qd-reveal #tools .tool-col{transition:opacity .5s ease,transform .5s cubic-bezier(.2,.7,.2,1),border-color .15s,box-shadow .15s}
+  .qd-reveal #popular .tool-card:not(.qd-in),.qd-reveal #tools .tool-col:not(.qd-in){opacity:0;transform:translateY(18px)}
+}
