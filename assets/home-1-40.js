@@ -10,8 +10,9 @@
   const toolsFig = document.querySelector('.b4-figs [data-count-tools]');
   if (toolsFig && tools) { toolsFig.dataset.count = tools; toolsFig.textContent = tools; }
 
-  const figs = [...document.querySelectorAll('.b4-figs [data-count]')];
+  const figs = [...document.querySelectorAll('.b4-figs [data-count], .b4-figs [data-pop]')];
   const run = (el) => {
+    if ('pop' in el.dataset) { el.classList.add('qd-pop'); return; }
     const end = Number(el.dataset.count) || 0;
     const suffix = el.dataset.suffix || '';
     if (end === 0) { el.classList.add('qd-pop'); return; }

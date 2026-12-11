@@ -13,6 +13,7 @@
     facebook: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#1877F2"/><path d="M13.2 21.4v-6.9h2.3l.4-2.7h-2.7v-1.7c0-.8.3-1.3 1.4-1.3H16V6.4c-.3 0-1.1-.1-2-.1-2 0-3.4 1.2-3.4 3.5v2H8.3v2.7h2.3v6.9z" fill="#fff"/></svg>',
     email: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5" fill="#5b6770"/><path d="M4 7l8 6 8-6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     copy: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#0a979f" stroke-width="2.2" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+    star: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#ff9100" stroke-width="2" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 16.9l-5.3 2.7 1-5.8-4.2-4.1 5.9-.9z"/></svg>',
     share: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5.5" r="2.8"/><circle cx="6" cy="12" r="2.8"/><circle cx="18" cy="18.5" r="2.8"/><path d="M8.5 10.7l7-3.9M8.5 13.3l7 3.9"/></svg>'
   };
   const NAMES = [['whatsapp', 'WhatsApp'], ['linkedin', 'LinkedIn'], ['x', 'X'], ['facebook', 'Facebook'], ['email', 'Email'], ['copy', 'Copy link']];
@@ -176,6 +177,16 @@
     const menu = el('div', { class: 'qs-menu', role: 'menu', hidden: '' });
     menu.appendChild(el('div', { class: 'qs-menu-title' }, 'Share QdotPDF'));
     buttons('pill', () => url, text).forEach(b => { b.className = 'qs-menu-item'; b.setAttribute('role', 'menuitem'); menu.appendChild(b); });
+    // Stage 1.40: bookmark tip + Chrome extension, under a thin divider.
+    menu.appendChild(el('div', { class: 'qs-menu-sep', role: 'separator' }));
+    const bm = el('button', { type: 'button', class: 'qs-menu-item', role: 'menuitem' }, ICON.star + '<span class="qs-label">Bookmark QdotPDF</span>');
+    bm.addEventListener('click', () => {
+      const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+      toast(matchMedia('(pointer: coarse)').matches ? 'Use your browser menu (⋮ or Share) and choose Add bookmark.' : 'Press ' + (mac ? '⌘ + D' : 'Ctrl + D') + ' to bookmark QdotPDF.');
+    });
+    menu.appendChild(bm);
+    const ext = el('a', { class: 'qs-menu-item qs-menu-ext', role: 'menuitem', href: 'https://chromewebstore.google.com/detail/khocebllejnejpnfncaofpbekfhhpffi', target: '_blank', rel: 'noopener' }, '<img src="assets/brand/qdotpdf-mark-2x.png" alt="" width="22" height="22"><span class="qs-label">Get the Chrome extension</span>');
+    menu.appendChild(ext);
     menu.appendChild(el('div', { class: 'qs-menu-note' }, 'Shares this page\'s link only, never your files.'));
     const close = () => { menu.hidden = true; pill.setAttribute('aria-expanded', 'false'); pill.classList.remove('qs-on'); };
     pill.addEventListener('click', e => {
