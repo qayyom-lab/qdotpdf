@@ -1,7 +1,9 @@
 // One accessible, delayed progress surface for local PDF work.
 // Jobs set real counts; uncancellable stages never display a cosmetic Cancel button.
 const DELAY = 500;
-let current, panel, label, bar, cancel, serial = 0;
+let current, panel, label, bar, cancel, pct, title, serial = 0;
+// Stage 1.40: opening files and drawing previews is "Loading"; the real job is "Processing".
+const LOADING = /^(Reading|Loading|Opening|Rendering|Preparing (page )?preview|Checking)/i;
 const sheet = `
 .stage-progress[position=fixed]{position:fixed;z-index:45;inset:auto clamp(12px,3vw,28px) clamp(16px,4vh,34px) auto;width:min(370px,calc(100vw - 24px));padding:15px 17px;border:1px solid var(--line,#dbe5e9);border-left:4px solid var(--brand-pop,#e58b1e);border-radius:14px;box-shadow:0 10px 30px var(--shadow,#102b3d33);background:var(--surface,#fff);color:var(--ink,#102b3d);box-sizing:border-box;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 .stage-progress[hidden],.stage-progress button[hidden]{display:none!important}
@@ -12,7 +14,7 @@ const sheet = `
 .stage-progress progress::-webkit-progress-bar{background:var(--line,#e3ecee);border-radius:99px}
 .stage-progress progress::-webkit-progress-value{background:var(--accent,#0c8584);border-radius:99px}
 .stage-progress progress::-moz-progress-bar{background:var(--accent,#0c8584);border-radius:99px}
-.stage-progress-actions{margin-top:12px}
+.stage-progress-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}.stage-progress-pct{font:700 15px system-ui,-apple-system,"Segoe UI",sans-serif;color:#c46a00;font-variant-numeric:tabular-nums}[data-theme=dark] .stage-progress-pct{color:#ffb04d}.stage-progress progress::-webkit-progress-value{background:#ff9100}.stage-progress progress::-moz-progress-bar{background:#ff9100}.stage-progress progress:not([value]){background:linear-gradient(90deg,var(--line,#e3ecee) 0 35%,#ff9100 35% 65%,var(--line,#e3ecee) 65%) 0 0/300% 100%;animation:sp-move 1.2s linear infinite}.stage-progress progress:not([value])::-webkit-progress-bar{background:transparent}@keyframes sp-move{from{background-position:100% 0}to{background-position:-50% 0}}@media (prefers-reduced-motion:reduce){.stage-progress progress:not([value]){animation-duration:3s}}.stage-progress-actions{margin-top:12px}
 .stage-progress-actions button{min-height:36px;padding:0 18px;border:1.5px solid var(--ink,#102b3d);border-radius:999px;background:transparent;color:var(--ink,#102b3d);font:600 14px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}
 .stage-progress-actions button:hover{background:var(--hover,#eaf3f4)}
 .stage-progress-actions button:focus-visible{outline:3px solid var(--brand-pop,#e58b1e);outline-offset:2px}
@@ -29,7 +31,7 @@ function ensurePanel() {
   panel.setAttribute('position','fixed');
   panel.setAttribute('aria-label', 'PDF processing progress');
   panel.hidden = true;
-  const title = document.createElement('strong');
+  title = document.createElement('strong');
   title.textContent = 'Processing on your device';
   const head = document.createElement('div');
   head.className = 'stage-progress-head';
@@ -46,7 +48,10 @@ function ensurePanel() {
     job.set('Canceling…');
     try { stop(); } catch (err) { /* cancellation remains requested */ }
   };
-  head.append(title);
+  pct = document.createElement('span');
+  pct.className = 'stage-progress-pct';
+  pct.setAttribute('aria-hidden', 'true');
+  head.append(title, pct);
   label = document.createElement('p');
   label.setAttribute('role','status');
   label.setAttribute('aria-live','polite');
@@ -64,10 +69,14 @@ function paintStage(job, force = false) {
   ensurePanel();
   panel.hidden = false;
   cancel.hidden = !job.cancelAction || job.signal.aborted;
+  const heading = LOADING.test(job.message || '') ? 'Loading your files' : 'Processing on your device';
+  if (title.textContent !== heading) title.textContent = heading;
   if (Number.isFinite(job.total) && job.total > 0) {
     bar.max = job.total;
     bar.value = Math.min(job.total, Math.max(0, job.done ?? 0));
-  } else bar.removeAttribute('value');
+    // Stage 1.40: real percentage, only when the job reports real counts.
+    pct.textContent = Math.round(bar.value / job.total * 100) + '%';
+  } else { bar.removeAttribute('value'); pct.textContent = ''; }
   const now = performance.now();
   if ((force || now - job.lastSpoken >= 450) && label.textContent !== job.message) {
     label.textContent = job.message;

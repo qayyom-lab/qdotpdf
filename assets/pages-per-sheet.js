@@ -1,4 +1,4 @@
-import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=119';
+import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
 import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { isFileDrag, paintPdfPage } from './conversion-refinements.js?v=stage-1-19';

@@ -1,5 +1,5 @@
 import { dropUnreferenced } from './pdf-clean.js';
-import { beginStageProgress, checkStageCancel, stageYield } from './stage-progress.js?v=119';
+import { beginStageProgress, checkStageCancel, stageYield } from './stage-progress.js?v=141';
 
 export const compressionLevels = {
   low: { quality:.86, edge:2500, pixels:6e6, minimum:8000 },

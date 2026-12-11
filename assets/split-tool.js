@@ -1,4 +1,4 @@
-import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=119';
+import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
 // Split PDF: click the scissors between pages (or pick a ready-made mode), review the sections, download the new PDFs.
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import * as pdfjs from './vendor/pdf.min.mjs';

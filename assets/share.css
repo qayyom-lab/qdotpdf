@@ -49,3 +49,7 @@
 @media (max-width:420px){.qs-pill-wrap{margin-left:8px}.qs-pill{height:34px;width:46px;padding:0;justify-content:center}.qs-pill span{display:none}}
 @media (max-width:560px){.qs-btn{height:36px;font-size:13px}.qs-end{padding:16px}}
 @media print{.qs-pill-wrap,.qs-card,.qs-guide,.qs-end,.qs-foot{display:none!important}}
+
+/* Stage 1.40 menu extras */
+.qs-menu-sep{height:1px;background:#dbe5e9;margin:6px 4px}[data-theme='dark'] .qs-menu-sep{background:#344d5b}
+.qs-menu-ext img{width:22px;height:22px;flex:none}

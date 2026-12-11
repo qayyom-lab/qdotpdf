@@ -1,6 +1,6 @@
 import { startPrintTool, fileStem } from './booklet-pdf-job.js?v=stage-1-19';
 import { dropUnreferenced } from './pdf-clean.js';
-import { beginStageProgress, checkStageCancel, stageYield } from './stage-progress.js?v=119';
+import { beginStageProgress, checkStageCancel, stageYield } from './stage-progress.js?v=141';
 import { OPS, AnnotationMode } from './vendor/pdf.min.mjs';
 
 const tiers = {
