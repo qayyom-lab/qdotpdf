@@ -60,7 +60,41 @@ function closeOutput() {
   resultStrip.replaceChildren();
   $('ocr-download').removeAttribute('href');
 }
+// Stage 1.40: a PDF whose every page already has real text needs no OCR. Say so clearly, up front.
+let alreadyNote;
+function showAlready(on) {
+  if (!alreadyNote) {
+    const css = document.createElement('style');
+    css.textContent = '.ocr-already{margin:0 0 14px;padding:14px 16px;border:1px solid #bfe6e2;border-left:4px solid #0a979f;border-radius:12px;background:#eef9f8;color:#102b3d}'
+      + '.ocr-already strong{display:block;font-size:17px;color:#087b82;margin-bottom:4px}.ocr-already p{margin:0 0 8px}'
+      + '.ocr-already-links{display:flex;flex-wrap:wrap;gap:8px;margin:0!important}.ocr-already-links a{padding:7px 14px;border-radius:999px;border:1.5px solid #0a979f;color:#087b82;font-weight:700;text-decoration:none}'
+      + '[data-theme=dark] .ocr-already{background:#143441;border-color:#2b5866;color:#e6f0f4}[data-theme=dark] .ocr-already strong,[data-theme=dark] .ocr-already-links a{color:#4fd0cc}';
+    document.head.append(css);
+    alreadyNote = h('div', { class:'ocr-already', role:'status' });
+    alreadyNote.innerHTML = '<strong>This PDF is already searchable</strong><p>Every page already has real text you can select and search, so OCR has nothing to add.</p>'
+      + '<p class="ocr-already-links"><a href="compress-pdf.html">Compress PDF</a><a href="edit-pdf.html">Edit PDF</a><a href="/">All tools</a></p>';
+    $('ocr-form').prepend(alreadyNote);
+  }
+  alreadyNote.hidden = !on;
+  if (job) job.already = !!on;
+  $('ocr-run').disabled = !!on;
+  if (on) say('');
+}
+async function precheck(current) {
+  try {
+    for (let n = 1; n <= current.view.numPages; n++) {
+      if (job !== current) return;
+      const pg = await current.view.getPage(n);
+      const text = await pg.getTextContent();
+      pg.cleanup();
+      if (!text.items.some(item => typeof item.str === 'string' && /\S/u.test(item.str))) return;
+      if (n % 20 === 0) await new Promise(r => setTimeout(r, 0));
+    }
+    if (job === current && !active) showAlready(true);
+  } catch { /* the full check still runs when OCR starts */ }
+}
 function closeJob() {
+  showAlready(false);
   job?.gallery?.destroy();
   cleanupPdf(job?.view);
   job = undefined;
@@ -111,6 +145,7 @@ async function load(file) {
     document.body.classList.add('has-files');
     say('');
     $('ocr-run').focus();
+    void precheck(job);
   } catch (error) {
     cleanupPdf(view);
     say(/encrypted|password/i.test(error.message) ? 'Unlock this PDF before running OCR.' : error.message || 'This PDF could not be opened.', true);
@@ -285,8 +320,8 @@ async function run() {
     }
     signal.throwIfAborted();
     if (!counts.pagesRead) {
-      say(counts.already === counts.total ? 'Every page already has selectable text. No OCR is needed.'
-        : 'No new English text was found. Check that the scans are upright and readable.');
+      if (counts.already === counts.total) showAlready(true);
+      else say('No new English text was found. Check that the scans are upright and readable.');
       return;
     }
     $('ocr-cancel').disabled = true;
@@ -317,6 +352,7 @@ async function run() {
     job.gallery = pageGallery({ pdf:job.view, strip:sourceStrip, h });
     active = undefined;
     $('ocr-run').disabled = $('ocr-change').disabled = $('ocr-reset').disabled = false;
+    if (job?.already) $('ocr-run').disabled = true;
     $('ocr-cancel').hidden = true; progressPanel.hidden = true;
     if (result.hidden) $('ocr-run').focus({ preventScroll:true });
   }

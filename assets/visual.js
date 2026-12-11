@@ -1,5 +1,5 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=140';
+import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
 import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-37';
 import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js';
 import { sendToSplit } from './split-handoff.js';
@@ -1195,15 +1195,59 @@ async function render() {
     return;
   }
   backgroundNote();
-  for (let offset = 0; offset < cards.length; offset += batch) {
-    toolProgress('Reading page ' + (offset + 1) + ' of ' + cards.length + '…', offset, cards.length);
+  lazyPreviews?.disconnect(); lazyPreviews = undefined;
+  // Stage 1.40: page tools (Merge, Organize, Rotate, Delete, Extract, Add blank) draw the first screen of
+  // previews now and the rest only as they scroll into view, so big files never lock the page.
+  // A page that takes too long to draw shows a note instead and never holds up the others.
+  const timed = item => Promise.race([paintCard(item), new Promise(resolve => setTimeout(() => {
+    if (!thumbnails.has(item.page)) { item.card.classList.add('preview-error', 'preview-slow'); item.canvas.closest('.thumbnail-preview')?.classList.remove('preview-pending'); }
+    resolve();
+  }, 8000))]);
+  let lazy = mode !== 'workspace' && cards.length > 24, stopped = false;
+  const now = lazy ? cards.filter((item, index) => index < 24 || thumbnails.has(item.page)) : cards;
+  const drawn = new Set();
+  for (let offset = 0; offset < now.length && !stopped; offset += batch) {
+    const job = toolProgress('Reading page ' + (offset + 1) + ' of ' + (lazy ? cards.length : now.length) + '…', offset, now.length);
+    // Cancel stops drawing previews here; the files stay loaded and the rest draw as they scroll into view.
+    if (mode !== 'workspace') job?.cancelWith(() => { stopped = true; });
     await stageYield();
-    await Promise.all(cards.slice(offset, offset + batch).map(paintCard));
+    if (stopped) break;
+    const slice = now.slice(offset, offset + batch);
+    await Promise.all(slice.map(timed));
+    slice.forEach(item => drawn.add(item));
+  }
+  if (stopped) { lazy = true; status('Page previews paused. The rest appear as you scroll; your files are still loaded.'); }
+  if (lazy) {
+    const waiting = new Map(cards.filter(item => !drawn.has(item)).map(item => [item.card, item]));
+    for (const item of waiting.values()) item.canvas.closest('.thumbnail-preview')?.classList.add('preview-pending');
+    const queue = [];
+    let running = 0;
+    const generation = ++previewGeneration;
+    const pump = () => {
+      while (running < 2 && queue.length) {
+        const item = queue.shift();
+        if (generation !== previewGeneration || !item.card.isConnected) continue;
+        running++;
+        timed(item).finally(() => { running--; pump(); });
+      }
+    };
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const item = waiting.get(entry.target);
+        if (!item) continue;
+        waiting.delete(entry.target); observer.unobserve(entry.target); queue.push(item);
+      }
+      pump();
+    }, { rootMargin: '600px 0px' });
+    for (const card of waiting.keys()) observer.observe(card);
+    lazyPreviews = observer;
   }
   if (mode !== 'workspace' || !cards.length) await renderEditor();
   if (failures) status(failures + ' thumbnails could not be rendered.');
 }
 // (previewGeneration and previewNote are declared near the top.)
+let lazyPreviews;
 // The corner note for page previews still loading. With no arguments it is removed.
 function backgroundNote(done, total) {
   if (done === undefined || done >= total) { previewNote?.remove(); previewNote = undefined; return; }

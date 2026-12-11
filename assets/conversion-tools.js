@@ -1,4 +1,4 @@
-import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=140';
+import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
 // Local conversion tools. PDF.js renders/extracts; pdf-lib creates and adjusts PDFs.
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
 import { openJobResult, closeJobResult } from './job-result.js';

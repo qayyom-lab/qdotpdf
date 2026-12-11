@@ -1,7 +1,9 @@
 // One accessible, delayed progress surface for local PDF work.
 // Jobs set real counts; uncancellable stages never display a cosmetic Cancel button.
 const DELAY = 500;
-let current, panel, label, bar, cancel, pct, serial = 0;
+let current, panel, label, bar, cancel, pct, title, serial = 0;
+// Stage 1.40: opening files and drawing previews is "Loading"; the real job is "Processing".
+const LOADING = /^(Reading|Loading|Opening|Rendering|Preparing (page )?preview|Checking)/i;
 const sheet = `
 .stage-progress[position=fixed]{position:fixed;z-index:45;inset:auto clamp(12px,3vw,28px) clamp(16px,4vh,34px) auto;width:min(370px,calc(100vw - 24px));padding:15px 17px;border:1px solid var(--line,#dbe5e9);border-left:4px solid var(--brand-pop,#e58b1e);border-radius:14px;box-shadow:0 10px 30px var(--shadow,#102b3d33);background:var(--surface,#fff);color:var(--ink,#102b3d);box-sizing:border-box;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 .stage-progress[hidden],.stage-progress button[hidden]{display:none!important}
@@ -29,7 +31,7 @@ function ensurePanel() {
   panel.setAttribute('position','fixed');
   panel.setAttribute('aria-label', 'PDF processing progress');
   panel.hidden = true;
-  const title = document.createElement('strong');
+  title = document.createElement('strong');
   title.textContent = 'Processing on your device';
   const head = document.createElement('div');
   head.className = 'stage-progress-head';
@@ -67,6 +69,8 @@ function paintStage(job, force = false) {
   ensurePanel();
   panel.hidden = false;
   cancel.hidden = !job.cancelAction || job.signal.aborted;
+  const heading = LOADING.test(job.message || '') ? 'Loading your files' : 'Processing on your device';
+  if (title.textContent !== heading) title.textContent = heading;
   if (Number.isFinite(job.total) && job.total > 0) {
     bar.max = job.total;
     bar.value = Math.min(job.total, Math.max(0, job.done ?? 0));

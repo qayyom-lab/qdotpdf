@@ -1,4 +1,4 @@
-import { beginStageProgress, stageYield } from './stage-progress.js?v=140';
+import { beginStageProgress, stageYield } from './stage-progress.js?v=141';
 export const isFileDrag = event => Array.from(event.dataTransfer?.types || []).includes('Files');
 
 export function emphasizeDrop(zone, activeLabel) {

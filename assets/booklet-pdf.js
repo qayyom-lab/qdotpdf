@@ -1,4 +1,4 @@
-import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=140';
+import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
 import { startPrintTool, fileStem } from './booklet-pdf-job.js?v=stage-1-19';
 
 const mm = 72/25.4, edge = 8*mm, gap = 3*mm;
