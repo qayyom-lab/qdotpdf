@@ -112,6 +112,7 @@
     const one = groups.length === 1;
     lastLead = !supported ? '' : one ? (pdfs.length > 1 ? pdfs.length + ' PDFs' : imgs.length > 1 ? imgs.length + ' images' : (pdfs[0] || imgs[0] || txts[0]).name) : plural(supported, 'file', 'files');
     const total = files.reduce((t, f) => t + f.size, 0);
+    if (!supported) { showUnsupported(other); return; }
     const btn = (h) => `<button type="button" class="dz-tool" data-href="${h}">${iconOf(h)}<strong>${nameOf(h)}</strong></button>`;
     panel.innerHTML = `<div class="dz-card"><button type="button" class="dz-x" aria-label="Close">×</button>
       <h2 id="dz-title">What do you want to do?</h2>
@@ -123,6 +124,19 @@
     files = [...pdfs, ...imgs, ...txts];
     panel.hidden = false;
     (panel.querySelector('.dz-tool') || panel.querySelector('.dz-x')).focus();
+  };
+  const KIND = { DOC: 'Word document', DOCX: 'Word document', XLS: 'Excel spreadsheet', XLSX: 'Excel spreadsheet', PPT: 'PowerPoint file', PPTX: 'PowerPoint file', ODT: 'OpenDocument text', RTF: 'Rich text file', HEIC: 'HEIC photo', GIF: 'GIF image', ZIP: 'ZIP archive' };
+  const showUnsupported = (list) => {
+    const f = list[0] || { name: 'This file' };
+    const ext = ((f.name.match(/\.([a-z0-9]+)$/i) || [])[1] || '').toUpperCase();
+    const kind = KIND[ext] || (ext ? ext + ' file' : 'Unknown file type');
+    panel.innerHTML = `<div class="dz-card dz-bad"><button type="button" class="dz-x" aria-label="Close">×</button>
+      <h2 id="dz-title"><span class="dz-warn" aria-hidden="true">!</span>This file isn’t supported yet</h2>
+      <div class="dz-badbox"><p><b></b> · ${kind}</p><p class="dz-badline">QdotPDF opens PDFs, images (JPG, PNG, WebP) and text files.</p></div>
+      <button type="button" class="dz-again">Choose another file</button></div>`;
+    panel.querySelector('.dz-badbox b').textContent = f.name + (list.length > 1 ? ' and ' + (list.length - 1) + ' more' : '');
+    files = []; panel.hidden = false;
+    panel.querySelector('.dz-again').focus();
   };
   const closePanel = () => { panel.hidden = true; files = []; };
   const handoff = async (href, list) => {
@@ -179,6 +193,7 @@
   }
   panel.addEventListener('click', async (e) => {
     if (e.target === panel || e.target.closest('.dz-x')) return closePanel();
+    if (e.target.closest('.dz-again')) { closePanel(); document.querySelector('.ft-file input')?.click(); return; }
     if (e.target.closest('.dz-all')) { hold(files, lead()); panel.hidden = true; return; }
     const t = e.target.closest('.dz-tool'); if (!t) return;
     handoff(t.dataset.href, filesFor(t.dataset.href, files));
