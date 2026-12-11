@@ -497,7 +497,7 @@ function showResult(outputs) {
     h('p', { class: 'done-note', text: 'Your original file was not changed. Nothing was uploaded; the PDFs were made on this device.' }),
     h('button', { type: 'button', class: 'btn btn-secondary', onclick: backToSplitting }, 'Back to splitting'),
     h('button', { type: 'button', class: 'btn btn-secondary', 'data-job-start-over': '', onclick: startOverSplit }, 'Start Over'),
-    h('a', { class: 'btn btn-primary', href: 'index.html', text: 'Back to all tools' }));
+    h('a', { class: 'btn btn-primary', href: '/', text: 'Back to all tools' }));
   ui.done.hidden = false;
   document.body.classList.add('qdot-job-complete');
   heading.focus({ preventScroll: true });

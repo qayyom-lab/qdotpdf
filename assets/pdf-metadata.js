@@ -163,7 +163,7 @@ async function save(removeAll) {
           onclick: () => { saved.downloaded = true; } })),
       h('div', { class:'finish-result-actions' },
         btn('← Back to PDF Metadata', () => closeJobResult(result, saveButton)),
-        h('a', { href:'index.html', class:'btn btn-primary', text:'Back to All Tools' }),
+        h('a', { href: '/', class:'btn btn-primary', text:'Back to All Tools' }),
         btn('Start Over', startOver, { 'data-job-start-over': true })));
     if (removeAll) {
       const originalFile = source.file;

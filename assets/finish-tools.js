@@ -617,7 +617,7 @@ function build() {
       h('div', { class: 'finish-result-actions' },
         h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => closeJobResult(done, options.querySelector('textarea, select, input, button')) }, '← Back to ' + toolName),
         h('button', { type: 'button', class: 'btn btn-secondary', 'data-job-start-over': '', onclick: startOver, text: 'Start Over' }),
-        h('a', { class: 'btn btn-primary', href: 'index.html', text: 'Back to All Tools' }))].filter(Boolean));
+        h('a', { class: 'btn btn-primary', href: '/', text: 'Back to All Tools' }))].filter(Boolean));
     openJobResult(done);
     try {
       donePdf = await view(out, kind === 'protect' ? state.openPassword || undefined : undefined);

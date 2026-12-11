@@ -95,7 +95,7 @@
     if (!result) return;
     const name = body.dataset.mode === 'finish' ? finishNames[finish] : jobNames[body.dataset.mode];
     if (name) setLabel(result.querySelector(':scope > #back, :scope > button.btn-secondary'), '← Back to ' + name);
-    setLabel(result.querySelector(':scope > a[href="index.html"]'), 'Back to All Tools');
+    setLabel(result.querySelector(':scope > a[href="/"]'), 'Back to All Tools');
   };
   const refresh = () => {
     addDropMark();

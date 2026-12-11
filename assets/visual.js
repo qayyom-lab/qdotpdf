@@ -4,7 +4,7 @@ import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-37'
 import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=2';
-import { createWorkLayout } from './work-layout.js?v=stage-1-27';
+import { createWorkLayout } from './work-layout.js?v=stage-1-39b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-36';
 import { drawMark } from './mark-draw.js?v=stage-1-37';
@@ -3268,7 +3268,7 @@ function askExit(callback) {
 }
 // The editor's Exit link is mounted only after a PDF opens.
 document.addEventListener('click', event => {
-  const link = event.target.closest?.('a[href="index.html"], a[href="/"]');
+  const link = event.target.closest?.('a[href="/"], a[href="index.html"]');
   if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   askExit(() => location.assign(link.href));
