@@ -1031,7 +1031,7 @@ options.onsubmit = async event => {
       h('p', { class: 'done-note', text: 'Your original file was not changed. Processing happened on this device; nothing was uploaded.' }),
       h('div', { class: 'conversion-result-actions' },
         makeButton(kind === 'crop' ? '← Back to Crop PDF' : kind === 'resize' ? '← Back to Resize PDF' : '← Back to Conversion', () => closeJobResult(done, options.querySelector('textarea, select, input, button'))),
-        h('a', { class: 'btn btn-primary', href: 'index.html', text: 'Back to All Tools' }),
+        h('a', { class: 'btn btn-primary', href: '/', text: 'Back to All Tools' }),
         makeButton('Start Over', startOver, { 'data-job-start-over': true })));
     setStatus(''); openJobResult(done);
     if (ext === 'pdf') try {

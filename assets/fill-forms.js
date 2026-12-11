@@ -244,7 +244,7 @@ async function saveForm() {
       h('p', { class: 'done-note', text: 'No file was uploaded. Review your completed copy before sharing or submitting it.' }),
       h('div', { class: 'finish-result-actions' },
         btn('← Back to Fill PDF Forms', () => closeJobResult(result, saveButton)),
-        h('a', { href:'index.html', class:'btn btn-primary', text:'Back to All Tools' }),
+        h('a', { href: '/', class:'btn btn-primary', text:'Back to All Tools' }),
         btn('Start Over', startOver, { 'data-job-start-over': true })));
     openJobResult(result);
     statusTo('');

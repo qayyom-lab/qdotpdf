@@ -37,7 +37,7 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   const filename = element('span', 'edit-filename');
   const end = element('div', 'edit-title-actions');
   const exit = element('a', 'edit-exit');
-  exit.href = 'index.html';
+  exit.href = '/';
   exit.title = 'Exit to all tools';
   exit.innerHTML = icon('exit', 16) + '<span>Exit</span>';
   const left = element('div', 'edit-left');
