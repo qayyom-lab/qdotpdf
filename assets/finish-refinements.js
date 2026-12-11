@@ -1,4 +1,4 @@
-import { beginStageProgress, stageYield } from './stage-progress.js?v=119';
+import { beginStageProgress, stageYield } from './stage-progress.js?v=140';
 // Shared UI for the fixed-order finishing tools; all document rendering is local.
 export function pageGallery({ pdf, strip, h, output = false, jump }) {
   strip.replaceChildren();

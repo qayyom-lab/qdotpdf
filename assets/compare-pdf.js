@@ -1,4 +1,4 @@
-import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=119';
+import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=140';
 import * as pdfjs from './vendor/pdf.min.mjs';
 
 const vendor = new URL('./vendor/', import.meta.url);
