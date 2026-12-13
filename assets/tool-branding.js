@@ -94,8 +94,8 @@
     const result = document.querySelector('#done, #finish-done, #sp-done');
     if (!result) return;
     const name = body.dataset.mode === 'finish' ? finishNames[finish] : jobNames[body.dataset.mode];
-    if (name) setLabel(result.querySelector(':scope > #back, :scope > button.btn-secondary, :scope > .qd-main > #back, :scope > .qd-main > button.btn-secondary'), '← Back to ' + name);
-    setLabel(result.querySelector(':scope > a[href="/"], :scope > .qd-main > a[href="/"]'), 'Back to All Tools');
+    if (name) setLabel(result.querySelector(':scope > #back, :scope > button.btn-secondary, :scope > .qd-main > #back, :scope > .qd-main > button.btn-secondary, .qd-back > #back, .qd-back > button.btn-secondary'), '← Back to ' + name);
+    setLabel(result.querySelector(':scope > a[href="/"], :scope > .qd-main > a[href="/"], .qd-actions > a[href="/"]'), 'Back to All Tools');
   };
   const refresh = () => {
     addDropMark();
