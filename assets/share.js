@@ -100,7 +100,7 @@
   /* A + D: finish (download) page card. */
   const RESULT = '#done, #finish-done, #sp-done';
   const addFinishCard = section => {
-    if (section.hidden || section.querySelector(':scope > .qs-card')) return;
+    if (section.hidden || section.querySelector('.qs-card')) return;
     if (!section.querySelector('a[download], a.download, .done-note')) return;
     const url = pageUrl(), text = 'QdotPDF: ' + BLURB;
     const card = el('div', { class: 'qs-card', 'data-qdot-share': 'finish' });

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Preview helper: try the finished page with a sample PDF | QdotPDF</title>
+<link rel="icon" href="assets/brand/qdotpdf-mark.svg?v=3" type="image/svg+xml">
+<style>
+  body{margin:0;font:16px/1.5 Inter,system-ui,sans-serif;color:#102b3d;background:#f3f7f7}
+  main{max-width:720px;margin:48px auto;padding:0 20px}
+  .card{background:#fff;border:1px solid #dbe5e9;border-radius:18px;padding:28px}
+  h1{font-size:1.6rem;margin:0 0 8px}
+  p{color:#51636f}
+  .tools{display:grid;gap:12px;margin-top:20px}
+  button{font:inherit;font-weight:700;padding:14px 18px;border-radius:12px;border:0;background:#087b82;color:#fff;cursor:pointer;text-align:left}
+  button:hover{background:#06646a}
+  small{display:block;margin-top:18px;color:#51636f}
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1>Try the new finished page</h1>
+    <p>This preview helper makes a 6-page sample PDF in your browser and opens it in a tool, so you can see the finished page without choosing a file. Nothing is uploaded. This page is for the preview only and will not go on qdotpdf.com.</p>
+    <div class="tools">
+      <button data-go="compress-pdf.html">Compress PDF (a PDF result)</button>
+      <button data-go="pdf-to-jpg.html">PDF to JPG (a ZIP of images)</button>
+      <button data-go="merge-pdf.html" data-two>Merge PDF (two sample PDFs)</button>
+    </div>
+    <small id="status" role="status"></small>
+  </div>
+</main>
+<script src="assets/vendor/pdf-lib.min.js"></script>
+<script>
+(() => {
+  const status = document.getElementById('status');
+  const make = async (label, pages) => {
+    const { PDFDocument, StandardFonts, rgb } = PDFLib;
+    const doc = await PDFDocument.create();
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    for (let i = 1; i <= pages; i++) {
+      const page = doc.addPage([595, 842]);
+      page.drawRectangle({ x: 0, y: 792, width: 595, height: 50, color: rgb(0.03, 0.48, 0.51) });
+      page.drawText(label + ' - page ' + i, { x: 50, y: 740, size: 26, font: bold, color: rgb(0.06, 0.17, 0.24) });
+      for (let l = 0; l < 26; l++) page.drawText('Sample line ' + (l + 1) + ' of the quarterly report. This text is only for the preview.', { x: 50, y: 690 - l * 22, size: 11, font, color: rgb(0.32, 0.39, 0.44) });
+    }
+    const bytes = await doc.save();
+    return new File([bytes], label.replace(/\s+/g, '-') + '.pdf', { type: 'application/pdf' });
+  };
+  const handOff = (files, page) => new Promise((resolve, reject) => {
+    const open = indexedDB.open('qdotpdf-home-handoff', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('handoff');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('handoff', 'readwrite');
+      tx.objectStore('handoff').put(files, 'files');
+      tx.oncomplete = () => { db.close(); location.assign(page + '?from=home'); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    };
+  });
+  for (const b of document.querySelectorAll('button[data-go]')) {
+    b.addEventListener('click', async () => {
+      status.textContent = 'Making the sample PDF…';
+      try {
+        const files = b.hasAttribute('data-two') ? [await make('Sample report', 4), await make('Sample annex', 2)] : [await make('Quarterly report', 6)];
+        await handOff(files, b.dataset.go);
+      } catch (e) { status.textContent = 'The sample could not be made: ' + (e.message || e); }
+    });
+  }
+})();
+</script>
+</body>
+</html>

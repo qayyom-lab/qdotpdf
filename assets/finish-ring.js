@@ -67,6 +67,7 @@
   const labelDownloads = (box) => {
     for (const a of links(box)) {
       if (!a.closest('.finish-downloads, #downloads')) continue;
+      if (a.closest('.qd-panel')) continue;
       const href = a.getAttribute('href') || '';
       if (!href.startsWith('blob:') || /·/.test(a.textContent) || sized.get(a) === href) continue;
       sized.set(a, href);
@@ -85,9 +86,9 @@
       const box = tick.parentElement;
       if (!box) continue;
       const h2 = tick.nextElementSibling && tick.nextElementSibling.tagName === 'H2' ? tick.nextElementSibling : box.querySelector('h2');
-      if (!visible(box)) { box.querySelector(':scope > .qd-ring')?.remove(); continue; }
+      if (!visible(box)) { box.querySelector('.qd-ring')?.remove(); continue; }
       if (!box.classList.contains('qd-fin')) box.classList.add('qd-fin');
-      if (!box.querySelector(':scope > .qd-ring')) (h2 || tick).before(ring());
+      if (!box.querySelector('.qd-ring')) (h2 || tick).before(ring());
       if (h2) {
         const now = h2.textContent.trim();
         if (now !== h2.dataset.qdDone) {
