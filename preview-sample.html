@@ -22,7 +22,7 @@
 <main>
   <div class="card">
     <h1>Try the new finished page</h1>
-    <p>This preview helper makes a 6-page sample PDF in your browser and opens it in a tool, so you can see the finished page without choosing a file. Nothing is uploaded. This page is for the preview only and will not go on qdotpdf.com.</p>
+    <p>This preview helper makes a 20-page sample PDF in your browser and opens it in a tool, so you can see the finished page without choosing a file. Nothing is uploaded. This page is for the preview only and will not go on qdotpdf.com.</p>
     <div class="tools">
       <button data-go="compress-pdf.html">Compress PDF (a PDF result)</button>
       <button data-go="pdf-to-jpg.html">PDF to JPG (a ZIP of images)</button>
@@ -65,7 +65,7 @@
     b.addEventListener('click', async () => {
       status.textContent = 'Making the sample PDF…';
       try {
-        const files = b.hasAttribute('data-two') ? [await make('Sample report', 4), await make('Sample annex', 2)] : [await make('Quarterly report', 6)];
+        const files = b.hasAttribute('data-two') ? [await make('Sample report', 12), await make('Sample annex', 8)] : [await make('Quarterly report', 20)];
         await handOff(files, b.dataset.go);
       } catch (e) { status.textContent = 'The sample could not be made: ' + (e.message || e); }
     });
