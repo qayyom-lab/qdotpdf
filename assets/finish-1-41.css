@@ -75,12 +75,28 @@ body:has(#done.f141:not([hidden])) #status{display:none}
 .f141-menu button:hover,.f141-menu button:focus-visible{background:var(--accent-soft,#e5f6f4)!important}
 .f141-menu p{grid-column:1/-1;border-top:1px solid var(--line,#dce7e5);margin:8px 0 0;padding:10px 4px 0;font-size:12.5px;color:var(--ink-2,#51636f)}
 #done.f141 .next-tools{display:none!important}
-.f141-gridhead{margin:20px 0 10px;font-size:14px;color:var(--ink-2,#51636f)}
+.f141-gridhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:20px 0 10px;font-size:14px;color:var(--ink-2,#51636f)}
+.f141-zoom{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2,#51636f);flex:none}
+.f141-zoom input{width:130px;accent-color:#0c8584}
+.f141-zoom svg{width:16px;height:16px;flex:none}
+/* less space above the finish panels */
+body:has(#done.f141:not([hidden])) main{padding-top:14px!important}
+body:has(#done.f141:not([hidden])) .edit-pdf-heading h1,body:has(#done.f141:not([hidden])) h1.edit-pdf-heading{font-size:30px!important;margin:0 0 10px!important}
+#done.f141{margin-top:8px!important}
+/* header Share on Edit PDF's finish page */
+.f141-sharewrap{position:relative;flex:none;margin-left:10px;display:inline-flex}
+.f141-sharewrap[hidden]{display:none}
+.f141-sharemenu{position:absolute;right:0;top:calc(100% + 8px);min-width:220px;background:var(--surface,#fff);border:1px solid var(--line,#dce7e5);border-radius:14px;box-shadow:0 18px 50px rgba(16,43,61,.22);padding:8px;z-index:60}
+.f141-sharemenu[hidden]{display:none}
+.f141-sharemenu a,.f141-sharemenu button{display:flex!important;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:9px 10px!important;border-radius:8px!important;color:var(--ink,#102b3d)!important;text-decoration:none!important;background:transparent!important;border:0!important;font:500 14px system-ui,-apple-system,"Segoe UI",sans-serif!important;cursor:pointer;min-height:0!important;height:auto!important}
+.f141-sharemenu a:hover,.f141-sharemenu button:hover{background:var(--accent-soft,#e5f6f4)!important}
+.f141-sharemenu svg{width:18px;height:18px;flex:none}
+.f141-sharemenu .qs-label{display:inline!important}
 .f141-gridhead b{color:var(--ink,#102b3d)}
 #done.f141 #result-preview{margin:0;padding:0;border:0;background:none}
 #done.f141 #result-preview .preview-title,#done.f141 #result-preview .qdot-result-zoom,#done.f141 #result-preview .preview-info{display:none}
 #done.f141 #result-preview>select{margin:0 0 10px}
-#done.f141 .merge-result-strip,#done.f141 .preview-strip{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:20px 18px;height:auto;max-height:620px;overflow-x:hidden!important;overflow-y:auto!important;padding:18px 16px 18px 18px!important;border:1px solid var(--line,#dce7e5);border-radius:14px;background:var(--surface-2,#f3f7f9);scroll-snap-type:none!important;margin:0!important;width:auto!important}
+#done.f141 .merge-result-strip,#done.f141 .preview-strip{display:grid!important;grid-template-columns:repeat(var(--f141-cols,7),minmax(0,1fr));gap:18px 14px;height:auto;max-height:620px;overflow-x:hidden!important;overflow-y:auto!important;padding:18px 16px 18px 18px!important;border:1px solid var(--line,#dce7e5);border-radius:14px;background:var(--surface-2,#f3f7f9);scroll-snap-type:none!important;margin:0!important;width:auto!important}
 #done.f141 .merge-result-strip::-webkit-scrollbar{width:8px;height:auto}
 #done.f141 .merge-result-strip::-webkit-scrollbar-thumb{background:#0c8584;border-radius:8px}
 #done.f141 .merge-result-strip figure,#done.f141 .preview-strip figure{margin:0!important;width:auto!important;min-width:0!important;flex:none!important;text-align:center;font-size:12.5px;color:var(--ink-2,#51636f)}
@@ -96,7 +112,7 @@ body.f141-busy .stage-progress{display:none!important}
 .f141-prog{margin:8px 0 0;text-align:center;font-weight:700;font-size:16px;color:var(--ink,#102b3d)}
 .f141-wait{display:block;width:100%;box-sizing:border-box;text-align:center;border:1px dashed var(--line,#dce7e5);border-radius:12px;background:var(--surface-2,#f3f7f9);color:var(--ink-2,#51636f);font:600 16px system-ui,-apple-system,"Segoe UI",sans-serif;padding:15px;margin-top:18px}
 .f141-cancel{display:block!important;margin:14px auto 0!important;background:none!important;border:0!important;color:var(--ink-2,#51636f)!important;text-decoration:underline;font:500 14px system-ui,-apple-system,"Segoe UI",sans-serif!important;cursor:pointer;box-shadow:none!important;min-height:0!important}
-.f141-skel{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:20px 18px;padding:18px;border:1px solid var(--line,#dce7e5);border-radius:14px;background:var(--surface-2,#f3f7f9);margin-top:20px}
+.f141-skel{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:20px 18px;padding:18px;border:1px solid var(--line,#dce7e5);border-radius:14px;background:var(--surface-2,#f3f7f9);margin-top:20px}
 .f141-skel i{aspect-ratio:1/1.414;border:1px dashed var(--line,#dce7e5);border-radius:4px;background:linear-gradient(100deg,var(--surface,#fff) 30%,var(--surface-2,#f3f7f9) 50%,var(--surface,#fff) 70%) 0 0/200% 100%;animation:f141-sh 1.4s linear infinite}
 @keyframes f141-sh{to{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){.f141-skel i{animation:none}}
@@ -116,4 +132,5 @@ body.f141-busy .stage-progress{display:none!important}
 #done.f141 .qs-row>:nth-child(5) .qs-label{display:none}
 #done.f141 .qs-row>:nth-child(5){width:38px;padding:0;justify-content:center}
 .f141-skel i:nth-child(n+10){display:none}
+.f141-zoom{display:none}
 }

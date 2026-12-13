@@ -25,7 +25,7 @@
     + '</svg>';
 
   /* ---------- finished screen ---------- */
-  let left, right, icon, nameEl, subEl, facts, gridHead, cont, menu, cbtn, phoneHead, lastHref = '';
+  let gridText, left, right, icon, nameEl, subEl, facts, gridHead, cont, menu, cbtn, phoneHead, lastHref = '';
   const build = () => {
     if (done.classList.contains('f141')) return;
     done.classList.add('f141');
@@ -71,7 +71,23 @@
     menu.setAttribute('role', 'menu');
     cont.append(cbtn, menu);
     top.append(titleBox, cont);
-    gridHead = make('p', 'f141-gridhead');
+    gridHead = make('div', 'f141-gridhead');
+    gridText = make('span');
+    const zoom = make('label', 'f141-zoom', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 11h6"/></svg>'
+      + '<input type="range" min="3" max="10" step="1" aria-label="Page preview size">'
+      + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M8 11h6M11 8v6"/></svg>');
+    const range = zoom.querySelector('input');
+    let cols = 7;
+    try { cols = Number(localStorage.getItem('qdotpdf-finish-cols')) || 7; } catch {}
+    cols = Math.min(10, Math.max(3, cols));
+    range.value = String(13 - cols); // right = bigger pages = fewer per row
+    done.style.setProperty('--f141-cols', String(cols));
+    range.addEventListener('input', () => {
+      const n = 13 - Number(range.value);
+      done.style.setProperty('--f141-cols', String(n));
+      try { localStorage.setItem('qdotpdf-finish-cols', String(n)); } catch {}
+    });
+    gridHead.append(gridText, zoom);
     right.append(top, gridHead);
     if (preview) right.append(preview);
     if (next) right.append(next);
@@ -108,6 +124,8 @@
         b.setAttribute('role', 'menuitem');
         b.textContent = o.textContent;
         b.addEventListener('click', () => {
+          const target = PAGES[o.value];
+          if (target && target !== here) { toggleMenu(false); handoff(target).catch(() => { toolChoice.value = o.value; go.click(); }); return; }
           toolChoice.value = o.value;
           toolChoice.dispatchEvent(new Event('change', { bubbles: true }));
           toggleMenu(false);
@@ -119,6 +137,65 @@
     if (groups.length) groups.forEach((g) => add(g.querySelectorAll('option'), g.label));
     else add(toolChoice.options, '');
     menu.append(make('p', '', 'Your PDF opens in the tool you pick. No new upload.'));
+  };
+
+  // Page tools open their own (current) page, the same way the other tools do, with the PDF handed over.
+  const PAGES = { merge: 'merge-pdf.html', workspace: 'edit-pdf.html', organize: 'organize-pdf.html', rotate: 'rotate-pdf.html',
+    delete: 'delete-pdf-pages.html', extract: 'extract-pdf-pages.html', blank: 'add-blank-page-to-pdf.html' };
+  const here = location.pathname.split('/').pop() || '';
+  const handoff = async (page) => {
+    const next = done.querySelector('.next-tools');
+    const pickSel = next?.querySelectorAll('select')[0];
+    const all = [...done.querySelectorAll('#downloads a[download]')];
+    const a = all[Number(pickSel?.value || 0)] || all[0];
+    const blob = await (await fetch(a.href)).blob();
+    const file = new File([blob], a.getAttribute('download') || 'document.pdf', { type: 'application/pdf' });
+    await new Promise((resolve, reject) => {
+      const open = indexedDB.open('qdotpdf-home-handoff', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('handoff');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('handoff', 'readwrite');
+        tx.objectStore('handoff').put([file], 'files');
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+      };
+    });
+    location.assign(page + '?from=home');
+  };
+
+  /* Edit PDF has no header Share pill (the editor needs the room); show one on its finish page. */
+  let shareWrap = null;
+  const headerShare = () => {
+    if (document.querySelector('.qs-pill-wrap')) return; // the page already has one
+    const header = document.querySelector('body > header');
+    const row = done.querySelector('.qs-card:not(.f141-hold) .qs-row');
+    if (!header || !row) return;
+    if (!shareWrap) {
+      shareWrap = make('div', 'f141-sharewrap');
+      const pill = make('button', 'qs-pill', '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5.5" r="2.8"/><circle cx="6" cy="12" r="2.8"/><circle cx="18" cy="18.5" r="2.8"/><path d="M8.5 10.7l7-3.9M8.5 13.3l7 3.9"/></svg><span>Share</span>');
+      pill.type = 'button';
+      pill.setAttribute('aria-haspopup', 'true');
+      pill.setAttribute('aria-expanded', 'false');
+      const box = make('div', 'f141-sharemenu');
+      box.hidden = true;
+      for (const n of row.children) {
+        if (n.tagName === 'A') { const c = n.cloneNode(true); c.removeAttribute('class'); box.append(c); }
+        else {
+          const c = make('button', '', n.innerHTML);
+          c.type = 'button';
+          c.addEventListener('click', () => { navigator.clipboard?.writeText('https://qdotpdf.com/').then(() => { const l = c.querySelector('.qs-label'); if (l) { l.textContent = 'Copied'; setTimeout(() => { l.textContent = 'Copy link'; }, 2000); } }).catch(() => {}); });
+          box.append(c);
+        }
+      }
+      pill.addEventListener('click', () => { box.hidden = !box.hidden; pill.setAttribute('aria-expanded', String(!box.hidden)); });
+      document.addEventListener('click', (e) => { if (!box.hidden && !shareWrap.contains(e.target)) { box.hidden = true; pill.setAttribute('aria-expanded', 'false'); } });
+      shareWrap.append(pill, box);
+      const sw = header.querySelector('.theme-switch');
+      if (sw) sw.after(shareWrap); else header.append(shareWrap);
+    }
+    shareWrap.hidden = false;
   };
 
   const fact = (label, value, cls) => '<div class="f141-fact ' + (cls || '') + '"><small>' + label + '</small><b>' + esc(value) + '</b></div>';
@@ -135,7 +212,7 @@
 
   let sized = '';
   const refresh = () => {
-    if (done.hidden) return;
+    if (done.hidden) { if (shareWrap) shareWrap.hidden = true; return; }
     build();
     const links = [...done.querySelectorAll('#downloads a[download]')];
     const link = links[0];
@@ -177,7 +254,7 @@
       + (document.body.dataset.mode === 'merge' ? fact('Files joined', files || '…', 'extra') : fact('Uploaded', 'Nothing', 'extra'));
     if (facts.dataset.v !== html) { facts.dataset.v = html; facts.innerHTML = html; }
     const gh = pages ? '<b>All ' + pages + ' page' + (pages === '1' ? '' : 's') + '</b> · scroll to check every page' : '<b>Your pages</b>';
-    if (gridHead.dataset.v !== gh) { gridHead.dataset.v = gh; gridHead.innerHTML = gh; }
+    if (gridText.dataset.v !== gh) { gridText.dataset.v = gh; gridText.innerHTML = gh; }
     const strip = done.querySelector('.merge-result-strip');
     if (strip && pages) strip.setAttribute('aria-label', 'All ' + pages + ' pages of the result. Scroll to check every page.');
     if (!sized.startsWith(href + '#') && href.startsWith('blob:')) {
@@ -195,6 +272,7 @@
       if (h3) h3.textContent = 'Saved you time? Share QdotPDF with a friend';
       left.append(card);
     }
+    headerShare();
   };
 
   /* ---------- long jobs: the ring shows real progress in the same place ---------- */
@@ -209,7 +287,7 @@
       + '<p class="f141-prog"></p><p class="f141-sub">On your device · nothing is uploaded</p>'
       + '<span class="f141-wait">Your download will be ready here</span><button type="button" class="f141-cancel" hidden>Cancel</button></div>'
       + '<div class="f141-card f141-right"><div class="f141-top"><div><h2></h2><p class="f141-lead">Keep this tab open. Your pages will show here when it is done.</p></div></div>'
-      + '<div class="f141-skel">' + '<i></i>'.repeat(10) + '</div></div>';
+      + '<div class="f141-skel">' + '<i></i>'.repeat(14) + '</div></div>';
     busy.querySelector('.f141-cancel').addEventListener('click', () => document.querySelector('.stage-progress .stage-progress-cancel')?.click());
     done.before(busy);
     return busy;
