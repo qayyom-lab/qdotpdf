@@ -1,0 +1,21 @@
+/* Option A result card: the finished PDF shows as a file row with the QdotPDF file icon,
+   its name, size and the Download button together. The Q logo stays the brand elsewhere. */
+.qd-file-rows { flex-direction: column; align-items: center; gap: 10px; }
+.qd-file-row {
+  display: flex; align-items: center; gap: 12px;
+  box-sizing: border-box; width: min(100%, 540px); margin: 0 auto;
+  padding: 12px 14px; text-align: left;
+  border: 1px solid var(--line, #dce7e5); border-radius: 12px;
+  background: var(--accent-soft, #e5f6f4);
+}
+:root[data-theme='signature'] .qd-file-row { background: #f4f9f9; }
+.qd-file-icon { display: block; flex: none; width: 48px; height: 48px; }
+.qd-file-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.qd-file-name { overflow: hidden; color: var(--ink, #102b3d); font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.qd-file-meta { color: var(--ink-2, #5b6f7c); font-size: .8rem; }
+.qd-file-meta:empty { display: none; }
+.qd-file-row > .download, .qd-file-row > a.download { flex: none; margin: 0; }
+@media (max-width: 480px) {
+  .qd-file-row { flex-wrap: wrap; }
+  .qd-file-row > .download { flex: 1 1 100%; justify-content: center; text-align: center; }
+}

@@ -67,11 +67,12 @@
   const labelDownloads = (box) => {
     for (const a of links(box)) {
       if (!a.closest('.finish-downloads, #downloads')) continue;
+      if (a.closest('.qd-file-row')) continue;
       const href = a.getAttribute('href') || '';
       if (!href.startsWith('blob:') || /·/.test(a.textContent) || sized.get(a) === href) continue;
       sized.set(a, href);
       fetch(href).then((r) => r.blob()).then((b) => {
-        if (a.getAttribute('href') !== href || /·/.test(a.textContent)) return;
+        if (a.getAttribute('href') !== href || /·/.test(a.textContent) || a.closest('.qd-file-row')) return;
         const e = extOf(a.getAttribute('download')).toUpperCase();
         const t = a.textContent.trim();
         a.textContent = (/^Download( (PDF|JPG|JPEG|PNG|WEBP|TXT|ZIP))?$/i.test(t) && e ? 'Download ' + e : t) + ' · ' + sizeText(b.size);
