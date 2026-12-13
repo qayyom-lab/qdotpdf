@@ -30,7 +30,7 @@
     + '</svg>';
   const iconHtml = (label) => label === 'PDF'
     ? '<img src="assets/brand/qdotpdf-file-pdf.png" alt="PDF file" width="129" height="150">'
-    : '<span class="f141-file"><img src="assets/brand/qdotpdf-file-blank.png" alt="" width="129" height="150"><b class="' + (label.length > 4 ? 'long' : '') + '">' + esc(label) + '</b></span>';
+    : '<span class="f141-file"><img src="assets/brand/qdotpdf-file-blank.png" alt="" aria-hidden="true" width="129" height="150"><b class="' + (label.length > 4 ? 'long' : '') + '">' + esc(label) + '</b></span>';
 
   // Tools a finished PDF can continue to (same grouping as the homepage). The current page is left out.
   const TOOLS = [
