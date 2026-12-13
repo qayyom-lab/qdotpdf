@@ -14,7 +14,7 @@
 .qd-file-name { overflow: hidden; color: var(--ink, #102b3d); font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
 .qd-file-meta { color: var(--ink-2, #5b6f7c); font-size: .8rem; }
 .qd-file-meta:empty { display: none; }
-.qd-file-row > .download, .qd-file-row > a.download { flex: none; margin: 0; }
+.qd-file-row > .download, .qd-file-row > a.download { flex: none; margin: 0; text-decoration: none; }
 @media (max-width: 480px) {
   .qd-file-row { flex-wrap: wrap; }
   .qd-file-row > .download { flex: 1 1 100%; justify-content: center; text-align: center; }

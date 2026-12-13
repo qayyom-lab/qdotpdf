@@ -2,7 +2,7 @@
 // QdotPDF file icon, the file name and its size. Non-PDF downloads (ZIP, images, text) are left as they are.
 (() => {
   const css = document.createElement('link');
-  css.rel = 'stylesheet'; css.href = 'assets/result-file-row.css?v=1';
+  css.rel = 'stylesheet'; css.href = 'assets/result-file-row.css?v=2';
   document.head.append(css);
   const sizeText = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   const plainSize = /^\s*\d+(\.\d+)?\s*(KB|MB)\s*$/i;
