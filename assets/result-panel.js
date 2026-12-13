@@ -7,7 +7,7 @@
   'use strict';
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = 'assets/result-panel.css?v=2';
+  link.href = 'assets/result-panel.css?v=3';
   document.head.append(link);
 
   const RESULT = '#done, #finish-done, #sp-done';
@@ -65,7 +65,7 @@
       const n = box.querySelectorAll('.conversion-card').length;
       return n ? n + (n === 1 ? ' image' : ' images') : '';
     }
-    const info = box.querySelector('.finish-preview-info')?.textContent || '';
+    const info = [...box.querySelectorAll('.finish-preview-info, .preview-info')].map((p) => p.textContent).join(' ');
     const m = info.match(/(\d+)\s+pages?\b/i);
     return m ? m[1] + (m[1] === '1' ? ' page' : ' pages') : '';
   };

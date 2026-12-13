@@ -50,3 +50,5 @@ svg.qd-file-icon{height:166px}
 /* Page previews in the right column: the picture grows with Zoom and the "Page N" label always sits under it. */
 .qd-split .finish-preview-strip .finish-gallery-stage { height: auto; }
 .qd-split .finish-preview-strip .finish-gallery-stage canvas { width: 100%; height: auto; max-height: none; }
+.qd-split .merge-result-page { overflow: hidden; }
+.qd-split .merge-result-page canvas { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; }
