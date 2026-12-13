@@ -134,3 +134,13 @@ body.f141-busy .stage-progress{display:none!important}
 .f141-skel i:nth-child(n+10){display:none}
 .f141-zoom{display:none}
 }
+/* v3 (Qayyom's mockup): Back link sits above the right panel, both panels start and end level */
+@media (min-width:981px){
+#done.f141{align-items:stretch;margin-top:14px!important}
+#done.f141>.f141-right{position:relative;height:0;min-height:100%;display:flex;flex-direction:column;box-sizing:border-box}
+#done.f141 .f141-right>.f141-back{position:absolute;left:4px;top:-45px}
+#done.f141 .f141-top{margin-top:0}
+#done.f141 #result-preview{flex:1;min-height:0;display:flex;flex-direction:column}
+#done.f141 #result-preview>.merge-result-strip,#done.f141 #result-preview>.preview-strip{flex:1;min-height:240px;max-height:none!important}
+}
+.f141-right{border-top:5px solid var(--brand,#0c8584)}
