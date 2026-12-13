@@ -106,7 +106,7 @@
     const card = el('div', { class: 'qs-card', 'data-qdot-share': 'finish' });
     card.appendChild(el('h3', {}, 'Saved you time? Share '
       + '<img class="qs-logo qs-logo-light" src="assets/brand/qdotpdf-logo-full.svg?v=2" alt="QdotPDF" width="91" height="26">'
-      + '<img class="qs-logo qs-logo-dark" src="assets/brand/qdotpdf-logo-full-dark.svg?v=2" alt="" width="91" height="26">'
+      + '<img class="qs-logo qs-logo-dark" src="assets/brand/qdotpdf-logo-full-dark.svg?v=2" alt="QdotPDF" aria-hidden="true" width="91" height="26">'
       + ' with a friend'));
     card.appendChild(el('p', {}, 'Free, no sign-up, and files never leave the device.'));
     if (nativeShare()) {
