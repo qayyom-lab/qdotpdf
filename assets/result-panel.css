@@ -43,3 +43,10 @@ svg.qd-file-icon{height:166px}
   .qd-file-icon{width:120px}
   svg.qd-file-icon{height:134px}
 }
+
+/* The panel already shows the size (as a chip or a note), so the plain size line in the right column is not repeated. */
+.qd-split > .qd-main > .finish-size { display: none; }
+
+/* Page previews in the right column: the picture grows with Zoom and the "Page N" label always sits under it. */
+.qd-split .finish-preview-strip .finish-gallery-stage { height: auto; }
+.qd-split .finish-preview-strip .finish-gallery-stage canvas { width: 100%; height: auto; max-height: none; }

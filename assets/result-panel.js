@@ -7,7 +7,7 @@
   'use strict';
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = 'assets/result-panel.css?v=1';
+  link.href = 'assets/result-panel.css?v=2';
   document.head.append(link);
 
   const RESULT = '#done, #finish-done, #sp-done';
@@ -93,13 +93,16 @@
     const saved = sizeNote.match(/\(([\d.]+)%\s*smaller\)/i);
     if (saved) chips.append(chip(Math.round(Number(saved[1])) + '% smaller', 'qd-chip-good'));
     block.append(chips);
-    if (sizeNote) block.append(el('p', 'qd-file-note', sizeNote.replace(/\s*\([\d.]+%\s*smaller\)/i, '')));
+    const noteText = sizeNote.replace(/\s*\([\d.]+%\s*smaller\)/i, '').replace(/^\s*[\d.]+\s*(KB|MB|GB|B)\s*·\s*/i, '').trim();
+    if (noteText) block.append(el('p', 'qd-file-note', noteText));
 
     const href = first.getAttribute('href') || '';
     const known = sizeCache.get(first);
     const fromText = (first.textContent.match(/·\s*([\d.]+\s*(KB|MB|GB))\s*$/i) || [])[1];
     const show = (t) => { sizeChip.textContent = t; sizeChip.hidden = false; };
-    if (links.length === 1 && fromText) show(fromText);
+    const lineSize = sizeLine && plainSize.test(sizeLine.textContent) ? sizeLine.textContent.trim() : '';
+    if (lineSize) show(lineSize);
+    else if (links.length === 1 && fromText) show(fromText);
     else if (links.length === 1 && known && known.href === href) show(known.text);
     else if (links.length === 1 && href.startsWith('blob:')) {
       fetch(href).then((r) => r.blob()).then((b) => {
