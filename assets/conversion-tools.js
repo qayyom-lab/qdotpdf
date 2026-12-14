@@ -43,7 +43,7 @@ const row = (...items) => h('div', { class: 'frow' }, items);
 const note = text => h('p', { class: 'fnote', text });
 const resizeDetected = kind === 'resize' ? note('Upload a PDF to detect its current first-page size.') : null;
 const formContent = () => {
-  if (kind === 'images') return [row(pf('Page size', select('size', [['a4', 'A4'], ['letter', 'US Letter'], ['image', 'Match each image']], 'a4')),
+  if (kind === 'images') return [row(pf('Page size', select('size', [['a4', 'A4'], ['a3', 'A3'], ['letter', 'US Letter'], ['image', 'Match each image']], 'a4')),
     pf('Orientation', select('orientation', [['portrait', 'Portrait'], ['landscape', 'Landscape']], 'portrait')),
     pf('Margin (mm)', input('margin', { type: 'number', min: 0, max: 50, step: 1, value: 10 })))];
   if (['jpg', 'png', 'webp'].includes(kind)) return [row(pf('Image quality / scale', input('scale', { type: 'number', min: 0.5, max: 4, step: 0.25, value: 1.5 }), 'Scale is applied to the PDF page size. JPG quality is set to 90%.'),
