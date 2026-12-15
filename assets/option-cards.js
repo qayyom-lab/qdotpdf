@@ -1,4 +1,4 @@
-// Stage 1.42: visual settings (option cards, page-size list, margin slider) on top of the
+// Stage 1.42 + 1.43 (parts 1 and 2): visual settings (option cards, page-size list, margin slider) on top of the
 // existing form controls. The original <select>/<input> stay in the page, hidden, and remain the
 // only thing the conversion code reads, so the files it makes are exactly the same as before.
 (() => {
@@ -205,6 +205,8 @@
       { value: '3', label: 'Very high', sub: 'large files', icon: gridIcon(8) }
     ], 'Image quality');
     field.hidden = true;
+    const form = scale.closest('form');
+    if (form && fieldOf('range')) { imagePages(form, g); return; }
     field.parentNode.insertBefore(g, field);
     g.querySelector('.oc-step')?.remove();
   }
@@ -217,6 +219,455 @@
     g.querySelector('.oc-step')?.remove();
     field.hidden = true;
     field.parentNode.insertBefore(g, field);
+  }
+
+  // ---------- Shared pieces for Stage 1.43 ----------
+  // Quick-pick pills. items: [[label, value]]; isOn(value) decides the highlighted one.
+  function pillRow(items, onPick, extraClass) {
+    const wrap = el('div', 'oc-picks' + (extraClass ? ' ' + extraClass : ''));
+    const buttons = items.map(([label, value, aria]) => {
+      const b = el('button', 'oc-pick', label); b.type = 'button'; b.dataset.value = value;
+      if (aria) b.setAttribute('aria-label', aria);
+      b.onclick = () => onPick(value);
+      wrap.append(b); return b;
+    });
+    const sync = isOn => buttons.forEach(b => { const on = isOn(b.dataset.value); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    return { node: wrap, sync };
+  }
+  // Slider with a value bubble, tick marks and numbers. marks: values that get a number.
+  function slider({ min, max, step = 1, marks, minor, label, onInput }) {
+    const wrap = el('div', 'oc-slider');
+    const bubble = el('span', 'oc-bubble');
+    const range = el('input', 'oc-range'); range.type = 'range'; range.min = min; range.max = max; range.step = step;
+    range.setAttribute('aria-label', label);
+    const pos = v => ((v - min) / (max - min) * 100);
+    const ticks = el('div', 'oc-ticks'), nums = el('div', 'oc-nums');
+    for (const v of minor || []) { const t = el('span', 'oc-tick'); t.style.left = pos(v) + '%'; ticks.append(t); }
+    for (const v of marks) {
+      const t = el('span', 'oc-tick oc-tick-major'); t.style.left = pos(v) + '%'; ticks.append(t);
+      const n = el('span', '', String(v)); n.style.left = pos(v) + '%'; nums.append(n);
+    }
+    const track = el('div', 'oc-bubble-track'); track.append(bubble);
+    wrap.append(track, range, ticks, nums);
+    range.addEventListener('input', () => onInput(Number(range.value)));
+    const show = (value, text) => {
+      const v = Math.max(min, Math.min(max, value));
+      range.value = v;
+      if (bubble.textContent !== text) bubble.textContent = text;
+      bubble.style.left = pos(v) + '%';
+      range.style.setProperty('--fill', pos(v) + '%');
+    };
+    return { node: wrap, show };
+  }
+  // A panel (white box) inside a group: optional pills on top, then content.
+  function panel(...kids) { const p = el('div', 'oc-panel'); p.append(...kids.filter(Boolean)); return p; }
+  function setField(control, value) { control.value = String(value); fire(control); }
+  // "More options" fold for the settings that rarely change.
+  function more(nodes, title = 'More options') {
+    const d = el('details', 'oc-more');
+    const s = el('summary', '', title);
+    const body = el('div', 'oc-more-body');
+    nodes.filter(Boolean).forEach(n => body.append(n));
+    d.append(s, body);
+    return d;
+  }
+  const fieldOf = id => document.getElementById('f-' + id);
+  const wrapOf = id => fieldOf(id)?.closest('.ff');
+  // File name, pages and size from the file line above the settings.
+  function fileFacts() {
+    const info = [...document.querySelectorAll('.finish-file')].find(n => !n.hidden && n.textContent.trim()) || document.querySelector('.finish-file');
+    const name = info?.querySelector('strong')?.textContent || '';
+    const all = info?.textContent || '';
+    const pages = Number((all.match(/(\d+)\s+pages?/) || [])[1]) || (document.querySelector('#finish .conversion-strip, #finish .conversion-grid')?.children.length || 0);
+    const size = (all.match(/([\d.]+\s*[KM]B)/) || [])[1] || '';
+    return { name, pages, size };
+  }
+  function onFileChange(fn) {
+    document.querySelectorAll('.finish-file').forEach(info => new MutationObserver(fn).observe(info, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] }));
+    const strip = document.querySelector('#finish .conversion-strip, #finish .conversion-grid');
+    if (strip) { let pending = false; new MutationObserver(() => { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; fn(); }); }).observe(strip, { childList: true }); }
+  }
+  const pagesText = n => n ? n + (n === 1 ? ' page' : ' pages') : '';
+  function mount(form, layoutClass, groups, box, hide = ':scope > .frow, :scope > .fcheck, :scope > #wm-text, :scope > #wm-image, :scope > .fnote') {
+    const layout = el('div', 'oc-layout ' + layoutClass);
+    layout.append(...groups.filter(Boolean), box);
+    form.querySelectorAll(hide).forEach(n => { n.hidden = true; n.classList.add('oc-old'); });
+    const first = form.querySelector(':scope > textarea, :scope > .ff:has(textarea)');
+    if (first) first.after(layout); else form.prepend(layout);
+    form.classList.add('oc-form');
+    return layout;
+  }
+  // Cards that need a small drawing: a sheet with an optional coloured edge / inner box.
+  const sheetSvg = (w, h, extra = '') => `<svg viewBox="0 0 ${w + 4} ${h + 4}" width="${w + 4}" height="${h + 4}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="${w}" height="${h}" rx="2"/>${extra}</svg>`;
+  function layoutIcon(n) {
+    const [c, r] = { 2: [1, 2], 4: [2, 2], 6: [2, 3], 9: [3, 3], 12: [3, 4], 16: [4, 4] }[n];
+    const w = 26, h = 34, pad = 3, cw = (w - pad * 2) / c, ch = (h - pad * 2) / r;
+    let cells = '';
+    for (let y = 0; y < r; y++) for (let x = 0; x < c; x++) cells += `<rect x="${2 + pad + x * cw + 0.8}" y="${2 + pad + y * ch + 0.8}" width="${cw - 1.6}" height="${ch - 1.6}" rx="0.6" class="oc-cell" stroke="none"/>`;
+    return sheetSvg(w, h, cells);
+  }
+  const dashedPage = '<svg viewBox="0 0 14 17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 1.6"><path d="M2 1h10v15H2z"/></svg>';
+
+  // ---------- Compress PDF ----------
+  function compress(form) {
+    const level = fieldOf('level');
+    if (!level) return;
+    const g = group(1, 'How small?', 'oc-compress');
+    const bar = pct => '<i class="oc-meter"><i style="width:' + pct + '%"></i></i>';
+    const cards = radios(level, [
+      { value: 'low', label: 'Light', sub: 'Best quality · smaller file', use: 'For printing', pct: 30 },
+      { value: 'mid', label: 'Balanced', sub: 'Good quality · much smaller', use: 'For email and sharing', pct: 62, badge: 'Recommended' },
+      { value: 'high', label: 'Strong', sub: 'Lower quality · smallest file', use: 'For upload limits', pct: 90 }
+    ].map(o => ({ ...o })));
+    // Add the strength bar, the "for ..." line and the Recommended badge to each card.
+    const defs = { low: ['For printing', 30], mid: ['For email and sharing', 62, 'Recommended'], high: ['For upload limits', 90] };
+    cards.node.querySelectorAll('.oc-card').forEach(card => {
+      const [use, pct, badge] = defs[card.querySelector('input').value];
+      if (badge) card.querySelector('.oc-name').append(el('span', 'oc-badge', badge));
+      const m = el('span', 'oc-meter-wrap'); m.innerHTML = bar(pct);
+      card.append(m, el('small', 'oc-use', use));
+    });
+    g.append(cards.node, el('small', 'oc-note oc-note-wide', 'Text stays sharp and selectable on every level. Only pictures are made smaller.'));
+    const { box, line } = summary(form, 'Your PDF');
+    mount(form, 'oc-layout-compress', [g], box);
+    const render = () => {
+      const f = fileFacts();
+      const text = [f.name, f.pages ? f.pages + (f.pages === 1 ? ' page' : ' pages') : '', f.size ? f.size + ' now' : ''].filter(Boolean).join(' · ');
+      if (line.textContent !== text) line.textContent = text;
+    };
+    onFileChange(render); render();
+  }
+
+  // ---------- Add page numbers ----------
+  const SPOTS = { tl: 'Top left', tc: 'Top centre', tr: 'Top right', bl: 'Bottom left', bc: 'Bottom centre', br: 'Bottom right' };
+  const mmToPt = mm => Math.round(mm * 72 / 25.4), ptToMm = pt => Math.round(pt * 25.4 / 72);
+  function numbers(form) {
+    const position = fieldOf('position'), format = fieldOf('format'), size = fieldOf('size'), margin = fieldOf('margin');
+    if (!position || !format || !size || !margin) return;
+    // 1 Where: a page with six spots; the chosen one shows an orange "1".
+    const g1 = group(1, 'Where', 'oc-where');
+    const page = el('div', 'oc-where-page'), name = 'oc-where-' + (++uid);
+    const top = el('div', 'oc-where-row'), bottom = el('div', 'oc-where-row');
+    const spotInputs = Object.entries(SPOTS).map(([value, label]) => {
+      const spot = el('label', 'oc-spot'); spot.title = label;
+      const r = el('input', 'oc-radio'); r.type = 'radio'; r.name = name; r.value = value; r.setAttribute('aria-label', label);
+      spot.append(r, el('span', 'oc-spot-num', '1'));
+      r.addEventListener('change', () => { if (r.checked) setField(position, value); });
+      (value[0] === 't' ? top : bottom).append(spot);
+      return r;
+    });
+    page.append(top, el('div', 'oc-where-lines'), bottom);
+    const whereLabel = el('span', 'oc-where-label');
+    const whereBox = el('div', 'oc-where-box'); whereBox.append(page, whereLabel);
+    g1.append(whereBox);
+    // 2 Style
+    const g2 = group(2, 'Style', 'oc-style');
+    g2.append(radios(format, [
+      { value: 'n', label: '3', sub: 'Number only' },
+      { value: 'pn', label: 'Page 3', sub: 'With "Page"' },
+      { value: 'of', label: '3 / 10', sub: 'With total' },
+      { value: 'pof', label: 'Page 3 of 10', sub: 'Full' }
+    ]).node);
+    // 3 Number size (points)
+    const g3 = group(3, 'Number size');
+    const sizePills = pillRow([['Small', 8], ['Medium', 11], ['Large', 16]], v => setField(size, v));
+    const sizeSlider = slider({ min: 6, max: 48, marks: [6, 12, 24, 36, 48], label: 'Number size in points', onInput: v => setField(size, v) });
+    g3.append(panel(sizePills.node, sizeSlider.node));
+    // 4 Distance from edge (shown in mm, stored in points as before)
+    const g4 = group(4, 'Distance from edge');
+    const edgePills = pillRow([['Close', 5], ['Normal', 10], ['Far', 20]], mm => setField(margin, mmToPt(mm)));
+    const edgeSlider = slider({ min: 2, max: 50, marks: [2, 10, 20, 30, 40, 50], label: 'Distance from the page edge in millimetres', onInput: mm => setField(margin, mmToPt(mm)) });
+    g4.append(panel(edgePills.node, edgeSlider.node));
+    const extras = more([wrapOf('start'), wrapOf('font'), wrapOf('color'), wrapOf('range'), fieldOf('skipFirst')?.closest('.fcheck')], 'More options: first number, font, colour, which pages');
+    const { box, line } = summary(form, 'Your PDF');
+    mount(form, 'oc-layout-stack', [g1, g2, g3, g4, extras], box);
+    function render() {
+      for (const r of spotInputs) { r.checked = r.value === position.value; r.closest('label').classList.toggle('on', r.checked); }
+      const where = SPOTS[position.value] || '';
+      if (whereLabel.textContent !== where) whereLabel.textContent = where;
+      const pt = Number(size.value) || 11;
+      sizeSlider.show(pt, pt + ' pt'); sizePills.sync(v => Number(v) === pt);
+      const mm = ptToMm(Number(margin.value) || 28);
+      edgeSlider.show(mm, mm + ' mm'); edgePills.sync(v => Number(v) === mm);
+      const f = fileFacts();
+      const text = [f.pages ? f.pages + (f.pages === 1 ? ' page' : ' pages') : '', where.toLowerCase(), pt + ' pt'].filter(Boolean).join(' · ');
+      if (line.textContent !== text) line.textContent = text;
+    }
+    [position, size, margin].forEach(c => watchValue(c, render));
+    onFileChange(render); render();
+  }
+
+  // ---------- Watermark ----------
+  function watermark(form) {
+    const type = fieldOf('type'), opacity = fieldOf('opacity'), angle = fieldOf('angle'), where = fieldOf('where');
+    if (!type || !opacity || !angle || !where) return;
+    const textIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="19" text-anchor="middle" font-family="Georgia,serif" font-size="20" font-weight="700" fill="currentColor">T</text></svg>';
+    const picIcon = photoIcon;
+    // 1 Type
+    const g1 = group(1, 'Type', 'oc-wm-type');
+    g1.append(radios(type, [
+      { value: 'text', label: 'Text', sub: 'your words', icon: textIcon },
+      { value: 'image', label: 'Picture', sub: 'PNG or JPG', icon: picIcon }
+    ]).node);
+    // 2 Look: the words (or the picture), then how strong it is
+    const g2 = group(2, 'Look', 'oc-wm-look');
+    const textBox = el('div', 'oc-wm-text'); const t = wrapOf('text'); if (t) textBox.append(t);
+    const picBox = el('div', 'oc-wm-pic'); [wrapOf('image'), wrapOf('imageWidth')].forEach(n => n && picBox.append(n));
+    const strength = pillRow([['Light', 15], ['Medium', 25], ['Strong', 50]], v => setField(opacity, v));
+    const opSlider = slider({ min: 5, max: 100, step: 5, marks: [5, 25, 50, 75, 100], label: 'Watermark strength (opacity) in percent', onInput: v => setField(opacity, v) });
+    const opLabel = el('small', 'oc-mini-label', 'Strength');
+    g2.append(panel(textBox, picBox, opLabel, strength.node, opSlider.node));
+    // 3 Angle and place
+    const g3 = group(3, 'Angle and place', 'oc-wm-angle');
+    const anglePills = pillRow([['0°', 0], ['45°', 45], ['90°', 90]], v => setField(angle, v));
+    const angleSlider = slider({ min: -90, max: 90, step: 1, marks: [-90, -45, 0, 45, 90], label: 'Watermark angle in degrees', onInput: v => setField(angle, v) });
+    const placePills = pillRow([['Centre', 'center'], ['Repeated', 'tile', 'Repeated across the page']], v => setField(where, v), 'oc-picks-place');
+    g3.append(panel(anglePills.node, angleSlider.node, placePills.node));
+    const hint = el('small', 'oc-note oc-note-wide', 'Tip: drag the words on the big preview to move them, and use the round handle to turn them.');
+    const extras = more([wrapOf('font'), wrapOf('size'), wrapOf('color'), wrapOf('range')], 'More options: font, size, colour, which pages');
+    const { box, line } = summary(form, 'Your PDF');
+    mount(form, 'oc-layout-stack', [g1, g2, g3, hint, extras], box);
+    function render() {
+      const pic = type.value === 'image';
+      textBox.hidden = pic; picBox.hidden = !pic;
+      hint.hidden = pic || where.value !== 'center';
+      extras.querySelectorAll('.ff').forEach(f => { if (!f.contains(fieldOf('range'))) f.hidden = pic; });
+      const op = Number(opacity.value) || 25;
+      opSlider.show(op, op + '%'); strength.sync(v => Number(v) === op);
+      const a = Number(angle.value) || 0;
+      angleSlider.show(a, a + '°'); anglePills.sync(v => Number(v) === a);
+      placePills.sync(v => v === where.value);
+      const f = fileFacts();
+      const text = [f.pages ? f.pages + (f.pages === 1 ? ' page' : ' pages') : '', pic ? 'picture' : 'text', op + '%', a + '°', where.value === 'tile' ? 'repeated' : ''].filter(Boolean).join(' · ');
+      if (line.textContent !== text) line.textContent = text;
+    }
+    [type, opacity, angle, where].forEach(c => watchValue(c, render));
+    onFileChange(render); render();
+  }
+
+
+  // ---------- Stage 1.43 part 2 ----------
+  const SIZE_ROWS = {
+    original: { value: 'original', label: 'Keep each size', sub: 'as is', icon: dashedPage },
+    a4: { value: 'a4', label: 'A4', sub: '210 × 297 mm', icon: pageIcon },
+    a3: { value: 'a3', label: 'A3', sub: '297 × 420 mm', icon: pageIcon },
+    letter: { value: 'letter', label: 'US Letter', sub: '8.5 × 11 in', icon: pageIcon },
+    legal: { value: 'legal', label: 'US Legal', sub: '8.5 × 14 in', icon: pageIcon }
+  };
+  const SIZE_NAMES = { original: 'each size kept', a4: 'A4', a3: 'A3', letter: 'US Letter', legal: 'US Legal' };
+  function orientCards(control) {
+    return radios(control, [
+      { value: 'portrait', label: 'Portrait', sub: 'tall', icon: '<i class="oc-sheet oc-sheet-tall"></i>' },
+      { value: 'landscape', label: 'Landscape', sub: 'wide', icon: '<i class="oc-sheet oc-sheet-wide"></i>' }
+    ]);
+  }
+
+  // Text to PDF: page size, font size, margin
+  function textPdf(form) {
+    const size = fieldOf('size'), font = fieldOf('fontSize'), margin = fieldOf('margin');
+    if (!size || !font || !margin) return;
+    const g1 = group(1, 'Page size');
+    g1.append(radios(size, [SIZE_ROWS.a4, SIZE_ROWS.letter], { list: true }).node);
+    const g2 = group(2, 'Font size');
+    const fPills = pillRow([['Small', 10], ['Normal', 12], ['Large', 16]], v => setField(font, v));
+    const fSlider = slider({ min: 6, max: 48, marks: [6, 12, 24, 36, 48], label: 'Font size in points', onInput: v => setField(font, v) });
+    g2.append(panel(fPills.node, fSlider.node));
+    const g3 = group(3, 'Margin');
+    const mPills = pillRow([['Narrow', 10], ['Normal', 20], ['Wide', 30]], v => setField(margin, v));
+    const mSlider = slider({ min: 5, max: 50, marks: [5, 10, 20, 30, 40, 50], label: 'Margin in millimetres', onInput: v => setField(margin, v) });
+    g3.append(panel(mPills.node, mSlider.node));
+    const { box, line } = summary(form, 'Your PDF');
+    mount(form, 'oc-layout-text', [g1, g2, g3], box, ':scope > .frow');
+    function render() {
+      const pt = Number(font.value) || 12, mm = Number(margin.value) || 20;
+      fSlider.show(pt, pt + ' pt'); fPills.sync(v => Number(v) === pt);
+      mSlider.show(mm, mm + ' mm'); mPills.sync(v => Number(v) === mm);
+      const text = [SIZE_NAMES[size.value], pt + ' pt', mm + ' mm margin'].join(' · ');
+      if (line.textContent !== text) line.textContent = text;
+    }
+    [size, font, margin].forEach(c => watchValue(c, render)); render();
+  }
+
+  // Resize PDF: page size list, orientation, content fit
+  function resize(form) {
+    const size = fieldOf('size'), orient = fieldOf('orientation'), fit = fieldOf('fit');
+    if (!size || !orient || !fit) return;
+    const g1 = group(1, 'Page size');
+    g1.append(radios(size, ['original', 'a4', 'a3', 'letter', 'legal'].map(k => SIZE_ROWS[k]), { list: true }).node);
+    const detected = form.querySelector(':scope > .fnote');
+    if (detected) { detected.classList.add('oc-note'); g1.append(detected); }
+    const g2 = group(2, 'Orientation', 'oc-orient');
+    const orients = orientCards(orient);
+    const orientNote = el('small', 'oc-note', 'Each page keeps its own shape.');
+    g2.append(orients.node, orientNote);
+    const g3 = group(3, 'Content', 'oc-fit');
+    g3.append(radios(fit, [
+      { value: 'contain', label: 'Fit whole page', sub: 'nothing cut off', icon: sheetSvg(24, 32, '<rect x="6" y="11" width="16" height="12" class="oc-cell" stroke="none"/>') },
+      { value: 'cover', label: 'Fill page', sub: 'edges may be cut', icon: sheetSvg(24, 32, '<rect x="-1" y="2" width="30" height="32" class="oc-cell oc-cell-over" stroke="none"/>') }
+    ]).node);
+    const { box, line } = summary(form, 'Your PDF');
+    mount(form, 'oc-layout-stack oc-layout-pair oc-first-wide', [g1, g2, g3], box, ':scope > .frow, :scope > .fnote');
+    function render() {
+      const keep = size.value === 'original';
+      g2.classList.toggle('oc-disabled', keep);
+      orients.node.querySelectorAll('input').forEach(r => { r.disabled = keep; });
+      orientNote.hidden = !keep;
+      const f = fileFacts();
+      const text = [pagesText(f.pages), SIZE_NAMES[size.value], keep ? '' : (orient.value === 'landscape' ? 'Landscape' : 'Portrait'), fit.value === 'cover' ? 'fill page' : 'fit whole page'].filter(Boolean).join(' · ');
+      if (line.textContent !== text) line.textContent = text;
+    }
+    [size, orient, fit].forEach(c => watchValue(c, render)); onFileChange(render); render();
+  }
+
+  // Crop PDF: same crop on all pages, or page by page
+  function crop(form) {
+    const mode = fieldOf('cropMode');
+    if (!mode) return;
+    const g = group(1, 'How to crop', 'oc-crop');
+    const three = extra => `<svg viewBox="0 0 40 18" width="40" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2">${[0, 1, 2].map(i => `<rect x="${1 + i * 13}" y="1" width="11" height="16" rx="1.5"/>`).join('')}${extra}</svg>`;
+    const same = three([0, 1, 2].map(i => `<rect x="${3.5 + i * 13}" y="4" width="6" height="9" class="oc-crop-box"/>`).join(''));
+    const each = three(`<rect x="3" y="3" width="7" height="7" class="oc-crop-box"/><rect x="16" y="5" width="6" height="10" class="oc-crop-box"/><rect x="28.5" y="7" width="7" height="6" class="oc-crop-box"/>`);
+    g.append(radios(mode, [
+      { value: 'shared', label: 'Same on all pages', sub: 'one crop box', icon: same },
+      { value: 'individual', label: 'Page by page', sub: 'different crops', icon: each }
+    ]).node);
+    const { box, line } = summary(form, 'Your PDF');
+    mount(form, 'oc-layout-stack', [g], box, ':scope > .frow');
+    function render() {
+      const f = fileFacts();
+      const text = [pagesText(f.pages), mode.value === 'shared' ? 'same crop on every page' : 'crop page by page'].filter(Boolean).join(' · ');
+      if (line.textContent !== text) line.textContent = text;
+    }
+    watchValue(mode, render); onFileChange(render); render();
+  }
+
+  // Pages per sheet: how many, paper, orientation, order (+ right to left and borders in More options)
+  function pagesPerSheet(form) {
+    const count = document.getElementById('sheet-count'), paper = document.getElementById('sheet-paper'),
+      orient = document.getElementById('sheet-orientation'), order = document.getElementById('sheet-order'), border = document.getElementById('sheet-border');
+    if (!count || !paper || !orient || !order) return;
+    const g1 = group(1, 'How many', 'oc-count');
+    g1.append(radios(count, [2, 4, 6, 9, 12, 16].map(n => ({ value: String(n), label: String(n), sub: 'pages', icon: layoutIcon(n) }))).node);
+    const g2 = group(2, 'Paper');
+    g2.append(radios(paper, [SIZE_ROWS.a4, SIZE_ROWS.a3, SIZE_ROWS.letter], { list: true }).node);
+    const g3 = group(3, 'Orientation', 'oc-orient');
+    g3.append(orientCards(orient).node);
+    // Order: Across / Down cards; right to left is a tick box under More options.
+    const g4 = group(4, 'Order', 'oc-order');
+    const dirName = 'oc-dir-' + (++uid), wrap = el('div', 'oc-cards');
+    const dirs = [['row', 'Across', 'left to right', '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h16m-4-4 4 4-4 4M3 17h16m-4-4 4 4-4 4"/></svg>'],
+      ['col', 'Down', 'column first', '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v16m-4-4 4 4 4-4M17 3v16m-4-4 4 4 4-4"/></svg>']];
+    const dirInputs = dirs.map(([value, label, sub, icon]) => {
+      const card = el('label', 'oc-card'), r = el('input', 'oc-radio'); r.type = 'radio'; r.name = dirName; r.value = value;
+      const ic = el('span', 'oc-icon'); ic.innerHTML = icon;
+      card.append(r, ic, el('b', 'oc-name', label), el('small', 'oc-sub', sub));
+      r.addEventListener('change', () => { if (r.checked) setField(order, value + '-' + (rtl.checked ? 'rtl' : 'ltr')); });
+      wrap.append(card); return r;
+    });
+    g4.append(wrap);
+    const rtlLabel = el('label', 'fcheck'), rtl = el('input'); rtl.type = 'checkbox';
+    rtlLabel.append(rtl, document.createTextNode(' Right to left (for Arabic, Urdu)'));
+    rtl.addEventListener('change', () => setField(order, order.value.split('-')[0] + '-' + (rtl.checked ? 'rtl' : 'ltr')));
+    const extras = more([rtlLabel, border?.closest('.fcheck')], 'More options: right to left, borders');
+    const { box, line } = summary(form, 'Your PDF');
+    mount(form, 'oc-layout-stack oc-layout-pair', [g1, g2, g3, g4, extras], box, ':scope > .frow, :scope > h2');
+    function render() {
+      const [dir, side] = order.value.split('-');
+      dirInputs.forEach(r => { r.checked = r.value === dir; r.closest('label').classList.toggle('on', r.checked); });
+      rtl.checked = side === 'rtl';
+      const f = fileFacts(), per = Number(count.value) || 4;
+      const sheets = f.pages ? Math.ceil(f.pages / per) : 0;
+      const text = (f.pages ? pagesText(f.pages) + ' → ' + sheets + (sheets === 1 ? ' sheet' : ' sheets') + ' · ' : per + ' per sheet · ') + SIZE_NAMES[paper.value];
+      if (line.textContent !== text) line.textContent = text;
+    }
+    [count, paper, order].forEach(c => watchValue(c, render)); onFileChange(render); render();
+  }
+
+  // Booklet: paper and binding edge
+  function booklet(form) {
+    const paper = form.querySelector('select[name=paper]'), binding = form.querySelector('select[name=binding]');
+    if (!paper || !binding) return;
+    const g1 = group(1, 'Paper');
+    g1.append(radios(paper, [
+      { ...SIZE_ROWS.a4, sub: 'folds to A5' }, { ...SIZE_ROWS.a3, sub: 'folds to A4' }, { ...SIZE_ROWS.letter, sub: 'folds to half letter' }
+    ], { list: true }).node);
+    const g2 = group(2, 'Binding', 'oc-binding');
+    const book = side => `<svg viewBox="0 0 40 28" width="40" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="36" height="24" rx="2"/><path d="M${side === 'l' ? 3 : 37} 3v22" stroke="#e58b1e" stroke-width="3.5" stroke-linecap="round"/></svg>`;
+    g2.append(radios(binding, [
+      { value: 'ltr', label: 'Left edge', sub: 'most books', icon: book('l') },
+      { value: 'rtl', label: 'Right edge', sub: 'Arabic, Urdu', icon: book('r') }
+    ]).node);
+    const { box, line } = summary(form, 'Your booklet');
+    mount(form, 'oc-layout-stack', [g1, g2], box, ':scope > .frow, :scope > h2');
+    function render() {
+      const f = fileFacts(), sheets = f.pages ? Math.ceil(f.pages / 4) : 0;
+      const text = f.pages ? pagesText(f.pages) + ' → ' + sheets + (sheets === 1 ? ' sheet' : ' sheets') + ', print both sides' : 'Print both sides, then fold';
+      if (line.textContent !== text) line.textContent = text;
+    }
+    onFileChange(render); render();
+  }
+
+  // Compare PDF: how fussy (sensitivity) as three small cards in the options bar
+  function compare() {
+    const sens = document.getElementById('compare-sensitivity');
+    if (!sens) return;
+    const label = document.querySelector('label[for=compare-sensitivity]');
+    const box = el('div', 'oc-compare');
+    box.append(el('span', 'oc-compare-title', 'How fussy?'));
+    const sym = t => `<span class="oc-sym" aria-hidden="true">${t}</span>`;
+    box.append(radios(sens, [
+      { value: '40', label: 'Major changes', sub: 'ignore tiny shifts', icon: sym('≈') },
+      { value: '16', label: 'Standard', sub: 'good for most', icon: sym('=') },
+      { value: '1', label: 'Exact', sub: 'every pixel', icon: sym('⌖') }
+    ]).node);
+    sens.hidden = true; if (label) label.hidden = true;
+    sens.after(box);
+  }
+
+  // PDF to JPG/PNG/WebP: "Pages" group with All pages / Choose pages, and a summary
+  function imagePages(form, qualityGroup) {
+    const range = fieldOf('range');
+    if (!range) return;
+    const fmt = kind.toUpperCase();
+    const g = group(2, 'Pages', 'oc-pages');
+    const name = 'oc-pages-' + (++uid), wrap = el('div', 'oc-cards');
+    const allCard = el('label', 'oc-card'), allR = el('input', 'oc-radio'); allR.type = 'radio'; allR.name = name;
+    const allIc = el('span', 'oc-icon'); allIc.innerHTML = '<svg viewBox="0 0 30 20" width="30" height="20" aria-hidden="true" fill="currentColor"><rect x="2" y="3" width="11" height="14" rx="1.5"/><rect x="16" y="3" width="11" height="14" rx="1.5"/></svg>';
+    allCard.append(allR, allIc, el('b', 'oc-name', 'All pages'), el('small', 'oc-sub', 'every page'));
+    const chooseCard = el('label', 'oc-card oc-card-choose'), chR = el('input', 'oc-radio'); chR.type = 'radio'; chR.name = name;
+    const box = el('input', 'oc-pages-box'); box.type = 'text'; box.placeholder = 'e.g. 1-3, 5, 8-10'; box.setAttribute('aria-label', 'Pages to convert, for example 1-3, 5, 8-10');
+    chooseCard.append(chR, box, el('b', 'oc-name', 'Choose pages'), el('small', 'oc-sub', 'type page numbers'));
+    wrap.append(allCard, chooseCard); g.append(wrap);
+    let choosing = false;
+    allR.addEventListener('change', () => { if (allR.checked) { choosing = false; box.value = ''; setField(range, ''); } });
+    chR.addEventListener('change', () => { if (chR.checked) { choosing = true; render(); box.focus(); } });
+    box.addEventListener('focus', () => { if (!choosing) { choosing = true; render(); } });
+    box.addEventListener('input', () => { choosing = true; range.value = box.value; fire(range); });
+    const { box: sum, line } = summary(form, 'Your images');
+    const layout = el('div', 'oc-layout oc-layout-img');
+    layout.append(qualityGroup, g, sum);
+    const oldRow = form.querySelector(':scope > .frow');
+    if (oldRow) { oldRow.hidden = true; oldRow.classList.add('oc-old'); }
+    form.prepend(layout); form.classList.add('oc-form');
+    function count() { const grid = document.querySelector('.conversion-grid'); return grid ? grid.querySelectorAll('input[type=checkbox]:checked').length : 0; }
+    function render() {
+      const v = String(range.value || '').trim();
+      const chooseOn = choosing || (v !== '');
+      allR.checked = !chooseOn; chR.checked = chooseOn;
+      allCard.classList.toggle('on', !chooseOn); chooseCard.classList.toggle('on', chooseOn);
+      if (document.activeElement !== box) box.value = v === 'none' ? '' : v;
+      const n = count();
+      const text = !document.querySelector('.conversion-grid') ? fmt + ' images' : n === 0 ? 'Choose at least one page' : n === 1 ? '1 ' + fmt + ' image' : n + ' ' + fmt + ' images in one ZIP';
+      if (line.textContent !== text) line.textContent = text;
+    }
+    watchValue(range, render);
+    document.addEventListener('change', e => { if (e.target.closest?.('.conversion-grid')) render(); });
+    let pending = false;
+    new MutationObserver(list => {
+      if (pending || !list.some(m => m.target.closest?.('.conversion-grid') || [...m.addedNodes].some(n => n.classList?.contains('conversion-grid')))) return;
+      pending = true; requestAnimationFrame(() => { pending = false; render(); });
+    }).observe(document.getElementById('finish'), { childList: true, subtree: true });
+    render();
   }
 
   function start() {
@@ -232,6 +683,19 @@
     if (kind === 'grayscale-pdf') {
       selectQuality(document.querySelector('#print-form select[name=quality]'), [['Low', 'smaller file'], ['Standard', 'good for most'], ['High', 'for printing']], 'Image quality');
       return true;
+    }
+    if (['textpdf', 'resize', 'crop'].includes(kind)) {
+      const form = document.querySelector('#finish form.finish-form');
+      if (!form || !form.querySelector(':scope > .bar')) return false;
+      ({ textpdf: textPdf, resize, crop })[kind](form); return true;
+    }
+    if (kind === 'pages-per-sheet') { const f = document.getElementById('sheet-form'); if (!f) return false; pagesPerSheet(f); return true; }
+    if (kind === 'booklet-pdf') { const f = document.getElementById('print-form'); if (!f) return false; booklet(f); return true; }
+    if (document.body.dataset.mode === 'compare') { if (!document.getElementById('compare-sensitivity')) return false; compare(); return true; }
+    if (['compress', 'numbers', 'watermark'].includes(kind)) {
+      const form = document.querySelector('#finish form.finish-form');
+      if (!form || !form.querySelector('.bar')) return false;
+      ({ compress, numbers, watermark })[kind](form); return true;
     }
     if (document.getElementById('redact-dpi')) {
       selectQuality(document.getElementById('redact-dpi'), [['Low', 'smaller file'], ['Standard', 'good for most'], ['High', 'sharpest']], 'Image quality');

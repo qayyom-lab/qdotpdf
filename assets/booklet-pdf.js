@@ -2,7 +2,7 @@ import { beginStageProgress, stageYield, checkStageCancel } from './stage-progre
 import { startPrintTool, fileStem } from './booklet-pdf-job.js?v=stage-1-19';
 
 const mm = 72/25.4, edge = 8*mm, gap = 3*mm;
-const papers = {a4:[841.89,595.28],letter:[792,612]};
+const papers = {a4:[841.89,595.28],a3:[1190.55,841.89],letter:[792,612]};
 const paddedCount = job => Math.ceil(job.doc.getPageCount()/4)*4;
 const sideCount = job => paddedCount(job)/2;
 function sequence(job,binding,index) {

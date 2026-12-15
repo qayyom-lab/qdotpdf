@@ -16,7 +16,7 @@ const status = $('finish-status'), pick = $('pick'), done = $('finish-done'), fo
   dropLabel = drop.querySelector('[data-pages-per-sheet-drop-label]'), download = $('sheet-download');
 const thumbnails = $('sheet-thumbnails'), resultStrip = $('sheet-result-strip'), previewCanvas = $('sheet-canvas');
 const grid = { 2:[1,2], 4:[2,2], 6:[2,3], 9:[3,3], 12:[3,4], 16:[4,4] };
-const paper = { a4:[595.28,841.89], letter:[612,792] };
+const paper = { a4:[595.28,841.89], a3:[841.89,1190.55], letter:[612,792] };
 const margin = 8 * 72 / 25.4, gutter = 3 * 72 / 25.4;
 let job, currentSheet = 1, inputTicket = 0, paintTicket = 0, resultTicket = 0, loading = false, running = false;
 let sourceWatch, outputWatch, resultPdf, downloadUrl, previewTimer;

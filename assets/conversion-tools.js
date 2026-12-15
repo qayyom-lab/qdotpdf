@@ -48,7 +48,7 @@ const formContent = () => {
     pf('Margin (mm)', input('margin', { type: 'number', min: 0, max: 50, step: 1, value: 10 })))];
   if (['jpg', 'png', 'webp'].includes(kind)) return [row(pf('Image quality / scale', input('scale', { type: 'number', min: 0.5, max: 4, step: 0.25, value: 1.5 }), 'Scale is applied to the PDF page size. JPG quality is set to 90%.'),
     pf('Pages', input('range', { type: 'text', placeholder: 'All pages, or e.g. 1-3, 5' }), 'Leave empty to convert every page.')),
-    note('Each page is rendered locally and included in one ZIP file. Large PDFs or high scale settings need more device memory.')];
+    note('Each page is rendered locally. One page downloads as a single image; several pages come together in one ZIP file. Large PDFs or high scale settings need more device memory.')];
   if (kind === 'text') return [row(pf('Pages', input('range', { type: 'text', placeholder: 'All pages, or e.g. 1-3, 5' }), 'Leave empty to extract every page.')),
     note('This extracts selectable text. Scanned pages without a text layer require OCR, which is not included.')];
   if (kind === 'textpdf') return [pf('Text', fields.text = h('textarea', { id: 'f-text', rows: 10, placeholder: 'Type or paste text here…', 'aria-label': 'Text to convert' }), 'You can also choose a .txt file above. Western Latin characters are supported.'),
@@ -505,6 +505,8 @@ async function process(PDFLib, bytes, setProgress, job) {
     if (!completed) throw Error('Choose at least one page to convert.');
   } finally { await pdf.destroy(); }
   checkStageCancel(job);
+  // One page: give the plain image, not a ZIP with one image inside.
+  if (entries.length === 1) return { ...fileBlob(entries[0].name, new Blob([entries[0].bytes], { type: mime })), thumbs };
   job?.set('Writing the ZIP file…');
   await stageYield();
   checkStageCancel(job);
@@ -1011,10 +1013,11 @@ options.onsubmit = async event => {
     if (outputUrl) URL.revokeObjectURL(outputUrl);
     const url = outputUrl = URL.createObjectURL(result.blob), ext = result.name.split('.').pop();
     resultUrls.forEach(URL.revokeObjectURL); resultUrls = [];
+    const images = (ext === 'zip' || /^(jpg|png|webp)$/.test(ext)) && result.thumbs?.length;
     const preview = ext === 'pdf' ? h('div', { class: 'finish-preview-strip' })
-      : ext === 'zip' && result.thumbs.length ? h('div', { class: 'finish-preview-strip conversion-strip conversion-image-results', tabindex: 0, 'aria-label': 'Scroll horizontally to preview converted images' })
+      : images ? h('div', { class: 'finish-preview-strip conversion-strip conversion-image-results', tabindex: 0, 'aria-label': 'Scroll horizontally to preview converted images' })
       : document.createTextNode('');
-    if (ext === 'zip' && result.thumbs.length) {
+    if (images) {
       for (const entry of result.thumbs) {
         const thumbUrl = URL.createObjectURL(entry.blob); resultUrls.push(thumbUrl);
         preview.append(h('figure', { class: 'conversion-card' }, h('div', { class: 'conversion-thumb-button' }, h('img', { alt: '', src: thumbUrl, loading: 'lazy' })), h('figcaption', { text: 'Page ' + entry.page })));
@@ -1022,7 +1025,7 @@ options.onsubmit = async event => {
     }
     const previewZoom = preview.nodeType === 1 ? resultThumbnailZoom(preview, { initial: ext === 'pdf' ? 170 : 112 }) : null;
     if (previewZoom && ext === 'pdf') previewZoom.hidden = true;
-    const previewInfo = h('p', { class: 'finish-preview-info', text: ext === 'pdf' ? 'Preparing page previews…' : ext === 'zip' ? 'The ZIP contains one image for each selected page.' : 'Extracted text is ready to download.' });
+    const previewInfo = h('p', { class: 'finish-preview-info', text: ext === 'pdf' ? 'Preparing page previews…' : ext === 'zip' ? 'The ZIP contains one image for each selected page.' : images ? 'One image, made from page ' + result.thumbs[0].page + '.' : 'Extracted text is ready to download.' });
     donePreviewObserver?.disconnect();
     donePreviewObserver = undefined;
     if (doneOutputPdf) { await doneOutputPdf.destroy(); doneOutputPdf = null; }
