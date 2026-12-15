@@ -85,3 +85,62 @@
 .frow>.oc-quality+.ff{flex:1 1 260px}
 .oc-quality .oc-sub{white-space:nowrap}
 @media (max-width:640px){.frow>.oc-quality{flex-basis:100%}}
+/* ===== Stage 1.43 part 1: Compress, Page numbers, Watermark ===== */
+.oc-layout-compress{grid-template-columns:minmax(0,1fr) 250px}
+.oc-layout-stack{grid-template-columns:minmax(0,1fr)}
+.oc-layout-stack .oc-summary{padding:12px 14px}
+.oc-old{display:none!important}
+.oc-note-wide{display:block;margin-top:8px;font-size:12.5px}
+/* compress cards */
+.oc-compress .oc-card{padding:12px 14px 10px;gap:3px}
+.oc-compress .oc-name{font-size:15px;display:inline-flex;align-items:center;gap:6px}
+.oc-compress .oc-sub{font-size:12.5px}
+.oc-badge{background:#e58b1e;color:#fff;font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 7px;letter-spacing:.01em}
+.oc-meter-wrap{display:block;width:100%;padding:6px 6px 2px}
+.oc-meter{display:block;height:6px;border-radius:3px;background:var(--line)}
+.oc-meter>i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+.oc-use{color:var(--ink-2);font-size:12px}
+/* panel inside a group: pills + slider */
+.oc-panel{background:var(--surface);border:1.5px solid var(--line);border-radius:10px;padding:10px 12px 8px;display:flex;flex-direction:column;gap:6px}
+.oc-panel .oc-picks{border:0;padding:0;border-radius:0}
+.oc-panel .oc-slider{padding-top:26px}
+.oc-picks-place{margin-top:6px}
+.oc-mini-label{font-weight:600;font-size:12px;color:var(--ink-2);margin-top:2px}
+/* page numbers: where */
+.oc-where-box{display:flex;align-items:center;gap:16px;background:var(--surface);border:1.5px solid var(--line);border-radius:10px;padding:10px 14px}
+.oc-where-page{width:118px;height:150px;flex:none;box-sizing:border-box;border:1.5px solid var(--ink-2);border-radius:5px;background:var(--surface);padding:7px;display:flex;flex-direction:column;justify-content:space-between}
+.oc-where-row{display:flex;justify-content:space-between}
+.oc-where-lines{flex:1;margin:8px 6px;background:repeating-linear-gradient(to bottom,transparent 0 7px,var(--line) 7px 9px)}
+.oc-spot{position:relative;display:grid;place-items:center;width:26px;height:24px;border:1.5px solid color-mix(in srgb,var(--accent) 45%,transparent);border-radius:5px;cursor:pointer;background:var(--surface);transition:box-shadow .12s}
+.oc-spot:hover{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent);border-color:var(--accent)}
+.oc-spot-num{font-size:12px;font-weight:700;color:var(--ink-2);opacity:.75}
+.oc-spot.on{background:#e58b1e;border-color:#e58b1e}
+.oc-spot.on .oc-spot-num{color:#fff;opacity:1}
+.oc-spot:has(.oc-radio:focus-visible){outline:3px solid var(--accent);outline-offset:2px}
+.oc-where-label{font-weight:700;font-size:14px;color:var(--ink)}
+/* page numbers: style */
+.oc-style .oc-cards{flex-wrap:wrap}
+.oc-style .oc-card{flex:1 1 90px;padding:10px 4px 8px}
+.oc-style .oc-name{font-size:15.5px}
+/* watermark */
+.oc-wm-type .oc-card .oc-icon{height:38px;color:var(--ink)}
+.oc-wm-type .oc-icon svg{width:24px;height:24px}
+.oc-wm-text .ff,.oc-wm-pic .ff{margin:0}
+.oc-wm-pic{display:flex;flex-wrap:wrap;gap:10px}
+.oc-wm-pic[hidden],.oc-wm-text[hidden]{display:none}
+/* more options */
+.oc-more{border:1px solid var(--line);border-radius:12px;background:var(--surface-2,#f3f8f7);padding:0}
+.oc-more>summary{cursor:pointer;padding:10px 14px;font-weight:600;font-size:13.5px;color:var(--ink);list-style:none;display:flex;align-items:center;gap:8px}
+.oc-more>summary::-webkit-details-marker{display:none}
+.oc-more>summary::after{content:'';margin-left:auto;width:8px;height:8px;border-right:2px solid var(--ink-2);border-bottom:2px solid var(--ink-2);transform:rotate(45deg);transition:transform .15s}
+.oc-more[open]>summary::after{transform:rotate(-135deg)}
+.oc-more-body{display:flex;flex-wrap:wrap;gap:12px;padding:4px 14px 14px}
+.oc-more-body .ff{flex:1 1 140px}
+.oc-more-body .ff:has(#f-range){flex:1 1 100%}
+.oc-more-body .fcheck{flex:1 1 100%}
+.oc-more-body [hidden]{display:none}
+@media (max-width:640px){
+  .oc-layout-compress{grid-template-columns:1fr}
+  .oc-compress .oc-card{flex:1 1 100%}
+  .oc-style .oc-card{flex:1 1 40%}
+}

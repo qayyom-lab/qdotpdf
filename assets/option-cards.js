@@ -1,4 +1,4 @@
-// Stage 1.42: visual settings (option cards, page-size list, margin slider) on top of the
+// Stage 1.42 + 1.43: visual settings (option cards, page-size list, margin slider) on top of the
 // existing form controls. The original <select>/<input> stay in the page, hidden, and remain the
 // only thing the conversion code reads, so the files it makes are exactly the same as before.
 (() => {
@@ -219,6 +219,217 @@
     field.parentNode.insertBefore(g, field);
   }
 
+  // ---------- Shared pieces for Stage 1.43 ----------
+  // Quick-pick pills. items: [[label, value]]; isOn(value) decides the highlighted one.
+  function pillRow(items, onPick, extraClass) {
+    const wrap = el('div', 'oc-picks' + (extraClass ? ' ' + extraClass : ''));
+    const buttons = items.map(([label, value, aria]) => {
+      const b = el('button', 'oc-pick', label); b.type = 'button'; b.dataset.value = value;
+      if (aria) b.setAttribute('aria-label', aria);
+      b.onclick = () => onPick(value);
+      wrap.append(b); return b;
+    });
+    const sync = isOn => buttons.forEach(b => { const on = isOn(b.dataset.value); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    return { node: wrap, sync };
+  }
+  // Slider with a value bubble, tick marks and numbers. marks: values that get a number.
+  function slider({ min, max, step = 1, marks, minor, label, onInput }) {
+    const wrap = el('div', 'oc-slider');
+    const bubble = el('span', 'oc-bubble');
+    const range = el('input', 'oc-range'); range.type = 'range'; range.min = min; range.max = max; range.step = step;
+    range.setAttribute('aria-label', label);
+    const pos = v => ((v - min) / (max - min) * 100);
+    const ticks = el('div', 'oc-ticks'), nums = el('div', 'oc-nums');
+    for (const v of minor || []) { const t = el('span', 'oc-tick'); t.style.left = pos(v) + '%'; ticks.append(t); }
+    for (const v of marks) {
+      const t = el('span', 'oc-tick oc-tick-major'); t.style.left = pos(v) + '%'; ticks.append(t);
+      const n = el('span', '', String(v)); n.style.left = pos(v) + '%'; nums.append(n);
+    }
+    const track = el('div', 'oc-bubble-track'); track.append(bubble);
+    wrap.append(track, range, ticks, nums);
+    range.addEventListener('input', () => onInput(Number(range.value)));
+    const show = (value, text) => {
+      const v = Math.max(min, Math.min(max, value));
+      range.value = v;
+      if (bubble.textContent !== text) bubble.textContent = text;
+      bubble.style.left = pos(v) + '%';
+      range.style.setProperty('--fill', pos(v) + '%');
+    };
+    return { node: wrap, show };
+  }
+  // A panel (white box) inside a group: optional pills on top, then content.
+  function panel(...kids) { const p = el('div', 'oc-panel'); p.append(...kids.filter(Boolean)); return p; }
+  function setField(control, value) { control.value = String(value); fire(control); }
+  // "More options" fold for the settings that rarely change.
+  function more(nodes, title = 'More options') {
+    const d = el('details', 'oc-more');
+    const s = el('summary', '', title);
+    const body = el('div', 'oc-more-body');
+    nodes.filter(Boolean).forEach(n => body.append(n));
+    d.append(s, body);
+    return d;
+  }
+  const fieldOf = id => document.getElementById('f-' + id);
+  const wrapOf = id => fieldOf(id)?.closest('.ff');
+  // File name, pages and size from the file line above the settings.
+  function fileFacts() {
+    const info = document.querySelector('#finish .finish-file');
+    const name = info?.querySelector('strong')?.textContent || '';
+    const rest = info?.querySelector('span')?.textContent || '';
+    const pages = Number((rest.match(/(\d+)\s+pages?/) || [])[1]) || 0;
+    const size = (rest.match(/([\d.]+\s*[KM]B)/) || [])[1] || '';
+    return { name, pages, size };
+  }
+  function onFileChange(fn) {
+    const info = document.querySelector('#finish .finish-file');
+    if (info) new MutationObserver(fn).observe(info, { childList: true, subtree: true, characterData: true });
+  }
+  function mount(form, layoutClass, groups, box) {
+    const layout = el('div', 'oc-layout ' + layoutClass);
+    layout.append(...groups, box);
+    form.querySelectorAll(':scope > .frow, :scope > .fcheck, :scope > #wm-text, :scope > #wm-image, :scope > .fnote').forEach(n => { n.hidden = true; n.classList.add('oc-old'); });
+    form.prepend(layout);
+    form.classList.add('oc-form');
+    return layout;
+  }
+
+  // ---------- Compress PDF ----------
+  function compress(form) {
+    const level = fieldOf('level');
+    if (!level) return;
+    const g = group(1, 'How small?', 'oc-compress');
+    const bar = pct => '<i class="oc-meter"><i style="width:' + pct + '%"></i></i>';
+    const cards = radios(level, [
+      { value: 'low', label: 'Light', sub: 'Best quality · smaller file', use: 'For printing', pct: 30 },
+      { value: 'mid', label: 'Balanced', sub: 'Good quality · much smaller', use: 'For email and sharing', pct: 62, badge: 'Recommended' },
+      { value: 'high', label: 'Strong', sub: 'Lower quality · smallest file', use: 'For upload limits', pct: 90 }
+    ].map(o => ({ ...o })));
+    // Add the strength bar, the "for ..." line and the Recommended badge to each card.
+    const defs = { low: ['For printing', 30], mid: ['For email and sharing', 62, 'Recommended'], high: ['For upload limits', 90] };
+    cards.node.querySelectorAll('.oc-card').forEach(card => {
+      const [use, pct, badge] = defs[card.querySelector('input').value];
+      if (badge) card.querySelector('.oc-name').append(el('span', 'oc-badge', badge));
+      const m = el('span', 'oc-meter-wrap'); m.innerHTML = bar(pct);
+      card.append(m, el('small', 'oc-use', use));
+    });
+    g.append(cards.node, el('small', 'oc-note oc-note-wide', 'Text stays sharp and selectable on every level. Only pictures are made smaller.'));
+    const { box, line } = summary(form, 'Your PDF');
+    mount(form, 'oc-layout-compress', [g], box);
+    const render = () => {
+      const f = fileFacts();
+      const text = [f.name, f.pages ? f.pages + (f.pages === 1 ? ' page' : ' pages') : '', f.size ? f.size + ' now' : ''].filter(Boolean).join(' · ');
+      if (line.textContent !== text) line.textContent = text;
+    };
+    onFileChange(render); render();
+  }
+
+  // ---------- Add page numbers ----------
+  const SPOTS = { tl: 'Top left', tc: 'Top centre', tr: 'Top right', bl: 'Bottom left', bc: 'Bottom centre', br: 'Bottom right' };
+  const mmToPt = mm => Math.round(mm * 72 / 25.4), ptToMm = pt => Math.round(pt * 25.4 / 72);
+  function numbers(form) {
+    const position = fieldOf('position'), format = fieldOf('format'), size = fieldOf('size'), margin = fieldOf('margin');
+    if (!position || !format || !size || !margin) return;
+    // 1 Where: a page with six spots; the chosen one shows an orange "1".
+    const g1 = group(1, 'Where', 'oc-where');
+    const page = el('div', 'oc-where-page'), name = 'oc-where-' + (++uid);
+    const top = el('div', 'oc-where-row'), bottom = el('div', 'oc-where-row');
+    const spotInputs = Object.entries(SPOTS).map(([value, label]) => {
+      const spot = el('label', 'oc-spot'); spot.title = label;
+      const r = el('input', 'oc-radio'); r.type = 'radio'; r.name = name; r.value = value; r.setAttribute('aria-label', label);
+      spot.append(r, el('span', 'oc-spot-num', '1'));
+      r.addEventListener('change', () => { if (r.checked) setField(position, value); });
+      (value[0] === 't' ? top : bottom).append(spot);
+      return r;
+    });
+    page.append(top, el('div', 'oc-where-lines'), bottom);
+    const whereLabel = el('span', 'oc-where-label');
+    const whereBox = el('div', 'oc-where-box'); whereBox.append(page, whereLabel);
+    g1.append(whereBox);
+    // 2 Style
+    const g2 = group(2, 'Style', 'oc-style');
+    g2.append(radios(format, [
+      { value: 'n', label: '3', sub: 'Number only' },
+      { value: 'pn', label: 'Page 3', sub: 'With "Page"' },
+      { value: 'of', label: '3 / 10', sub: 'With total' },
+      { value: 'pof', label: 'Page 3 of 10', sub: 'Full' }
+    ]).node);
+    // 3 Number size (points)
+    const g3 = group(3, 'Number size');
+    const sizePills = pillRow([['Small', 8], ['Medium', 11], ['Large', 16]], v => setField(size, v));
+    const sizeSlider = slider({ min: 6, max: 48, marks: [6, 12, 24, 36, 48], label: 'Number size in points', onInput: v => setField(size, v) });
+    g3.append(panel(sizePills.node, sizeSlider.node));
+    // 4 Distance from edge (shown in mm, stored in points as before)
+    const g4 = group(4, 'Distance from edge');
+    const edgePills = pillRow([['Close', 5], ['Normal', 10], ['Far', 20]], mm => setField(margin, mmToPt(mm)));
+    const edgeSlider = slider({ min: 2, max: 50, marks: [2, 10, 20, 30, 40, 50], label: 'Distance from the page edge in millimetres', onInput: mm => setField(margin, mmToPt(mm)) });
+    g4.append(panel(edgePills.node, edgeSlider.node));
+    const extras = more([wrapOf('start'), wrapOf('font'), wrapOf('color'), wrapOf('range'), fieldOf('skipFirst')?.closest('.fcheck')], 'More options: first number, font, colour, which pages');
+    const { box, line } = summary(form, 'Your PDF');
+    mount(form, 'oc-layout-stack', [g1, g2, g3, g4, extras], box);
+    function render() {
+      for (const r of spotInputs) { r.checked = r.value === position.value; r.closest('label').classList.toggle('on', r.checked); }
+      const where = SPOTS[position.value] || '';
+      if (whereLabel.textContent !== where) whereLabel.textContent = where;
+      const pt = Number(size.value) || 11;
+      sizeSlider.show(pt, pt + ' pt'); sizePills.sync(v => Number(v) === pt);
+      const mm = ptToMm(Number(margin.value) || 28);
+      edgeSlider.show(mm, mm + ' mm'); edgePills.sync(v => Number(v) === mm);
+      const f = fileFacts();
+      const text = [f.pages ? f.pages + (f.pages === 1 ? ' page' : ' pages') : '', where.toLowerCase(), pt + ' pt'].filter(Boolean).join(' · ');
+      if (line.textContent !== text) line.textContent = text;
+    }
+    [position, size, margin].forEach(c => watchValue(c, render));
+    onFileChange(render); render();
+  }
+
+  // ---------- Watermark ----------
+  function watermark(form) {
+    const type = fieldOf('type'), opacity = fieldOf('opacity'), angle = fieldOf('angle'), where = fieldOf('where');
+    if (!type || !opacity || !angle || !where) return;
+    const textIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="19" text-anchor="middle" font-family="Georgia,serif" font-size="20" font-weight="700" fill="currentColor">T</text></svg>';
+    const picIcon = photoIcon;
+    // 1 Type
+    const g1 = group(1, 'Type', 'oc-wm-type');
+    g1.append(radios(type, [
+      { value: 'text', label: 'Text', sub: 'your words', icon: textIcon },
+      { value: 'image', label: 'Picture', sub: 'PNG or JPG', icon: picIcon }
+    ]).node);
+    // 2 Look: the words (or the picture), then how strong it is
+    const g2 = group(2, 'Look', 'oc-wm-look');
+    const textBox = el('div', 'oc-wm-text'); const t = wrapOf('text'); if (t) textBox.append(t);
+    const picBox = el('div', 'oc-wm-pic'); [wrapOf('image'), wrapOf('imageWidth')].forEach(n => n && picBox.append(n));
+    const strength = pillRow([['Light', 15], ['Medium', 25], ['Strong', 50]], v => setField(opacity, v));
+    const opSlider = slider({ min: 5, max: 100, step: 5, marks: [5, 25, 50, 75, 100], label: 'Watermark strength (opacity) in percent', onInput: v => setField(opacity, v) });
+    const opLabel = el('small', 'oc-mini-label', 'Strength');
+    g2.append(panel(textBox, picBox, opLabel, strength.node, opSlider.node));
+    // 3 Angle and place
+    const g3 = group(3, 'Angle and place', 'oc-wm-angle');
+    const anglePills = pillRow([['0°', 0], ['45°', 45], ['90°', 90]], v => setField(angle, v));
+    const angleSlider = slider({ min: -90, max: 90, step: 1, marks: [-90, -45, 0, 45, 90], label: 'Watermark angle in degrees', onInput: v => setField(angle, v) });
+    const placePills = pillRow([['Centre', 'center'], ['Repeated', 'tile', 'Repeated across the page']], v => setField(where, v), 'oc-picks-place');
+    g3.append(panel(anglePills.node, angleSlider.node, placePills.node));
+    const hint = el('small', 'oc-note oc-note-wide', 'Tip: drag the words on the big preview to move them, and use the round handle to turn them.');
+    const extras = more([wrapOf('font'), wrapOf('size'), wrapOf('color'), wrapOf('range')], 'More options: font, size, colour, which pages');
+    const { box, line } = summary(form, 'Your PDF');
+    mount(form, 'oc-layout-stack', [g1, g2, g3, hint, extras], box);
+    function render() {
+      const pic = type.value === 'image';
+      textBox.hidden = pic; picBox.hidden = !pic;
+      hint.hidden = pic || where.value !== 'center';
+      extras.querySelectorAll('.ff').forEach(f => { if (!f.contains(fieldOf('range'))) f.hidden = pic; });
+      const op = Number(opacity.value) || 25;
+      opSlider.show(op, op + '%'); strength.sync(v => Number(v) === op);
+      const a = Number(angle.value) || 0;
+      angleSlider.show(a, a + '°'); anglePills.sync(v => Number(v) === a);
+      placePills.sync(v => v === where.value);
+      const f = fileFacts();
+      const text = [f.pages ? f.pages + (f.pages === 1 ? ' page' : ' pages') : '', pic ? 'picture' : 'text', op + '%', a + '°', where.value === 'tile' ? 'repeated' : ''].filter(Boolean).join(' · ');
+      if (line.textContent !== text) line.textContent = text;
+    }
+    [type, opacity, angle, where].forEach(c => watchValue(c, render));
+    onFileChange(render); render();
+  }
+
   function start() {
     if (kind === 'images') {
       const form = document.querySelector('#finish form.finish-form');
@@ -232,6 +443,11 @@
     if (kind === 'grayscale-pdf') {
       selectQuality(document.querySelector('#print-form select[name=quality]'), [['Low', 'smaller file'], ['Standard', 'good for most'], ['High', 'for printing']], 'Image quality');
       return true;
+    }
+    if (['compress', 'numbers', 'watermark'].includes(kind)) {
+      const form = document.querySelector('#finish form.finish-form');
+      if (!form || !form.querySelector('.bar')) return false;
+      ({ compress, numbers, watermark })[kind](form); return true;
     }
     if (document.getElementById('redact-dpi')) {
       selectQuality(document.getElementById('redact-dpi'), [['Low', 'smaller file'], ['Standard', 'good for most'], ['High', 'sharpest']], 'Image quality');
