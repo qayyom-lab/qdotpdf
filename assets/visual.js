@@ -1,13 +1,13 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-37';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-45';
 import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=2';
 import { createWorkLayout } from './work-layout.js?v=stage-1-39b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-36';
-import { drawMark } from './mark-draw.js?v=stage-1-37';
+import { drawMark } from './mark-draw.js?v=stage-1-45';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-37';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-23b';
@@ -15,7 +15,9 @@ import { removeTextInRegions, textRemains } from './text-removal.js';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-33';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-45';
+import { createRichEntry } from './rich-entry.js?v=stage-1-45';
+import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-45';
 import { icon } from './icons.js?v=stage-1-37';
 import { attachPen } from './pen-stroke.js?v=stage-1-37';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
@@ -1525,8 +1527,10 @@ function editRun(page, run) {
             if (style[key] !== undefined && style[key] !== format[key]) mark[key] = style[key];
           }
           if (style.color && style.color.some((channel, i) => channel !== format.color[i])) mark.color = style.color;
+          const spans = rebase(style.spans, style, value, mark);
+          if (spans) mark.spans = spans;
         }
-        mark.textWidth = await validateText(value, mark.size, objectFont(mark));
+        mark.textWidth = await validateText(value, mark.size, objectFont(mark), mark);
         marks.push(mark);
       }
       change(pages.map(item => item === current ? { ...current, marks } : item));
@@ -1554,7 +1558,8 @@ function editAddedText(index) {
     handler: async (value, style) => {
       const text = mark.type === 'stamp' ? value.replace(/\s*\n\s*/g, ' ').trim() : value;
       const formatted = { ...mark, ...style, text };
-      const textWidth = await validateText(text, formatted.size, objectFont(formatted));
+      if (mark.type !== 'text') delete formatted.spans;
+      const textWidth = await validateText(text, formatted.size, objectFont(formatted), formatted);
       const current = activePage();
       if (!current || current.marks[index] !== mark) return;
       change(pages.map(item => item === current
@@ -2369,9 +2374,26 @@ $('arm').onclick = () => {
   $('editor-hint').textContent = 'Click the page where the element should appear.';
 };
 const parseColor = hex => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16) / 255);
-async function validateText(text, size, fontName = PDFLib.StandardFonts.Helvetica) {
+async function validateText(text, size, fontName = PDFLib.StandardFonts.Helvetica, mark) {
   if (!text.trim()) throw Error('Enter text first.');
   const probe = await PDFLib.PDFDocument.create();
+  // Stage 1.45: letters in their own bold or italic are measured with their own font.
+  if (mark && hasSpans({ ...mark, text })) {
+    const fonts = new Map();
+    const fontFor = async name => { if (!fonts.has(name)) fonts.set(name, await embedPdfFont(probe, name)); return fonts.get(name); };
+    let widest = 0;
+    for (const line of segmentLines({ ...mark, text })) {
+      let width = 0;
+      for (const piece of line) {
+        const font = await fontFor(pieceFont(mark, piece));
+        try { font.encodeText(piece.t); }
+        catch { throw Error('This font cannot encode some characters. Use English letters, numbers and common punctuation.'); }
+        width += font.widthOfTextAtSize(piece.t, size);
+      }
+      widest = Math.max(widest, width);
+    }
+    return widest;
+  }
   const font = await embedPdfFont(probe, fontName);
   try {
     return Math.max(...text.split(/\r?\n/).map(line => {
@@ -2383,7 +2405,8 @@ async function validateText(text, size, fontName = PDFLib.StandardFonts.Helvetic
   }
 }
 const inlineText = $('inline-text');
-const textEntry = inlineText.querySelector('textarea');
+// Stage 1.45: Edit PDF types into a box that can style single letters; other tools keep the plain box.
+const textEntry = refined ? createRichEntry(inlineText.querySelector('textarea')) : inlineText.querySelector('textarea');
 const textError = inlineText.querySelector('small');
 const inlineFormatting = createInlineTextFormat({ form: inlineText, entry: textEntry, scroller: documentScroll,
   dock: refined ? $('editor').querySelector('.edit-options') : undefined });
@@ -2404,7 +2427,7 @@ if (refined) {
   inlineText.onlayout = autosize;
   inlineText.classList.add('inline-clean');
   const tip = inlineText.querySelector('.inline-actions span');
-  if (tip) tip.textContent = 'Click outside or press Enter to apply · Esc to cancel · Shift+Enter for a new line';
+  if (tip) tip.textContent = 'Select words to style just them · Enter or click outside to apply · Esc to cancel · Shift+Enter for a new line';
 }
 function openInline({ left, top, width = 0, height = 0, value = '', title = 'Apply', handler, format, locate }) {
   inlineHandler = handler;
@@ -2641,7 +2664,9 @@ function duplicateRun() {
       fontFamily: style?.fontFamily ?? run.family, fontStyle: style?.fontStyle ?? run.style,
       ...(style?.underline ? { underline: true } : {}), ...(style?.strike ? { strike: true } : {})
     };
-    copy.textWidth = await validateText(copy.text, copy.size, objectFont(copy));
+    const spans = value.trim() && style ? rebase(style.spans, style, copy.text, copy) : undefined;
+    if (spans) copy.spans = spans;
+    copy.textWidth = await validateText(copy.text, copy.size, objectFont(copy), copy);
     const marks = [...current.marks, copy];
     change(pages.map(item => item === current ? { ...current, marks } : item));
     selectedObject = marks.length - 1;
@@ -2818,7 +2843,8 @@ async function placeMark([x, y], text, style) {
   if (!(size >= 1 && size <= 500)) throw Error('Enter a size between 1 and 500 points.');
   const originalColor = parseColor($('color').value);
   const mark = { x, y, type, rotation: page.rotation, ...newTextStyle(), ...style, size, color: style?.color ?? originalColor, text };
-  mark.textWidth = await validateText(mark.text, size, objectFont(mark));
+  if (type !== 'text' || !mark.spans) delete mark.spans;
+  mark.textWidth = await validateText(mark.text, size, objectFont(mark), mark);
   if (style && style.color.some((channel, i) => channel !== originalColor[i])) {
     document.dispatchEvent(new CustomEvent('qdot-style', { detail: { type, color: style.color } }));
   }

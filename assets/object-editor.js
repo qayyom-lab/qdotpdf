@@ -2,6 +2,7 @@ import { icon } from './icons.js?v=stage-1-37';
 import { blurWarning, DEFAULT_BLUR, paintBlur } from './edit-blur.js?v=stage-1-23b';
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
 import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js';
+import { followBox, hasSpans, retext, segments } from './rich-text.js?v=stage-1-45';
 
 // Stage 1.23: the editor toolbar listens for this and uses the same style for the next object.
 // Stage 1.33: text formatting is remembered as a whole, so the next text matches this one.
@@ -177,7 +178,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       fontFamily: previewFont(mark),
       fontWeight: mark.fontStyle === 'bold' || mark.fontStyle === 'boldItalic' ? 'bold' : 'normal',
       fontStyle: mark.fontStyle === 'italic' || mark.fontStyle === 'boldItalic' ? 'italic' : 'normal',
-      textDecoration: [mark.underline && 'underline', mark.strike && 'line-through'].filter(Boolean).join(' ') || 'none'
+      textDecoration: hasSpans(mark) ? 'none' : [mark.underline && 'underline', mark.strike && 'line-through'].filter(Boolean).join(' ') || 'none'
     });
   }
   function showGuides(x, y) {
@@ -353,6 +354,8 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
   }
   function replace(index, mark, keepProperties = false) {
     const { page } = getState();
+    // Stage 1.45: a change to the whole box (style, colour or text) carries over to its single-letter styles.
+    mark = followBox(page.marks[index], mark);
     commit(page.marks.map((item, i) => i === index ? mark : item), index, keepProperties);
   }
   function action(name) {
@@ -485,7 +488,19 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       } else if (mark.text) {
         const text = document.createElement('span');
         text.className = 'object-text-content';
-        text.textContent = mark.text;
+        if (hasSpans(mark)) {
+          // Stage 1.45: every piece carries its own look, so a box-wide underline cannot leak onto other letters.
+          for (const seg of segments(mark)) {
+            const piece = document.createElement('span');
+            piece.textContent = seg.t;
+            Object.assign(piece.style, {
+              display: 'inline', whiteSpace: 'pre', fontWeight: seg.b ? 'bold' : 'normal', fontStyle: seg.i ? 'italic' : 'normal',
+              color: 'rgb(' + seg.c.map(value => Math.round(value * 255)).join(',') + ')',
+              textDecorationLine: [seg.u && 'underline', seg.s && 'line-through'].filter(Boolean).join(' ') || 'none'
+            });
+            text.append(piece);
+          }
+        } else text.textContent = mark.text;
         item.append(text);
       } else if (isLine(mark)) {
         const svg = document.createElementNS(svgNS, 'svg');
@@ -648,7 +663,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
         const raw = select.value;
         const next = { ...current, [key]: raw === 'true' ? true : raw === 'false' ? false : raw };
         try {
-          if (validate) next.textWidth = await validateText(next.text, next.size, objectFont(next));
+          if (validate) next.textWidth = await validateText(next.text, next.size, objectFont(next), next);
           const latest = getState();
           if (latest.page?.marks[index] !== current || latest.index !== index) return;
           replace(index, next, true);
@@ -677,8 +692,9 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       group('Content');
       const input = field('Text', mark.type === 'text' ? 'textarea' : 'text', mark.text, async (field, current) => {
         const text = field.value;
-        const textWidth = await validateText(text, current.size, objectFont(current));
-        return { text, textWidth };
+        const spans = retext(current, text);
+        const textWidth = await validateText(text, current.size, objectFont(current), { ...current, text, spans });
+        return { text, textWidth, spans };
       });
       input.dataset.textField = '';
       if (mark.type === 'text') editHint(section);
@@ -820,9 +836,9 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
           const current = getState().page?.marks[index];
           if (!current || current.locked) return;
           const flags = { ...flagsOf(current), ...change };
-          const next = { ...current, fontStyle: styleOf(flags), underline: flags.underline, strike: flags.strike };
+          const next = followBox(current, { ...current, fontStyle: styleOf(flags), underline: flags.underline, strike: flags.strike });
           try {
-            next.textWidth = await validateText(next.text, next.size, objectFont(next));
+            next.textWidth = await validateText(next.text, next.size, objectFont(next), next);
             if (getState().page?.marks[index] === current && getState().index === index) {
               replace(index, next, true);
               rememberStyle(current.type, textStyleOf(next));

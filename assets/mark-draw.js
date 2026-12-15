@@ -1,4 +1,5 @@
-import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-37';
+import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-45';
+import { hasSpans, segmentLines, pieceFont } from './rich-text.js?v=stage-1-45';
 import { embedBlur } from './edit-blur.js?v=stage-1-23b';
 import { embedPdfFont } from './font-catalog.js';
 
@@ -31,6 +32,28 @@ export async function drawMark(document, target, mark, fonts, getBlurSource) {
         borderColor: color, borderWidth: Math.max(0.5, size * 0.07), rotate });
       const start = at(size * 0.3, size * 0.3);
       target.drawText(mark.text, { x: start.x, y: start.y, size, font, color, rotate });
+      return;
+    }
+    // Stage 1.45: letters with their own bold, italic, underline, strikethrough or colour are written piece by piece.
+    if (hasSpans(mark)) {
+      for (const [index, line] of segmentLines(mark).entries()) {
+        let along = 0;
+        for (const piece of line) {
+          const name = pieceFont(mark, piece);
+          if (!fonts.has(name)) fonts.set(name, await embedPdfFont(document, name));
+          const pieceFontRef = fonts.get(name);
+          const ink = PDFLib.rgb(...piece.c);
+          const start = at(along, -index * size * LINE_HEIGHT);
+          target.drawText(piece.t, { x: start.x, y: start.y, size, font: pieceFontRef, color: ink, rotate });
+          const width = pieceFontRef.widthOfTextAtSize(piece.t, size);
+          for (const [wanted, rise] of [[piece.u, -0.12], [piece.s, 0.3]]) {
+            if (!wanted) continue;
+            const row = -index * size * LINE_HEIGHT + rise * size;
+            target.drawLine({ start: at(along, row), end: at(along + width, row), thickness: Math.max(0.5, size / 16), color: ink });
+          }
+          along += width;
+        }
+      }
       return;
     }
     for (const [index, line] of textLines(mark).entries()) {
