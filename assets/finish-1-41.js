@@ -155,7 +155,13 @@
   // Move each piece of the tool's own finish screen into its place. Runs again whenever the tool redraws it.
   const absorb = (v) => {
     const done = v.done;
-    if (v.left.parentNode !== done) { done.prepend(v.left, v.right); v.h2 = null; }
+    if (v.left.parentNode !== done) {
+      // The tool drew a fresh finish screen (a new run): clear what the last run left in the two cards.
+      for (const box of [v.dl, v.noteBox, v.row, v.backBox, v.preview, v.extras]) box.replaceChildren();
+      v.titleBox.querySelectorAll('h2').forEach((n) => n.remove());
+      v.key = null;
+      done.prepend(v.left, v.right); v.h2 = null;
+    }
     if (v.h2 && !v.h2.isConnected) v.h2 = null;
     const kids = [...done.children].filter((n) => !mine(n));
     for (const n of kids) {
