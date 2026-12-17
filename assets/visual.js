@@ -230,10 +230,44 @@ async function pdfView(bytes, job) {
   try { return await loading.promise; }
   finally { job.signal.removeEventListener('abort', stop); }
 }
+// Stage 1.44: a password-protected PDF gets a plain explanation instead of the PDF library's technical error.
+const isLockedPdfError = error => error?.name === 'EncryptedPDFError' || /is encrypted|PasswordException|password/i.test(String(error?.message || error?.name || ''));
+const lockedMessage = names => (names.length === 1 ? '"' + names[0] + '" is password-protected' : names.length + ' files are password-protected')
+  + '. If you know the password, unlock it first with Unlock PDF, then add the unlocked copy here.';
+function showLockedFiles(names, skippedOthers) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'action-dialog locked-pdf-dialog';
+  dialog.setAttribute('aria-labelledby', 'locked-pdf-title');
+  const title = document.createElement('h2');
+  title.id = 'locked-pdf-title';
+  title.textContent = names.length === 1 ? 'This PDF has a password' : 'These PDFs have a password';
+  const list = document.createElement('ul');
+  for (const name of names) {
+    const item = document.createElement('li');
+    item.textContent = name;
+    list.append(item);
+  }
+  const text = document.createElement('p');
+  text.textContent = 'A password-protected PDF can’t be used here until it is unlocked. If you know the password, unlock it first with Unlock PDF, then add the unlocked copy here.';
+  const note = document.createElement('p');
+  note.className = 'locked-pdf-note';
+  note.textContent = skippedOthers ? 'Your other files were added as usual.' : 'Unlock PDF opens in a new tab, so nothing here is lost.';
+  const unlock = button('Open Unlock PDF', () => { window.open('unlock-pdf.html', '_blank', 'noopener'); dialog.close(); });
+  unlock.className = 'primary';
+  const actions = document.createElement('div');
+  actions.className = 'locked-pdf-actions';
+  actions.append(unlock, button('OK', () => dialog.close()));
+  dialog.append(title, list, text, note, actions);
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+  unlock.focus();
+}
 async function loadFiles(files, firstSource = sourceCount) {
   if (!pages.length) resetDocText();
   const incoming = [];
   const opened = [];
+  const locked = [];
   let name;
   const documents = files.filter(file => /\.pdf$/i.test(file.name) || file.type === 'application/pdf');
   const job = toolProgress('Opening your PDF…');
@@ -247,7 +281,14 @@ async function loadFiles(files, firstSource = sourceCount) {
       await stageYield();
       const bytes = new Uint8Array(await file.arrayBuffer());
       checkStageCancel(job);
-      const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false, parseSpeed: PDFLib.ParseSpeeds.Fast });
+      let doc;
+      try {
+        doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false, parseSpeed: PDFLib.ParseSpeeds.Fast });
+      } catch (error) {
+        if (!isLockedPdfError(error)) throw error;
+        locked.push(file.name);
+        continue;
+      }
       checkStageCancel(job);
       const pdf = await pdfView(bytes, job);
       const source = { doc, pdf, bytes, name: file.name, number: firstSource + opened.length + 1 };
@@ -262,7 +303,8 @@ async function loadFiles(files, firstSource = sourceCount) {
         }
       }
     }
-    if (!incoming.length) throw Error('Choose a PDF with at least one page.');
+    if (locked.length) showLockedFiles(locked, incoming.length > 0);
+    if (!incoming.length) throw Error(locked.length ? lockedMessage(locked) : 'Choose a PDF with at least one page.');
   } catch (error) {
     await Promise.allSettled(opened.map(source => source.pdf.destroy()));
     checkStageCancel(job);

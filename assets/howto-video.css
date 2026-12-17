@@ -1,0 +1,30 @@
+/* Stage 1.44: short silent how-to videos (guide pages and Popular tool pages). */
+.howto-video { margin: 22px 0 26px; padding: 16px; border: 1px solid var(--line, #dbe5e9); border-radius: 14px; background: var(--surface, #fff); }
+.howto-video h2 { margin: 0 0 4px; font-size: 1.2rem; }
+.howto-video-note { margin: 0 0 12px; color: var(--ink-2, #51636f); font-size: .95rem; }
+.howto-video-player { position: relative; display: block; overflow: hidden; border-radius: 10px; border: 1px solid var(--line, #dbe5e9); background: var(--surface-2, #f3f7f9); aspect-ratio: 16 / 9; text-decoration: none; }
+.howto-video-player img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .25s ease; }
+.howto-video-player:hover img { transform: scale(1.015); }
+.howto-play { position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; background: var(--accent-dark, #087b82); box-shadow: 0 6px 22px rgba(16, 43, 61, .35); display: flex; align-items: center; justify-content: center; transition: transform .2s ease; }
+.howto-play svg { width: 32px; height: 32px; margin-left: 5px; fill: #fff; }
+.howto-video-player:hover .howto-play, .howto-video-player:focus-visible .howto-play { transform: scale(1.08); }
+.howto-video-player:focus-visible { outline: 3px solid var(--accent-edge, #ffc83d); outline-offset: 3px; }
+.howto-duration { position: absolute; right: 10px; bottom: 10px; padding: 3px 9px; border-radius: 7px; background: rgba(16, 43, 61, .82); color: #fff; font-size: .85rem; font-weight: 600; }
+.howto-video-live { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; background: #000; }
+.howto-video-sorry { margin: 0; padding: 14px; border-radius: 10px; background: var(--surface-2, #f3f7f9); }
+
+/* Tool pages: small link under the three steps */
+.howto-watch { display: inline-flex; align-items: center; gap: 8px; margin: 10px 0 0; padding: 7px 14px 7px 8px; border: 1px solid var(--accent-soft-2, #c9eeec); border-radius: 999px; background: var(--accent-soft, #e3f6f5); color: var(--accent-ink, #0a6a66); font: inherit; font-size: .95rem; font-weight: 600; cursor: pointer; }
+.howto-watch:hover { background: var(--accent-soft-2, #c9eeec); }
+.howto-watch:focus-visible { outline: 3px solid var(--accent-edge, #ffc83d); outline-offset: 2px; }
+.howto-watch-icon { width: 26px; height: 26px; border-radius: 50%; background: var(--accent-dark, #087b82); display: inline-flex; align-items: center; justify-content: center; }
+.howto-watch-icon svg { width: 12px; height: 12px; margin-left: 2px; fill: #fff; }
+.howto-dialog { width: min(960px, calc(100vw - 24px)); max-width: none; padding: 14px 16px 12px; border: 1px solid var(--line, #dbe5e9); border-radius: 14px; color: var(--ink, #102b3d); background: var(--surface, #fff); }
+.howto-dialog::backdrop { background: var(--scrim, #102b3dbb); }
+.howto-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.howto-dialog-head h2 { margin: 0; font-size: 1.15rem; }
+.howto-dialog .howto-dialog-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--line, #dbe5e9); border-radius: 50%; background: var(--surface-2, #f3f7f9); color: var(--ink, #102b3d); font-size: 1.5rem; line-height: 1; cursor: pointer; box-shadow: none; }
+.howto-dialog .howto-dialog-close:hover { background: var(--hover, #eaf3f4); }
+.howto-dialog video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; background: #000; }
+.howto-dialog-note { margin: 8px 2px 0; font-size: .88rem; color: var(--ink-2, #51636f); }
+@media (prefers-reduced-motion: reduce) { .howto-video-player img, .howto-play { transition: none; } }

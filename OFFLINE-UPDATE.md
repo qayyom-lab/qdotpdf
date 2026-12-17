@@ -1,23 +1,26 @@
-# QdotPDF.com offline test package
+# QdotPDF.com offline test package: Stage 1.44
 
-1. Extract the complete ZIP into a new folder. Do not overlay an earlier package.
-2. Close any older QdotPDF local launcher that uses port 8080.
-3. Double-click `Start-QdotPDF.cmd`. Your browser opens QdotPDF by itself (normally at http://127.0.0.1:8080). Nothing needs to be installed: the launcher uses Node.js if you have it, otherwise the PowerShell built into Windows. Keep the launcher window open.
+1. Use this folder as it is. Do not copy it over an earlier package.
+2. Close any older QdotPDF launcher window that uses port 8080.
+3. Double-click `Start-QdotPDF.cmd`. Your browser opens QdotPDF by itself (normally at http://127.0.0.1:8080). Keep the launcher window open.
+
+Sample files for testing are in the folder next to this one: `QdotPDF-Stage-1.44-test-files`. The password of `Locked-salary-letter.pdf` is 1234.
 
 ## What changed
 
-- Split PDF opens the dedicated visual splitter: use scissors between the thumbnail cards, check the grouped ranges, and download PDFs individually or as one ZIP. The work grid wraps; finished PDF previews scroll horizontally.
-- Job results replace the controls instead of appearing underneath them. The result has a green check and an emphasized download button. Use the result's Back or Change settings button to return to the same job.
-- Home has a maximum content width and centers every row of tool cards, including the shorter rows.
-- The package includes the approved compact tools layout, Merge workspace, and full-window Edit PDF with movable text and 17 font choices. It also fixes the home file picker handoff to Edit PDF and enables direct typing in Text to PDF without a TXT file.
-- The maintenance command updates page metadata without rebuilding the tool screens from the older templates.
+- **How-to videos.** Nine short silent screen recordings (14 to 35 seconds; the Merge video now also shows dragging single pages in Pages view, made with sample files): Merge, Split, Compress, Delete pages, Edit text, Sign, JPG to PDF, OCR and Redact.
+  - Guide pages show a "Watch it first" video above the written steps: How to merge PDF files, Merge PDF without uploading, How to split a PDF, How to delete pages, How to edit text, Sign PDF without uploading, Redact a bank statement.
+  - The 8 Popular tools (Merge, Split, Compress, Edit, Sign, JPG to PDF, OCR, Redact) and Delete Pages have a "Watch how it works" button under the three steps. It opens the video in a small window.
+  - A video loads only when someone presses play. Each one is 150 to 340 KB. Files: `assets/video/`.
+- **Password-protected PDFs.** Merge (and the other page tools that share its engine) no longer shows a technical error. A window names the locked file, explains that it must be unlocked first with Unlock PDF if you know the password, and offers an "Open Unlock PDF" button (new tab, so nothing is lost). Other files chosen at the same time are still added.
+- **Small fix.** The Sign PDF start screen said "Edit PDF in three steps". It now says "Sign PDF in three steps".
+- The local launchers now know the video file type.
 
 ## Checks performed
 
-- Local Chromium with nonlocal browser requests blocked in offline integration tests. Home checked from 320 px through 2560 px.
-- Generated a downloadable output in all 21 tools. Verified contents or page counts for Split, Merge, page-management and editor exports; spot-checked the PNG ZIP and the final thumbnail of a long PDF result.
-- Split: tested cut-line toggles, custom output names, split by interval, per page and odd/even, individual outputs, ZIP contents, return to the same job after completion, and Merge-to-Split transfer. Tested desktop and touch viewport.
-- Edit PDF: exercised text dragging, all 17 fonts in actual PDF export, and all 68 font/style combinations.
-- Windows launcher included; browser tests ran in Chromium on the test computer, not on a native Windows installation.
+- Every video plays on its guide page and in its tool window (Microsoft Edge on Windows). No video loads before play is pressed.
+- Each tool still opens a file after the video window is closed. Merged a PDF with a locked file in the list: the locked file was skipped with the message, and the merged PDF had the right pages.
+- Light mode, dark mode and phone width checked.
+- Videos are WebM. They play in Chrome, Edge and Firefox, and in recent Safari. Where a browser cannot play them, the page says so and the written steps remain.
 
-This package is for offline testing. Neither live site was changed.
+This package is for offline testing. The live site was not changed.
