@@ -1,6 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { openJobResult, closeJobResult } from './job-result.js';
-import { pageGallery } from './finish-refinements.js?v=stage-1-19';
+import { pageGallery } from './finish-refinements.js?v=stage-1-44d';
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
 import { inspectForm, exportForm, flattenForm } from './fill-forms-model.js';
 

@@ -97,6 +97,8 @@ export function pageGallery({ pdf, strip, h, output = false, jump }) {
       if (entry.isIntersecting) queue.add(card);
       else {
         queue.delete(card);
+        const shown = card.stage.querySelector('canvas');
+        if (shown?.width && !card.stage.style.aspectRatio) card.stage.style.aspectRatio = shown.width + ' / ' + shown.height;
         card.stage.replaceChildren();
         card.rendered = false;
       }
@@ -104,6 +106,16 @@ export function pageGallery({ pdf, strip, h, output = false, jump }) {
     drain();
   }, { root: strip, rootMargin: '0px 260px' }) : null;
   cards.forEach(card => observer ? observer.observe(card.figure) : (card.near = true, queue.add(card)));
+  // read every page's shape up front, so tiles keep a steady size while pictures load and unload
+  (async () => {
+    for (const card of cards) {
+      if (disposed) return;
+      try {
+        const base = (await pdf.getPage(card.number)).getViewport({ scale: 1 });
+        if (!card.stage.style.aspectRatio) card.stage.style.aspectRatio = base.width + ' / ' + base.height;
+      } catch { return; }
+    }
+  })();
   drain();
   choose(1);
   return {
