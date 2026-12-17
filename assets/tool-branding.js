@@ -60,7 +60,8 @@
     const drop = document.querySelector(':is(.tool-start-screen, #finish) > #drop');
     const picker = drop?.querySelector(':scope > .pick');
     const hint = drop?.querySelector(':scope > p');
-    if (!picker || !hint || drop.querySelector('.qdot-drop-title')) return;
+    // Stage 1.44: Merge has its own title and subtitle; adding the general copy there showed the subtitle twice.
+    if (!picker || !hint || drop.querySelector('.qdot-drop-title, .merge-drop-title')) return;
     const input = picker.querySelector('input[type="file"]');
     if (!input) return;
     const title = document.createElement('h2');

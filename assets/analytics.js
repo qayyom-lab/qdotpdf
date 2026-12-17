@@ -145,7 +145,7 @@
     return nativeClick.apply(this, arguments);
   };
 
-  // Cookie notice (Stage 1.33: Allow and Don't allow side by side; details under "More details").
+  // Cookie notice (Stage 1.33: Allow and Don't allow side by side; details under "More details"). Stage 1.44: on phones it is a slim bar along the bottom edge.
   const CSS = '.qd-consent{position:fixed;left:16px;bottom:16px;z-index:1300;width:380px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:18px 20px 12px;border:1px solid var(--line,#dbe5e9);border-left:5px solid var(--brand-pop,#e58b1e);border-radius:16px;background:var(--surface,#fff);color:var(--ink,#102b3d);box-shadow:0 12px 34px var(--shadow,#102b3d2e);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}'
     + '.qd-consent h2{margin:0 0 6px;font-size:15.5px;font-weight:700;color:var(--ink,#102b3d)}.qd-consent p{margin:0 0 14px;color:var(--ink,#102b3d)}.qd-consent a{color:var(--accent-ink,#087c79);text-decoration:underline;text-underline-offset:2px}'
     + '.qd-consent .qd-manage{display:block;margin:8px auto 0;padding:6px 8px;border:0;background:none;color:var(--accent-ink,#087c79);font:600 13.5px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}.qd-consent .qd-manage:hover{text-decoration:underline}'
@@ -153,7 +153,7 @@
     + '.qd-consent .qd-pref-actions{display:flex;gap:10px;justify-content:center;margin:0 0 2px}.qd-consent .qd-pref-actions button{flex:1 1 0;min-width:0;max-width:150px;height:32px;padding:0 10px;white-space:nowrap;border-radius:10px;font:700 13.5px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}'
     + '.qd-consent .qd-allow{border:0;background:var(--accent,#0c8584);color:var(--on-brand,#fff)}.qd-consent .qd-allow:hover{background:var(--accent-hover,#075f63)}.qd-consent .qd-decline{border:1.5px solid var(--accent,#0c8584);background:transparent;color:var(--ink,#102b3d)}.qd-consent .qd-decline:hover{background:var(--hover,#eaf3f4)}'
     + '.qd-consent button:focus-visible{outline:3px solid var(--brand-pop,#e58b1e);outline-offset:2px}'
-    + '@media(pointer:coarse){.qd-consent .qd-pref-actions button{height:40px}}@media(max-width:520px){.qd-consent{left:8px;right:8px;bottom:8px;width:auto;max-width:none}}@media print{.qd-consent{display:none}}';
+    + '@media(pointer:coarse){.qd-consent .qd-pref-actions button{height:40px}}@media(max-width:520px){.qd-consent{left:0;right:0;bottom:0;width:auto;max-width:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));border:0;border-top:3px solid var(--brand-pop,#e58b1e);border-radius:14px 14px 0 0;font-size:13px;line-height:1.4;box-shadow:0 -6px 22px var(--shadow,#102b3d2e)}.qd-consent h2{display:none}.qd-consent p{flex:1 1 100%;margin:0}.qd-consent .qd-pref-actions{flex:1 1 auto;justify-content:flex-start;margin:0}.qd-consent .qd-pref-actions button{height:36px;max-width:130px}.qd-consent .qd-manage{margin:0;padding:6px 2px;font-size:12.5px}.qd-consent .qd-prefs{flex:1 1 100%;margin:2px 0 0;padding-top:8px}.qd-consent .qd-prefs p{margin:0;font-size:12.5px}html.qd-consent-open body{padding-bottom:120px}}@media print{.qd-consent{display:none}}';
 
   let banner = null;
   function showBanner() {
@@ -184,8 +184,9 @@
       manage.textContent = open ? 'Hide details' : 'More details';
     });
     document.body.appendChild(banner);
+    document.documentElement.classList.add('qd-consent-open');
   }
-  function hideBanner() { if (banner) { banner.remove(); banner = null; } }
+  function hideBanner() { if (banner) { banner.remove(); banner = null; } document.documentElement.classList.remove('qd-consent-open'); }
 
   function addSettingsLink() {
     const nav = document.querySelector('footer nav[aria-label="About QdotPDF"]');

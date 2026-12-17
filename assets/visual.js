@@ -1,13 +1,14 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-37';
-import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-44';
+import { FONT_FAMILIES, embedPdfFont, fontLabel, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-44b';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=2';
 import { createWorkLayout } from './work-layout.js?v=stage-1-39b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
-import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-36';
-import { drawMark } from './mark-draw.js?v=stage-1-37';
+import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44c';
+import { readLineFromPage } from './line-reader.js?v=stage-1-44';
+import { drawMark } from './mark-draw.js?v=stage-1-44b';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-37';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-23b';
@@ -15,7 +16,9 @@ import { removeTextInRegions, textRemains } from './text-removal.js';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-33';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-44';
+import { createRichEntry } from './rich-entry.js?v=stage-1-44';
+import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-44';
 import { icon } from './icons.js?v=stage-1-37';
 import { attachPen } from './pen-stroke.js?v=stage-1-37';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
@@ -230,10 +233,44 @@ async function pdfView(bytes, job) {
   try { return await loading.promise; }
   finally { job.signal.removeEventListener('abort', stop); }
 }
+// Stage 1.44: a password-protected PDF gets a plain explanation instead of the PDF library's technical error.
+const isLockedPdfError = error => error?.name === 'EncryptedPDFError' || /is encrypted|PasswordException|password/i.test(String(error?.message || error?.name || ''));
+const lockedMessage = names => (names.length === 1 ? '"' + names[0] + '" is password-protected' : names.length + ' files are password-protected')
+  + '. If you know the password, unlock it first with Unlock PDF, then add the unlocked copy here.';
+function showLockedFiles(names, skippedOthers) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'action-dialog locked-pdf-dialog';
+  dialog.setAttribute('aria-labelledby', 'locked-pdf-title');
+  const title = document.createElement('h2');
+  title.id = 'locked-pdf-title';
+  title.textContent = names.length === 1 ? 'This PDF has a password' : 'These PDFs have a password';
+  const list = document.createElement('ul');
+  for (const name of names) {
+    const item = document.createElement('li');
+    item.textContent = name;
+    list.append(item);
+  }
+  const text = document.createElement('p');
+  text.textContent = 'A password-protected PDF can’t be used here until it is unlocked. If you know the password, unlock it first with Unlock PDF, then add the unlocked copy here.';
+  const note = document.createElement('p');
+  note.className = 'locked-pdf-note';
+  note.textContent = skippedOthers ? 'Your other files were added as usual.' : 'Unlock PDF opens in a new tab, so nothing here is lost.';
+  const unlock = button('Open Unlock PDF', () => { window.open('unlock-pdf.html', '_blank', 'noopener'); dialog.close(); });
+  unlock.className = 'primary';
+  const actions = document.createElement('div');
+  actions.className = 'locked-pdf-actions';
+  actions.append(unlock, button('OK', () => dialog.close()));
+  dialog.append(title, list, text, note, actions);
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+  unlock.focus();
+}
 async function loadFiles(files, firstSource = sourceCount) {
   if (!pages.length) resetDocText();
   const incoming = [];
   const opened = [];
+  const locked = [];
   let name;
   const documents = files.filter(file => /\.pdf$/i.test(file.name) || file.type === 'application/pdf');
   const job = toolProgress('Opening your PDF…');
@@ -247,7 +284,14 @@ async function loadFiles(files, firstSource = sourceCount) {
       await stageYield();
       const bytes = new Uint8Array(await file.arrayBuffer());
       checkStageCancel(job);
-      const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false, parseSpeed: PDFLib.ParseSpeeds.Fast });
+      let doc;
+      try {
+        doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false, parseSpeed: PDFLib.ParseSpeeds.Fast });
+      } catch (error) {
+        if (!isLockedPdfError(error)) throw error;
+        locked.push(file.name);
+        continue;
+      }
       checkStageCancel(job);
       const pdf = await pdfView(bytes, job);
       const source = { doc, pdf, bytes, name: file.name, number: firstSource + opened.length + 1 };
@@ -262,7 +306,8 @@ async function loadFiles(files, firstSource = sourceCount) {
         }
       }
     }
-    if (!incoming.length) throw Error('Choose a PDF with at least one page.');
+    if (locked.length) showLockedFiles(locked, incoming.length > 0);
+    if (!incoming.length) throw Error(locked.length ? lockedMessage(locked) : 'Choose a PDF with at least one page.');
   } catch (error) {
     await Promise.allSettled(opened.map(source => source.pdf.destroy()));
     checkStageCancel(job);
@@ -1502,7 +1547,7 @@ function editRun(page, run) {
   inlineRun = refined ? { page, run, ink: sampled.ink } : undefined;
   openInline({
     left: box.left * scale, top: box.top * scale, width: (box.right - box.left) * scale,
-    height: (box.bottom - box.top) * scale, value: run.text, title: 'Replace', format,
+    height: (box.bottom - box.top) * scale, value: run.broken ? '' : run.text, title: 'Replace', format,
     locate: format ? () => ({ left: box.left * scale, top: box.top * scale, width: (box.right - box.left) * scale }) : undefined,
     handler: async (value, style) => {
       const current = pages.find(item => item.id === page.id);
@@ -1525,8 +1570,10 @@ function editRun(page, run) {
             if (style[key] !== undefined && style[key] !== format[key]) mark[key] = style[key];
           }
           if (style.color && style.color.some((channel, i) => channel !== format.color[i])) mark.color = style.color;
+          const spans = rebase(style.spans, style, value, mark);
+          if (spans) mark.spans = spans;
         }
-        mark.textWidth = await validateText(value, mark.size, objectFont(mark));
+        mark.textWidth = await validateText(value, mark.size, objectFont(mark), mark);
         marks.push(mark);
       }
       change(pages.map(item => item === current ? { ...current, marks } : item));
@@ -1536,6 +1583,28 @@ function editRun(page, run) {
       await render();
     }
   });
+  if (run.broken) readBrokenLine(page, run);
+}
+// Stage 1.44: this PDF stores wrong letters for the line, so its words are read from the page picture.
+async function readBrokenLine(page, run) {
+  const stillOpen = () => !inlineText.hidden && inlineTitle === 'Replace' && (!inlineRun || inlineRun.run === run);
+  const CHECK = 'This PDF doesn’t store its letters correctly, so this line was read from the page. Please check it before saving.';
+  textError.classList.add('line-read-note');
+  textError.textContent = 'This PDF doesn’t store this line’s letters correctly. Reading it from the page…';
+  let text = '';
+  try {
+    const pdfPage = await page.source.pdf.getPage(page.index + 1);
+    text = await readLineFromPage(pdfPage, run, page.rotation);
+  } catch { text = ''; }
+  if (!stillOpen()) return;
+  if (text && !textEntry.value.trim()) {
+    textEntry.value = text;
+    autosize();
+    textError.textContent = CHECK;
+  } else if (!text) {
+    textError.textContent = 'This PDF doesn’t store this line’s letters correctly, and the line could not be read. Type the new text.';
+  } else textError.textContent = CHECK;
+  textEntry.focus?.();
 }
 function editAddedText(index) {
   const page = activePage();
@@ -1554,7 +1623,8 @@ function editAddedText(index) {
     handler: async (value, style) => {
       const text = mark.type === 'stamp' ? value.replace(/\s*\n\s*/g, ' ').trim() : value;
       const formatted = { ...mark, ...style, text };
-      const textWidth = await validateText(text, formatted.size, objectFont(formatted));
+      if (mark.type !== 'text') delete formatted.spans;
+      const textWidth = await validateText(text, formatted.size, objectFont(formatted), formatted);
       const current = activePage();
       if (!current || current.marks[index] !== mark) return;
       change(pages.map(item => item === current
@@ -2369,21 +2439,37 @@ $('arm').onclick = () => {
   $('editor-hint').textContent = 'Click the page where the element should appear.';
 };
 const parseColor = hex => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16) / 255);
-async function validateText(text, size, fontName = PDFLib.StandardFonts.Helvetica) {
+async function validateText(text, size, fontName = PDFLib.StandardFonts.Helvetica, mark) {
   if (!text.trim()) throw Error('Enter text first.');
   const probe = await PDFLib.PDFDocument.create();
-  const font = await embedPdfFont(probe, fontName);
-  try {
-    return Math.max(...text.split(/\r?\n/).map(line => {
-      font.encodeText(line);
-      return font.widthOfTextAtSize(line, size);
-    }));
-  } catch {
-    throw Error('This font cannot encode some characters. Use English letters, numbers and common punctuation.');
+  const fonts = new Map();
+  const fontFor = async name => { if (!fonts.has(name)) fonts.set(name, await embedPdfFont(probe, name)); return fonts.get(name); };
+  // Stage 1.44: characters the font lacks are measured (and later written) with the fallback font,
+  // so the edit is never blocked. Only characters no bundled font has become "?".
+  const missing = new Set();
+  const measure = async (piece, name) => {
+    let width = 0;
+    for (const part of await splitByFont(piece, await fontFor(name), () => fontFor(fallbackFontName(name)).catch(() => null), missing)) width += part.font.widthOfTextAtSize(part.t, size);
+    return width;
+  };
+  let widest = 0;
+  // Stage 1.45: letters in their own bold or italic are measured with their own font.
+  if (mark && hasSpans({ ...mark, text })) {
+    for (const line of segmentLines({ ...mark, text })) {
+      let width = 0;
+      for (const piece of line) width += await measure(piece.t, pieceFont(mark, piece));
+      widest = Math.max(widest, width);
+    }
+  } else {
+    for (const line of text.split(/\r?\n/)) widest = Math.max(widest, await measure(line, fontName));
   }
+  const hint = $('editor-hint');
+  if (missing.size && hint) hint.textContent = 'Some characters (' + [...missing].slice(0, 6).join(' ') + ') are not in any bundled font, so they will show as "?" in the saved PDF.';
+  return widest;
 }
 const inlineText = $('inline-text');
-const textEntry = inlineText.querySelector('textarea');
+// Stage 1.45: Edit PDF types into a box that can style single letters; other tools keep the plain box.
+const textEntry = refined ? createRichEntry(inlineText.querySelector('textarea')) : inlineText.querySelector('textarea');
 const textError = inlineText.querySelector('small');
 const inlineFormatting = createInlineTextFormat({ form: inlineText, entry: textEntry, scroller: documentScroll,
   dock: refined ? $('editor').querySelector('.edit-options') : undefined });
@@ -2404,7 +2490,7 @@ if (refined) {
   inlineText.onlayout = autosize;
   inlineText.classList.add('inline-clean');
   const tip = inlineText.querySelector('.inline-actions span');
-  if (tip) tip.textContent = 'Click outside or press Enter to apply · Esc to cancel · Shift+Enter for a new line';
+  if (tip) tip.textContent = 'Select words to style just them · Enter or click outside to apply · Esc to cancel · Shift+Enter for a new line';
 }
 function openInline({ left, top, width = 0, height = 0, value = '', title = 'Apply', handler, format, locate }) {
   inlineHandler = handler;
@@ -2423,6 +2509,7 @@ function openInline({ left, top, width = 0, height = 0, value = '', title = 'App
   $('inline-apply').textContent = title;
   textEntry.value = value;
   textError.textContent = '';
+  textError.classList.remove('line-read-note');
   inlineText.hidden = false;
   inlineFormatting.open(format, () => {
     if (!viewport) return;
@@ -2641,7 +2728,9 @@ function duplicateRun() {
       fontFamily: style?.fontFamily ?? run.family, fontStyle: style?.fontStyle ?? run.style,
       ...(style?.underline ? { underline: true } : {}), ...(style?.strike ? { strike: true } : {})
     };
-    copy.textWidth = await validateText(copy.text, copy.size, objectFont(copy));
+    const spans = value.trim() && style ? rebase(style.spans, style, copy.text, copy) : undefined;
+    if (spans) copy.spans = spans;
+    copy.textWidth = await validateText(copy.text, copy.size, objectFont(copy), copy);
     const marks = [...current.marks, copy];
     change(pages.map(item => item === current ? { ...current, marks } : item));
     selectedObject = marks.length - 1;
@@ -2688,7 +2777,7 @@ inlineText.onsubmit = event => {
   task(async () => {
     try { await inlineHandler(textEntry.value, inlineFormatting.styling()); }
     catch (error) {
-      textError.textContent = error.message;
+      textError.classList.remove('line-read-note'); textError.textContent = error.message;
       focusAfterTask = textEntry;
     }
   });
@@ -2818,7 +2907,8 @@ async function placeMark([x, y], text, style) {
   if (!(size >= 1 && size <= 500)) throw Error('Enter a size between 1 and 500 points.');
   const originalColor = parseColor($('color').value);
   const mark = { x, y, type, rotation: page.rotation, ...newTextStyle(), ...style, size, color: style?.color ?? originalColor, text };
-  mark.textWidth = await validateText(mark.text, size, objectFont(mark));
+  if (type !== 'text' || !mark.spans) delete mark.spans;
+  mark.textWidth = await validateText(mark.text, size, objectFont(mark), mark);
   if (style && style.color.some((channel, i) => channel !== originalColor[i])) {
     document.dispatchEvent(new CustomEvent('qdot-style', { detail: { type, color: style.color } }));
   }

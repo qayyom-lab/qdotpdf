@@ -5,7 +5,7 @@ import { pageGallery } from './finish-refinements.js?v=stage-1-19';
 import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { icon } from './icons.js';
-import { FONT_FAMILIES, fontNameFor, embedPdfFont } from './font-catalog.js';
+import { FONT_FAMILIES, fontNameFor, embedPdfFont } from './font-catalog.js?v=stage-1-44b';
 import { protectDocument, unlockDocument, isEncrypted, PERMISSIONS } from './pdf-crypto.js';
 
 const vendor = new URL('./vendor/', import.meta.url);
@@ -274,6 +274,8 @@ function build() {
   const workspace = h('div', { class: config.livePreview ? 'finish-workspace with-live-preview' : 'finish-workspace' }, options, livePanel);
   workspace.hidden = true;
   options.append(h('div', { class: 'bar' }, run));
+  // Stage 1.44: the page HTML already shows a matching drop box so nothing jumps while scripts load; swap it for the live one.
+  { const stale = document.getElementById('drop'); const cap = stale?.querySelector('.tool-cap'); if (cap) drop.append(cap); stale?.remove(); }
   root.append(drop, info, controls, sourcePanel, workspace, status, done);
   config.wire?.();
   const setStatus = text => { status.textContent = text || ''; status.classList.remove('error'); };

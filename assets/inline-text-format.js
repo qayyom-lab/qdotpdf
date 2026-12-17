@@ -1,5 +1,6 @@
 import { createFormatToggles, flagsOf, styleOf } from './format-toggles.js';
-import { FONT_FAMILIES, fontLabel, previewFontFamily } from './font-catalog.js';
+import { FONT_FAMILIES, fontLabel, previewFontFamily } from './font-catalog.js?v=stage-1-44b';
+import { boxOf, compact, segments } from './rich-text.js?v=stage-1-44';
 
 const css = document.createElement('link');
 css.rel = 'stylesheet';
@@ -11,7 +12,19 @@ const fromHex = hex => [1, 3, 5].map(index => parseInt(hex.slice(index, index + 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max));
 
 export function createInlineTextFormat({ form, entry, scroller, dock }) {
-  let draft, anchor, frame;
+  let draft, anchor, frame, picked;
+  // Stage 1.45: in Edit PDF the typing box can style single letters. With letters selected, Bold, Italic,
+  // Underline, Strikethrough and colour change only those letters; with nothing selected, the whole box.
+  const rich = () => Boolean(entry.isRich && entry.rich && draft);
+  const FLAG = { bold: 'b', italic: 'i', underline: 'u', strike: 's' };
+  function selection() {
+    if (!rich()) return undefined;
+    const live = entry.range();
+    const at = live || picked;
+    const length = entry.value.length;
+    if (!at || at[0] >= at[1] || (at[0] <= 0 && at[1] >= length)) return undefined;
+    return at;
+  }
   const bar = document.createElement('div');
   bar.className = 'inline-text-format';
   bar.setAttribute('role', 'toolbar');
@@ -40,16 +53,53 @@ export function createInlineTextFormat({ form, entry, scroller, dock }) {
   };
   sizes.onchange = () => { if (draft) sizes.value = String(Math.round(draft.size * 10) / 10); };
   const format = createFormatToggles({
-    get: () => flagsOf(draft || {}),
+    get: () => {
+      const at = selection();
+      const part = at && entry.styleOf(...at);
+      return part ? { bold: part.b, italic: part.i, underline: part.u, strike: part.s } : flagsOf(draft || {});
+    },
     set: change => {
+      const at = selection();
+      if (at) {
+        const [key, value] = Object.entries(change)[0];
+        entry.styleRange(at[0], at[1], { [FLAG[key]]: value });
+        schedule();
+        return;
+      }
       const flags = { ...flagsOf(draft), ...change };
+      if (rich()) entry.styleAll(Object.fromEntries(Object.entries(change).map(([key, value]) => [FLAG[key], value])));
       patch({ fontStyle: styleOf(flags), underline: flags.underline, strike: flags.strike });
     }
   });
   const color = document.createElement('input');
   color.type = 'color';
   color.setAttribute('aria-label', 'Text colour');
-  color.onchange = () => patch({ color: fromHex(color.value) });
+  color.onchange = () => {
+    const at = selection();
+    if (at) { entry.styleRange(at[0], at[1], { c: fromHex(color.value) }); schedule(); return; }
+    if (rich()) entry.styleAll({ c: fromHex(color.value) });
+    patch({ color: fromHex(color.value) });
+  };
+  if (entry.isRich) {
+    // Remember the last selected letters, so the colour palette (which takes the focus) still knows them.
+    document.addEventListener('selectionchange', () => {
+      if (!draft || form.hidden) return;
+      const at = entry.range();
+      if (!at && document.activeElement !== entry) return;
+      picked = at;
+      showSelection();
+    });
+    entry.addEventListener('rich-shortcut', event => {
+      const key = event.detail;
+      format.element.querySelector('.fmt-' + key)?.click();
+    });
+  }
+  function showSelection() {
+    format.refresh();
+    const at = selection();
+    const part = at && entry.styleOf(...at);
+    color.value = toHex(part ? part.c : draft.color);
+  }
   bar.append(family, sizes, format.element, color);
 
   // A mouse click on a command should not steal the caret. Keyboard and touch may focus controls normally.
@@ -64,11 +114,11 @@ export function createInlineTextFormat({ form, entry, scroller, dock }) {
     refresh(typingSize);
   }
   function refresh(typingSize = false) {
+    if (entry.isRich) entry.setBox(boxOf(draft));
     family.value = draft.fontFamily;
-    color.value = toHex(draft.color);
     // Leave the box alone while the person is typing a number into it.
     if (!typingSize) sizes.value = String(Math.round(draft.size * 10) / 10);
-    format.refresh();
+    showSelection();
     for (const button of format.element.querySelectorAll('.fmt-underline, .fmt-strike')) {
       button.hidden = draft.type === 'stamp'; // stamp renderer does not draw decorations
     }
@@ -103,7 +153,8 @@ export function createInlineTextFormat({ form, entry, scroller, dock }) {
       fontFamily: previewFontFamily(draft.fontFamily),
       fontWeight: flags.bold ? '700' : '400',
       fontStyle: flags.italic ? 'italic' : 'normal',
-      textDecoration: [draft.underline && 'underline', draft.strike && 'line-through'].filter(Boolean).join(' ') || 'none',
+      // Letters carry their own underline and strikethrough in the rich box (a box-wide line could not be turned off per letter).
+      textDecoration: entry.isRich ? 'none' : [draft.underline && 'underline', draft.strike && 'line-through'].filter(Boolean).join(' ') || 'none',
       fontSize: (dock ? clamp(draft.size * scale, 10, 160) : clamp(draft.size * scale, 14, 72)) + 'px',
       color: toHex(draft.color)
     });
@@ -145,14 +196,22 @@ export function createInlineTextFormat({ form, entry, scroller, dock }) {
     open(style, getAnchor) {
       draft = style ? { ...style } : undefined;
       anchor = getAnchor;
+      picked = undefined;
       entry.removeAttribute('style');
       bar.hidden = !draft;
+      if (entry.isRich) {
+        entry.setRich(draft?.type === 'text');
+        const box = draft ? { ...draft, type: 'text', text: entry.value } : undefined;
+        if (box) { entry.setBox(boxOf(box)); entry.setSegments(segments(box), false); }
+      }
       if (draft) refresh();
     },
     update: schedule,
     styling() {
       if (!draft) return;
       const { fontFamily, fontStyle, underline, strike, size, color } = draft;
+      // spans: the letters that differ from the box (undefined when none do).
+      if (rich()) return { fontFamily, fontStyle, underline, strike, size, color, spans: compact(entry.segments(), draft) };
       return { fontFamily, fontStyle, underline, strike, size, color };
     }
   };

@@ -268,3 +268,8 @@ body[data-edit-refined] .edit-options[data-tool="image"][data-image-selected="tr
   body[data-edit-refined] .object-format .pf select { width: 118px; }
   body[data-edit-refined] .edit-options .media-replace > span { display: none; }
 }
+/* Stage 1.44: "read from the page" note for lines whose stored letters are broken: amber, wraps. */
+body[data-edit-refined] #inline-text.inline-clean small.line-read-note:not(:empty) {
+  background: #fff4e0; color: #7a4a00; border: 1px solid #f1cf94; white-space: normal; width: max-content; max-width: min(460px, 80vw); line-height: 1.35;
+}
+:root[data-theme=dark] body[data-edit-refined] #inline-text.inline-clean small.line-read-note:not(:empty) { background: #3a2c12; color: #ffd58a; border-color: #6b5222; }

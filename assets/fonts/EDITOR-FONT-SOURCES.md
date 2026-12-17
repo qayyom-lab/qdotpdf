@@ -47,3 +47,9 @@ Original, static TrueType files from Google Fonts. License text is included in e
   - BoldItalic: https://fonts.gstatic.com/s/montserrat/v31/JTUFjIg1_i6t8kCHKm459Wx7xQYXK0vOoz6jq0N6WXh0ow.ttf
   - Regular: https://fonts.gstatic.com/s/montserrat/v31/JTUHjIg1_i6t8kCHKm4532VJOt5-QNFgpCtr6Hw5aX8.ttf
   - Bold: https://fonts.gstatic.com/s/montserrat/v31/JTUHjIg1_i6t8kCHKm4532VJOt5-QNFgpCuM73w5aX8.ttf
+
+## Stage 1.44 additions
+- Caladea, Poppins: static TTFs from https://github.com/google/fonts (ofl/caladea, ofl/poppins), unchanged.
+- Nunito, Raleway, Merriweather, Oswald, Playfair Display: static Regular/Bold (and Italic/BoldItalic, except Oswald which has no italic) instanced with fontTools from the variable fonts in https://github.com/google/fonts (ofl/...). Merriweather limited to Latin and Latin Extended characters to keep the file small.
+- DejaVu Sans 2.37: https://github.com/dejavu-fonts/dejavu-fonts/releases (Bitstream Vera / DejaVu licence in dejavusans/LICENSE.txt). Used as the fallback for characters other fonts lack.
+- Carlito: glyph data re-saved with 4-byte padding (fontTools) so pdf-lib subsetting writes it correctly.

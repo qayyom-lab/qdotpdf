@@ -175,3 +175,8 @@ body[data-mode] :is(.tool-start-screen, #finish) > #drop .pick:hover { backgroun
     }
   }
 }
+/* Stage 1.44: one line under the Choose button with the tool's real size cap; on phones the drop box comes before "How it works" so the button and this line show without scrolling. */
+#drop .tool-cap{order:99;margin:2px 0 0;font-size:12.5px;line-height:1.35;color:var(--ink-2);font-weight:600}
+@media(max-width:820px){.tool-start-screen>#drop,#finish>#drop{order:-1}}
+body[data-mode="merge"] :is(.tool-start-screen,#finish)>#drop .merge-drop-title{font-size:clamp(20px,2vw,26px)}
+body[data-mode="merge"] :is(.tool-start-screen,#finish)>#drop .merge-drop-subtitle{font-size:15px}

@@ -89,3 +89,10 @@ html{scroll-padding-top:84px}
 :root[data-theme=dark] .qd-nav a:hover,:root[data-theme=dark] .qd-nav a[aria-current=page]{color:#4fd0cc}
 :root[data-theme=dark] .qd-nav{border-left-color:#35505c}:root[data-theme=dark] .qd-nav .qd-nav-all{color:#a9c0c8}
 @media (max-width:980px){.qd-nav{display:none}}
+
+/* Stage 1.44: Guides link (option C): thin divider, teal book icon + text. */
+.qd-nav .qd-nav-guides{display:inline-flex;align-items:center;gap:7px;margin-left:-4px;padding-left:22px;position:relative;color:var(--accent-ink,#087c79);font-weight:600}
+.qd-nav .qd-nav-guides::before{content:"";position:absolute;left:0;top:50%;height:18px;margin-top:-9px;border-left:1px solid var(--line,#dce7e5)}
+.qd-nav .qd-nav-guides svg{flex:none}
+:root[data-theme=dark] .qd-nav .qd-nav-guides{color:#4fd0cc}
+:root[data-theme=dark] .qd-nav .qd-nav-guides::before{border-left-color:#35505c}

@@ -655,3 +655,12 @@ body[data-edit-tool='stamp'] #paper.armed, body[data-edit-tool='stamp'] #object-
 @font-face{font-family:'PT Serif';src:url('fonts/pt-serif/PT_Serif-Web-Bold.ttf') format('truetype');font-weight:700;font-style:normal;font-display:swap}
 @font-face{font-family:'PT Serif';src:url('fonts/pt-serif/PT_Serif-Web-Italic.ttf') format('truetype');font-weight:400;font-style:italic;font-display:swap}
 @font-face{font-family:'PT Serif';src:url('fonts/pt-serif/PT_Serif-Web-BoldItalic.ttf') format('truetype');font-weight:700;font-style:italic;font-display:swap}
+/* Stage 1.44: friendly message for password-protected PDFs */
+.locked-pdf-dialog { width:min(460px, calc(100vw - 28px)); padding:20px 22px; background:var(--surface, #fff); }
+.locked-pdf-dialog h2 { margin:0 0 10px; font-size:1.2rem; }
+.locked-pdf-dialog ul { margin:0 0 10px; padding-left:20px; font-weight:600; overflow-wrap:anywhere; }
+.locked-pdf-dialog p { margin:0 0 10px; line-height:1.5; }
+.locked-pdf-dialog .locked-pdf-note { font-size:.9rem; opacity:.8; }
+.locked-pdf-actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; margin-top:14px; }
+.locked-pdf-actions button { margin:0; min-height:40px; padding:0 16px; border-radius:10px; }
+.locked-pdf-actions button.primary { background:var(--accent-dark); border-color:var(--accent-dark); color:#fff; }
