@@ -53,3 +53,16 @@
 /* Stage 1.40 menu extras */
 .qs-menu-sep{height:1px;background:#dbe5e9;margin:6px 4px}[data-theme='dark'] .qs-menu-sep{background:#344d5b}
 .qs-menu-ext img{width:22px;height:22px;flex:none}
+
+/* Stage 1.44: Edit PDF keeps the Share pill on its start screen only. */
+body[data-edit-refined].has-files .qs-pill-wrap{display:none!important}
+/* Stage 1.44: round Guides button beside Share, only where the header menu is hidden. */
+.qs-guides{display:none;flex:none;margin-left:8px;width:41px;height:41px;border-radius:999px;background:#fff;border:1.5px solid #a7c9cd;color:#087b82;align-items:center;justify-content:center;text-decoration:none}
+.qs-guides svg{width:19px;height:19px}
+.qs-guides:hover{background:#e6f3f3;border-color:#087b82}
+.qs-guides:focus-visible{outline:2px solid #087b82;outline-offset:2px}
+:root[data-theme='dark'] .qs-guides{background:#203e50;border-color:#52717f;color:#80e2e5}
+@media (max-width:980px){.qs-guides{display:inline-flex}}
+@media (max-width:420px){.qs-guides{height:34px;width:40px;margin-left:6px}}
+body[data-edit-refined].has-files .qs-guides{display:none!important}
+@media print{.qs-guides{display:none!important}}

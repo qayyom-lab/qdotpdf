@@ -28,3 +28,20 @@
 .howto-dialog video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; background: #000; }
 .howto-dialog-note { margin: 8px 2px 0; font-size: .88rem; color: var(--ink-2, #51636f); }
 @media (prefers-reduced-motion: reduce) { .howto-video-player img, .howto-play { transition: none; } }
+
+/* Stage 1.44: video card with a still frame (tool pages). */
+.howto-watch.hv2{display:flex;align-items:center;gap:14px;width:100%;margin:14px 0 0;padding:10px 14px 10px 10px;border:1px solid var(--line,#dbe5e9);border-radius:14px;background:var(--surface,#fff);color:var(--ink,#102b3d);text-align:left;box-shadow:0 4px 12px color-mix(in srgb,var(--shadow-soft,#102b3d22) 60%,transparent);transition:border-color .15s,box-shadow .15s}
+.howto-watch.hv2:hover{background:var(--surface,#fff);border-color:var(--accent,#0c8584);box-shadow:0 6px 18px color-mix(in srgb,var(--accent,#0c8584) 22%,transparent)}
+.hv2-thumb{position:relative;flex:none;width:112px;aspect-ratio:16/9;border-radius:9px;overflow:hidden;background:var(--surface-2,#f3f7f9);border:1px solid var(--line,#dbe5e9)}
+.hv2-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.hv2-play{position:absolute;left:50%;top:50%;width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:50%;background:#ff9100;box-shadow:0 3px 10px rgba(16,43,61,.35);display:flex;align-items:center;justify-content:center}
+.hv2-play svg{width:13px;height:13px;margin-left:2px;fill:#fff}
+.hv2-time{position:absolute;right:4px;bottom:4px;padding:1px 5px;border-radius:5px;background:rgba(16,43,61,.82);color:#fff;font-size:10.5px;font-weight:700;line-height:1.4}
+.hv2-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.hv2-text strong{font-size:15.5px;font-weight:750;color:var(--ink,#102b3d)}
+.hv2-text small{font-size:13px;color:var(--ink-2,#51636f);font-weight:500}
+.hv2-arrow{flex:none;font-size:22px;line-height:1;color:var(--accent-ink,#087c79);font-weight:700}
+@media(max-width:520px){.hv2-thumb{width:96px}.hv2-text strong{font-size:15px}}
+.howto-watch.hv2 .hv2-thumb img{aspect-ratio:16/9}
+.howto-watch.hv2:focus-visible{outline:3px solid var(--accent-edge,#ffc83d);outline-offset:2px}
+@media(max-width:400px){.hv2-thumb{width:84px}.howto-watch.hv2{gap:11px}.hv2-text strong{font-size:14.5px}.hv2-text small{font-size:12.5px}}

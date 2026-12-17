@@ -157,16 +157,17 @@
     brand.appendChild(wrap);
   };
 
-  /* E/F: "Share" pill next to the header theme switch (not on the Edit PDF workspace). */
+  /* E/F: "Share" pill next to the header theme switch (Edit PDF: start screen only). */
   const addHeaderPill = () => {
     const existing = document.querySelector('.qs-pill-wrap');
     if (existing) {
       // The theme switch is added after page load; keep the pill on its right.
       const later = document.querySelector('header .theme-switch');
-      if (later && existing.previousElementSibling !== later) { existing.classList.remove('qs-pill-solo'); later.after(existing); }
+      if (later && existing.previousElementSibling !== later) { existing.classList.remove('qs-pill-solo'); later.after(existing); const g = document.querySelector('.qs-guides'); if (g) existing.after(g); }
       return;
     }
-    if (document.body.hasAttribute('data-edit-refined') || /(?:^|\/)(?:edit-pdf|edit|workspace)\.html$/.test(location.pathname)) return;
+    // Stage 1.44: Edit PDF shows the pill on its start screen only (CSS hides it once a file is open).
+    if (!document.body.hasAttribute('data-edit-refined') && /(?:^|\/)(?:edit|workspace)\.html$/.test(location.pathname)) return;
     const sw = document.querySelector('header .theme-switch');
     const header = document.querySelector('body > header, header.home-header');
     // Pages without a theme switch (guides, About, Privacy) get the pill on its own at the right.
@@ -201,6 +202,11 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { close(); pill.focus(); } });
     wrap.appendChild(pill); wrap.appendChild(menu);
     if (sw) sw.after(wrap); else { wrap.classList.add('qs-pill-solo'); header.appendChild(wrap); }
+    // Stage 1.44: round Guides button next to Share on phones and tablets (the header menu is hidden there).
+    if (document.querySelector('.qd-nav-guides')) {
+      const g = el('a', { class: 'qs-guides', href: '/guides.html', title: 'Guides', 'aria-label': 'Guides' }, '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/></svg>');
+      wrap.after(g);
+    }
   };
 
   const start = () => {
