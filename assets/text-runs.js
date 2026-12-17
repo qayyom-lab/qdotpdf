@@ -1,5 +1,6 @@
 // Finds editable lines of text on a PDF page and samples their colours so they can be covered and replaced.
 const DESCENT = 0.22;
+const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/;
 const ASCENT = 0.92;
 
 // Stage 1.44: the PDF's real font name (for example "ABCDEF+Calibri-Bold") is matched to the closest
@@ -106,7 +107,9 @@ export async function readRuns(source, index, rotation) {
     };
     for (const part of line.parts) {
       const gap = current ? part.u - (current.u + current.width) : 0;
-      if (current && (gap > 0.8 * Math.max(current.size, part.size) || gap < -current.size)) flush();
+      // Stage 1.44: in a line with broken stored letters, a missing letter leaves a wider gap; keep the line whole.
+      const broken = current && (BROKEN.test(current.str) || BROKEN.test(part.str));
+      if (current && (gap > (broken ? 1.8 : 0.8) * Math.max(current.size, part.size) || gap < -current.size)) flush();
       if (!current) {
         current = { ...part, v: line.v, best: part.str.trim().length };
         continue;
@@ -129,7 +132,9 @@ export async function readRuns(source, index, rotation) {
     const font = fontInfo(page, styles, run.fontName);
     return {
       key: index + ':' + x.toFixed(1) + ':' + y.toFixed(1) + ':' + run.str,
-      text: run.str.replace(/^\s+|\s+$/g, ''), x, y, width: run.width, size: run.size, rotation,
+      // Stage 1.44: broken stored letters are flagged; the shown text drops the hidden codes.
+      broken: BROKEN.test(run.str),
+      text: run.str.replace(new RegExp(BROKEN.source, 'g'), '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, ''), x, y, width: run.width, size: run.size, rotation,
       family: font.family, style: font.style, fontLabel: font.real
     };
   });

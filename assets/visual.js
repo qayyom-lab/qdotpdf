@@ -6,7 +6,8 @@ import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=2';
 import { createWorkLayout } from './work-layout.js?v=stage-1-39b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
-import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44';
+import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44c';
+import { readLineFromPage } from './line-reader.js?v=stage-1-44';
 import { drawMark } from './mark-draw.js?v=stage-1-44b';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-37';
@@ -1546,7 +1547,7 @@ function editRun(page, run) {
   inlineRun = refined ? { page, run, ink: sampled.ink } : undefined;
   openInline({
     left: box.left * scale, top: box.top * scale, width: (box.right - box.left) * scale,
-    height: (box.bottom - box.top) * scale, value: run.text, title: 'Replace', format,
+    height: (box.bottom - box.top) * scale, value: run.broken ? '' : run.text, title: 'Replace', format,
     locate: format ? () => ({ left: box.left * scale, top: box.top * scale, width: (box.right - box.left) * scale }) : undefined,
     handler: async (value, style) => {
       const current = pages.find(item => item.id === page.id);
@@ -1582,6 +1583,28 @@ function editRun(page, run) {
       await render();
     }
   });
+  if (run.broken) readBrokenLine(page, run);
+}
+// Stage 1.44: this PDF stores wrong letters for the line, so its words are read from the page picture.
+async function readBrokenLine(page, run) {
+  const stillOpen = () => !inlineText.hidden && inlineTitle === 'Replace' && (!inlineRun || inlineRun.run === run);
+  const CHECK = 'This PDF doesn’t store its letters correctly, so this line was read from the page. Please check it before saving.';
+  textError.classList.add('line-read-note');
+  textError.textContent = 'This PDF doesn’t store this line’s letters correctly. Reading it from the page…';
+  let text = '';
+  try {
+    const pdfPage = await page.source.pdf.getPage(page.index + 1);
+    text = await readLineFromPage(pdfPage, run, page.rotation);
+  } catch { text = ''; }
+  if (!stillOpen()) return;
+  if (text && !textEntry.value.trim()) {
+    textEntry.value = text;
+    autosize();
+    textError.textContent = CHECK;
+  } else if (!text) {
+    textError.textContent = 'This PDF doesn’t store this line’s letters correctly, and the line could not be read. Type the new text.';
+  } else textError.textContent = CHECK;
+  textEntry.focus?.();
 }
 function editAddedText(index) {
   const page = activePage();
@@ -2486,6 +2509,7 @@ function openInline({ left, top, width = 0, height = 0, value = '', title = 'App
   $('inline-apply').textContent = title;
   textEntry.value = value;
   textError.textContent = '';
+  textError.classList.remove('line-read-note');
   inlineText.hidden = false;
   inlineFormatting.open(format, () => {
     if (!viewport) return;
@@ -2753,7 +2777,7 @@ inlineText.onsubmit = event => {
   task(async () => {
     try { await inlineHandler(textEntry.value, inlineFormatting.styling()); }
     catch (error) {
-      textError.textContent = error.message;
+      textError.classList.remove('line-read-note'); textError.textContent = error.message;
       focusAfterTask = textEntry;
     }
   });
