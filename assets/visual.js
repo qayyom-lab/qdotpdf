@@ -3559,6 +3559,8 @@ function mergeResultStrip(pdf, box) {
           const sheet = await pdf.getPage(Number(figure.dataset.number));
           if (!strip.isConnected || previewDoc !== pdf) return;
           const base = sheet.getViewport({ scale: 1 });
+          // keep the tile's real shape even after its picture is unloaded (stops the tile resizing in a loop)
+          figure.firstChild.style.aspectRatio = base.width + ' / ' + base.height;
           const view = sheet.getViewport({ scale: Math.min(340 / base.width, 440 / base.height) });
           const canvas = document.createElement('canvas');
           canvas.width = Math.ceil(view.width); canvas.height = Math.ceil(view.height);
@@ -3584,6 +3586,17 @@ function mergeResultStrip(pdf, box) {
     mergePreviewObserver.observe(figure);
   }
   strip.append(figures);
+  // read every page's shape up front, so tiles have their final size before pictures load
+  (async () => {
+    const tiles = strip.querySelectorAll('.merge-result-page');
+    for (let number = 1; number <= pdf.numPages; number++) {
+      if (!strip.isConnected || previewDoc !== pdf) return;
+      try {
+        const base = (await pdf.getPage(number)).getViewport({ scale: 1 });
+        if (!tiles[number - 1].style.aspectRatio) tiles[number - 1].style.aspectRatio = base.width + ' / ' + base.height;
+      } catch { return; }
+    }
+  })();
   const initial = Math.min(170, Math.max(108, window.innerWidth * .18));
   box.append(resultThumbnailZoom(strip, { initial }), strip);
 }
