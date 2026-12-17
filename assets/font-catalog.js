@@ -45,12 +45,29 @@ export function previewFontFamily(family) {
     ['PT Serif', 'Tinos', 'Noto Serif'].includes(family) ? 'serif' : 'sans-serif';
   return Object.hasOwn(ASSETS, family) ? `"${family}", ${fallback}` : 'Arial, Helvetica, sans-serif';
 }
+// Stage 1.44: fontkit (about 340 KB) is only needed when a non-standard font is
+// written into a PDF, so it is fetched the first time that happens, not on page load.
+let fontkitLoading = null;
+function loadFontkit() {
+  if (globalThis.fontkit) return Promise.resolve();
+  if (!fontkitLoading) {
+    fontkitLoading = new Promise(resolve => {
+      const script = document.createElement('script');
+      script.src = new URL('./vendor/fontkit.umd.min.js', import.meta.url).href;
+      script.onload = () => resolve();
+      script.onerror = () => { fontkitLoading = null; script.remove(); resolve(); };
+      document.head.appendChild(script);
+    });
+  }
+  return fontkitLoading;
+}
 export async function embedPdfFont(pdfDocument, name) {
   if (!name.startsWith('@embedded:')) return pdfDocument.embedFont(name);
   const [, family, style] = name.split(':');
   const path = Object.hasOwn(ASSETS, family) && ASSETS[family][style];
   if (!path) throw Error('This font style is unavailable.');
   if (!registered.has(pdfDocument)) {
+    await loadFontkit();
     if (!globalThis.fontkit || typeof pdfDocument.registerFontkit !== 'function') {
       throw Error('The local font service is unavailable. Reload this page and try again.');
     }

@@ -1,7 +1,7 @@
 import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-44';
 import { hasSpans, segmentLines, pieceFont } from './rich-text.js?v=stage-1-44';
 import { embedBlur } from './edit-blur.js?v=stage-1-23b';
-import { embedPdfFont } from './font-catalog.js';
+import { embedPdfFont } from './font-catalog.js?v=stage-1-44';
 
 /** Writes one edit-layer object into a PDF page. Coordinates are PDF points; rotation turns about the object's origin. */
 export async function drawMark(document, target, mark, fonts, getBlurSource) {

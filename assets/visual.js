@@ -1,7 +1,7 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
 import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-44';
-import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js';
+import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js?v=stage-1-44';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=2';
 import { createWorkLayout } from './work-layout.js?v=stage-1-39b';

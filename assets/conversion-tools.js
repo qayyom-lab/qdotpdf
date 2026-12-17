@@ -129,6 +129,8 @@ if (rangeMaster) {
 }
 const inputZoomDefault = thumbGrid.classList.contains('conversion-strip') ? 112 : matchMedia('(pointer: coarse)').matches ? 116 : 102;
 thumbHead.append(thumbnailZoom(thumbGrid, { initial: inputZoomDefault, min: 88 }));
+// Stage 1.44: the page HTML already shows a matching drop box so nothing jumps while scripts load; swap it for the live one.
+document.getElementById('drop')?.remove();
 root.append(drop, info, workspace, thumbPanel, status, done);
 if (previewPanel) previewPanel.append(thumbPanel);
 emphasizeDrop(drop, kind === 'images' ? 'Drop images here' : kind === 'textpdf' ? 'Drop a text file here' : 'Drop PDF here');
