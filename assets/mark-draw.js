@@ -1,7 +1,20 @@
 import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-44';
 import { hasSpans, segmentLines, pieceFont } from './rich-text.js?v=stage-1-44';
 import { embedBlur } from './edit-blur.js?v=stage-1-23b';
-import { embedPdfFont } from './font-catalog.js?v=stage-1-44';
+import { embedPdfFont, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-44b';
+
+// Stage 1.44: writes text piece by piece so characters the font lacks use the fallback font.
+async function writeText(document, target, fonts, name, text, size, color, rotate, at, row, along = 0) {
+  const get = async key => { if (!fonts.has(key)) fonts.set(key, await embedPdfFont(document, key)); return fonts.get(key); };
+  const font = await get(name);
+  let x = along;
+  for (const piece of await splitByFont(text, font, () => get(fallbackFontName(name)).catch(() => null))) {
+    const start = at(x, row);
+    target.drawText(piece.t, { x: start.x, y: start.y, size, font: piece.font, color, rotate });
+    x += piece.font.widthOfTextAtSize(piece.t, size);
+  }
+  return x - along;
+}
 
 /** Writes one edit-layer object into a PDF page. Coordinates are PDF points; rotation turns about the object's origin. */
 export async function drawMark(document, target, mark, fonts, getBlurSource) {
@@ -27,11 +40,11 @@ export async function drawMark(document, target, mark, fonts, getBlurSource) {
     if (!fonts.has(name)) fonts.set(name, await embedPdfFont(document, name));
     const font = fonts.get(name);
     if (mark.type === 'stamp') {
-      const width = font.widthOfTextAtSize(mark.text, size);
+      let width = 0;
+      for (const piece of await splitByFont(mark.text, font, async () => { const key = fallbackFontName(name); if (!fonts.has(key)) fonts.set(key, await embedPdfFont(document, key)); return fonts.get(key); })) width += piece.font.widthOfTextAtSize(piece.t, size);
       target.drawRectangle({ x, y, width: width + size * 0.6, height: size * 1.4,
         borderColor: color, borderWidth: Math.max(0.5, size * 0.07), rotate });
-      const start = at(size * 0.3, size * 0.3);
-      target.drawText(mark.text, { x: start.x, y: start.y, size, font, color, rotate });
+      await writeText(document, target, fonts, name, mark.text, size, color, rotate, at, size * 0.3, size * 0.3);
       return;
     }
     // Stage 1.45: letters with their own bold, italic, underline, strikethrough or colour are written piece by piece.
@@ -40,12 +53,8 @@ export async function drawMark(document, target, mark, fonts, getBlurSource) {
         let along = 0;
         for (const piece of line) {
           const name = pieceFont(mark, piece);
-          if (!fonts.has(name)) fonts.set(name, await embedPdfFont(document, name));
-          const pieceFontRef = fonts.get(name);
           const ink = PDFLib.rgb(...piece.c);
-          const start = at(along, -index * size * LINE_HEIGHT);
-          target.drawText(piece.t, { x: start.x, y: start.y, size, font: pieceFontRef, color: ink, rotate });
-          const width = pieceFontRef.widthOfTextAtSize(piece.t, size);
+          const width = await writeText(document, target, fonts, name, piece.t, size, ink, rotate, at, -index * size * LINE_HEIGHT, along);
           for (const [wanted, rise] of [[piece.u, -0.12], [piece.s, 0.3]]) {
             if (!wanted) continue;
             const row = -index * size * LINE_HEIGHT + rise * size;
@@ -58,9 +67,7 @@ export async function drawMark(document, target, mark, fonts, getBlurSource) {
     }
     for (const [index, line] of textLines(mark).entries()) {
       if (!line) continue;
-      const start = at(0, -index * size * LINE_HEIGHT);
-      target.drawText(line, { x: start.x, y: start.y, size, font, color, rotate });
-      const lineWidth = font.widthOfTextAtSize(line, size);
+      const lineWidth = await writeText(document, target, fonts, name, line, size, color, rotate, at, -index * size * LINE_HEIGHT);
       for (const [wanted, rise] of [[mark.underline, -0.12], [mark.strike, 0.3]]) {
         if (!wanted) continue;
         const row = -index * size * LINE_HEIGHT + rise * size;

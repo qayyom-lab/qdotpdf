@@ -2,6 +2,40 @@
 const DESCENT = 0.22;
 const ASCENT = 0.92;
 
+// Stage 1.44: the PDF's real font name (for example "ABCDEF+Calibri-Bold") is matched to the closest
+// bundled family, so replaced text looks like the original. Bold and italic are kept separately.
+const FAMILY_MATCH = [
+  [/calibri|carlito/, 'Carlito'],
+  [/cambria|caladea/, 'Caladea'],
+  [/couriernew|courier|cousine|liberationmono/, 'Courier'],
+  [/timesnewroman|times|tinos|liberationserif/, 'Times'],
+  [/arial|helvetica|liberationsans|arimo|nimbussans/, 'Helvetica'],
+  [/verdana|tahoma|dejavusans|bitstreamvera|geneva/, 'DejaVu Sans'],
+  [/segoeui|segoe|opensans/, 'Open Sans'],
+  [/sourcesans/, 'Source Sans 3'],
+  [/notosans/, 'Noto Sans'],
+  [/notoserif/, 'Noto Serif'],
+  [/georgia|ptserif/, 'PT Serif'],
+  [/palatino|bookantiqua|garamond|minion|bookman/, 'Times'],
+  [/roboto/, 'Roboto'],
+  [/^inter/, 'Inter'],
+  [/montserrat|centurygothic|gothamrounded|gotham/, 'Montserrat'],
+  [/lato/, 'Lato'],
+  [/firasans/, 'Fira Sans'],
+  [/poppins/, 'Poppins'],
+  [/nunito/, 'Nunito'],
+  [/raleway/, 'Raleway'],
+  [/merriweather/, 'Merriweather'],
+  [/oswald|bebas|impact/, 'Oswald'],
+  [/playfair|didot|bodoni/, 'Playfair Display']
+];
+function matchFamily(real) {
+  const key = String(real || '').replace(/^[A-Z]{6}\+/, '').toLowerCase().replace(/[^a-z]/g, '');
+  if (!key) return '';
+  for (const [pattern, family] of FAMILY_MATCH) if (pattern.test(key)) return family;
+  return '';
+}
+
 function fontInfo(page, styles, fontName) {
   let real = '';
   let loaded;
@@ -14,10 +48,10 @@ function fontInfo(page, styles, fontName) {
   const css = String(styles[fontName]?.fontFamily || '').toLowerCase();
   const label = (real + ' ' + css).toLowerCase();
   const serifCss = /(^|[^-])\bserif\b/.test(css.replace('sans-serif', ''));
-  const family = /courier|mono|consol|typewriter/.test(label) || css.includes('monospace') ? 'Courier'
+  const family = matchFamily(real) || (/courier|mono|consol|typewriter/.test(label) || css.includes('monospace') ? 'Courier'
     : /times|georgia|garamond|minion|palatino|cambria|bookman|roman/.test(real.toLowerCase()) || serifCss ? 'Times'
-      : 'Helvetica';
-  const bold = Boolean(loaded?.bold) || /bold|black|heavy|demi/.test(label);
+      : 'Helvetica');
+  const bold = Boolean(loaded?.bold) || /bold|black|heavy|demi|semi/.test(label);
   const italic = Boolean(loaded?.italic) || /italic|oblique/.test(label);
   return { family, style: bold && italic ? 'boldItalic' : bold ? 'bold' : italic ? 'italic' : 'regular', real };
 }

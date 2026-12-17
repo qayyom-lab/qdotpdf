@@ -5,7 +5,7 @@ import { pageGallery } from './finish-refinements.js?v=stage-1-19';
 import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { icon } from './icons.js';
-import { FONT_FAMILIES, fontNameFor, embedPdfFont } from './font-catalog.js?v=stage-1-44';
+import { FONT_FAMILIES, fontNameFor, embedPdfFont } from './font-catalog.js?v=stage-1-44b';
 import { protectDocument, unlockDocument, isEncrypted, PERMISSIONS } from './pdf-crypto.js';
 
 const vendor = new URL('./vendor/', import.meta.url);

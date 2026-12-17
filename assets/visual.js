@@ -1,13 +1,13 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
 import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-44';
-import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js?v=stage-1-44';
+import { FONT_FAMILIES, embedPdfFont, fontLabel, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-44b';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=2';
 import { createWorkLayout } from './work-layout.js?v=stage-1-39b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
-import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-36';
-import { drawMark } from './mark-draw.js?v=stage-1-44';
+import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44';
+import { drawMark } from './mark-draw.js?v=stage-1-44b';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-37';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-23b';
@@ -2419,32 +2419,30 @@ const parseColor = hex => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2)
 async function validateText(text, size, fontName = PDFLib.StandardFonts.Helvetica, mark) {
   if (!text.trim()) throw Error('Enter text first.');
   const probe = await PDFLib.PDFDocument.create();
+  const fonts = new Map();
+  const fontFor = async name => { if (!fonts.has(name)) fonts.set(name, await embedPdfFont(probe, name)); return fonts.get(name); };
+  // Stage 1.44: characters the font lacks are measured (and later written) with the fallback font,
+  // so the edit is never blocked. Only characters no bundled font has become "?".
+  const missing = new Set();
+  const measure = async (piece, name) => {
+    let width = 0;
+    for (const part of await splitByFont(piece, await fontFor(name), () => fontFor(fallbackFontName(name)).catch(() => null), missing)) width += part.font.widthOfTextAtSize(part.t, size);
+    return width;
+  };
+  let widest = 0;
   // Stage 1.45: letters in their own bold or italic are measured with their own font.
   if (mark && hasSpans({ ...mark, text })) {
-    const fonts = new Map();
-    const fontFor = async name => { if (!fonts.has(name)) fonts.set(name, await embedPdfFont(probe, name)); return fonts.get(name); };
-    let widest = 0;
     for (const line of segmentLines({ ...mark, text })) {
       let width = 0;
-      for (const piece of line) {
-        const font = await fontFor(pieceFont(mark, piece));
-        try { font.encodeText(piece.t); }
-        catch { throw Error('This font cannot encode some characters. Use English letters, numbers and common punctuation.'); }
-        width += font.widthOfTextAtSize(piece.t, size);
-      }
+      for (const piece of line) width += await measure(piece.t, pieceFont(mark, piece));
       widest = Math.max(widest, width);
     }
-    return widest;
+  } else {
+    for (const line of text.split(/\r?\n/)) widest = Math.max(widest, await measure(line, fontName));
   }
-  const font = await embedPdfFont(probe, fontName);
-  try {
-    return Math.max(...text.split(/\r?\n/).map(line => {
-      font.encodeText(line);
-      return font.widthOfTextAtSize(line, size);
-    }));
-  } catch {
-    throw Error('This font cannot encode some characters. Use English letters, numbers and common punctuation.');
-  }
+  const hint = $('editor-hint');
+  if (missing.size && hint) hint.textContent = 'Some characters (' + [...missing].slice(0, 6).join(' ') + ') are not in any bundled font, so they will show as "?" in the saved PDF.';
+  return widest;
 }
 const inlineText = $('inline-text');
 // Stage 1.45: Edit PDF types into a box that can style single letters; other tools keep the plain box.
