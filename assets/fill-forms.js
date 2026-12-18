@@ -2,7 +2,7 @@ import * as pdfjs from './vendor/pdf.min.mjs';
 import { openJobResult, closeJobResult } from './job-result.js';
 import { pageGallery } from './finish-refinements.js?v=stage-1-44d';
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
-import { inspectForm, exportForm, flattenForm } from './fill-forms-model.js?v=stage-1-46';
+import { inspectForm, exportForm, flattenForm } from './fill-forms-model.js?v=stage-1-46f';
 import { sendToTool } from './continue-handoff.js?v=3';
 
 const vendor = new URL('./vendor/', import.meta.url);
@@ -185,6 +185,12 @@ async function load(file) {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const model = await inspectForm(bytes);
+    // Stage 1.46f: forms with real fill-in fields open in the same Fill PDF Forms screen as other PDFs:
+    // the page with the fields to type into, and the list of fields beside it. This page stays as a fallback.
+    if (/fill-pdf-forms(\.html)?$/.test(location.pathname)) {
+      statusTo('Opening the form…');
+      try { await sendToTool(file, 'edit-pdf.html', 'fill=1'); return; } catch { /* fall back to the list below */ }
+    }
     const token = ++epoch;
     closeOutput(); closeSource();
     closeJobResult(result);

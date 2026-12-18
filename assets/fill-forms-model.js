@@ -125,6 +125,13 @@ function applyChoice(field, model, value, font, doc) {
 export async function exportForm(bytes, edits) {
   if (!edits.length) return bytes;
   const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false });
+  await applyEdits(doc, edits);
+  // Do not rewrite untouched widgets or flatten the form.
+  return doc.save({ updateFieldAppearances: false });
+}
+
+/** Stage 1.46f: writes the values into the real fields of an open pdf-lib document (used by Edit PDF's fill mode too). */
+export async function applyEdits(doc, edits) {
   const form = doc.getForm();
   const fields = new Map(form.getFields().map(field => [field.getName(), field]));
   let font;
@@ -155,8 +162,6 @@ export async function exportForm(bytes, edits) {
       throw Error('“' + model.label + '” could not be saved safely: ' + (error?.message || 'invalid value'));
     }
   }
-  // Do not rewrite untouched widgets or flatten the form.
-  return doc.save({ updateFieldAppearances: false });
 }
 
 export async function flattenForm(bytes) {
