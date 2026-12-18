@@ -1,5 +1,5 @@
 import { thumbnailZoom } from './thumbnail-zoom.js';
-import { icon } from './icons.js?v=stage-1-37';
+import { icon } from './icons.js?v=stage-1-46';
 export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   const $ = get;
   // Stage 1.27: Edit PDF layout (icon-only shapes, resizable page rail, header order).
@@ -61,7 +61,7 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
     [['text', 'Add Text'], ['existing-text', 'Edit Text']],
     [['image', 'Image'], ['signature', 'Sign'], ['stamp', 'Stamp']],
     [['highlight', 'Highlight'], ['whiteout', 'Whiteout'], ...(document.body.hasAttribute('data-edit-blur') ? [['blur', 'Blur']] : [])],
-    [['rectangle', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['arrow', 'Arrow']]
+    [['rectangle', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['arrow', 'Arrow'], ...(refined ? [['link', 'Link']] : [])]
   ];
   for (const [groupIndex, group] of groups.entries()) {
     const wrap = element('div', 'tool-group' + (refined && groupIndex === groups.length - 1 ? ' icon-only' : ''));

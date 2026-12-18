@@ -38,7 +38,7 @@ export function baselineShift(family, weight = '400', style = 'normal') {
   if (!document.fonts || document.fonts.check(key)) baselineCache.set(key, shift);
   return shift;
 }
-const BOX = new Set(['rectangle', 'highlight', 'whiteout', 'ellipse', 'blur']);
+const BOX = new Set(['rectangle', 'highlight', 'whiteout', 'ellipse', 'blur', 'link']);
 const LINE = new Set(['line', 'arrow']);
 export const isBox = mark => BOX.has(mark.type);
 export const isLine = mark => LINE.has(mark.type);
@@ -54,7 +54,7 @@ function previewFont(mark) {
 }
 const typeNames = {
   text: 'Text', stamp: 'Stamp', image: 'Image', signature: 'Signature', rectangle: 'Rectangle',
-  highlight: 'Highlight', whiteout: 'Whiteout', blur: 'Blur', ellipse: 'Ellipse', line: 'Line', arrow: 'Arrow'
+  highlight: 'Highlight', whiteout: 'Whiteout', blur: 'Blur', ellipse: 'Ellipse', line: 'Line', arrow: 'Arrow', link: 'Link'
 };
 export const markName = mark => hasText(mark)
   ? (textLines(mark)[0] || typeNames[mark.type]) : mark.label || typeNames[mark.type] || mark.type;
@@ -390,6 +390,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     if (name === 'rotate') { replace(index, quarterTurn(mark)); return; }
     if (name === 'rotate-left') { replace(index, quarterTurn(mark, -1)); return; }
     if (name === 'repeat') { getState().repeat?.(index); return; }
+    if (name === 'link') { getState().linkFor?.(index); return; }
     const marks = page.marks.slice();
     if (name === 'delete') { marks.splice(index, 1); commit(marks, -1); return; }
     if (name === 'duplicate') {
@@ -435,6 +436,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       ['backward', 'Send backward', 'backward', index === 0],
       // Stage 1.46: put the same object in the same place on other pages (logos, headers, footers).
       ...(getState().repeat ? [['repeat', mark.repeat ? 'Repeated on other pages. Click to change' : 'Repeat on pages', 'repeat', false]] : []),
+      ...(getState().linkFor && !['whiteout', 'blur', 'highlight'].includes(mark.type) ? [['link', mark.type === 'link' ? 'Change link' : 'Add a link here', 'link', false]] : []),
       (document.body.hasAttribute('data-edit-refined')
         ? ['lock', mark.locked ? 'Pinned. Click to unpin' : 'Pin in place', 'pin', false]
         : ['lock', mark.locked ? 'Locked. Click to unlock' : 'Click to lock', mark.locked ? 'lock' : 'unlock', false]),

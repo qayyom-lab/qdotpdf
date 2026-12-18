@@ -1,14 +1,14 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-46';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-46d';
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-44b';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=3';
-import { createWorkLayout } from './work-layout.js?v=stage-1-39b';
+import { createWorkLayout } from './work-layout.js?v=stage-1-46';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44c';
 import { readLineFromPage } from './line-reader.js?v=stage-1-44';
-import { drawMark } from './mark-draw.js?v=stage-1-46';
+import { drawMark } from './mark-draw.js?v=stage-1-46d';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-37';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-23b';
@@ -16,12 +16,13 @@ import { removeTextInRegions, textRemains } from './text-removal.js';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-46';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-46d';
 import { createRichEntry } from './rich-entry.js?v=stage-1-46';
 import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-44';
-import { icon } from './icons.js?v=stage-1-37';
+import { icon } from './icons.js?v=stage-1-46';
 import { attachPen } from './pen-stroke.js?v=stage-1-37';
 import { readLines, boxAt, allCells } from './page-boxes.js?v=stage-1-46';
+import { addLinkAnnot, remapLinks, linkUrl } from './link-annots.js?v=stage-1-46';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
 
 const $ = id => document.getElementById(id);
@@ -475,6 +476,22 @@ async function output(list, options = {}) {
     };
     for (const mark of page.marks) await drawMark(document, target, mark, fonts, getBlurSource);
   }
+  // Stage 1.46: links made in Edit PDF become real PDF links; "go to page" links follow their page.
+  const outputRef = new Map(list.map((page, index) => [page.id, targets[index].ref]));
+  for (const [index, page] of list.entries()) {
+    if (flatten.has(index)) continue;
+    for (const mark of page.marks) if (mark.type === 'link') addLinkAnnot(PDFLib, document, targets[index], mark, id => outputRef.get(id));
+  }
+  // Links that were already in the PDF keep pointing at the right page after pages move or are removed.
+  let relinked = false;
+  if (!preserve) {
+    try {
+      const entries = list.map((page, index) => page.source && !flatten.has(index)
+        ? { sourceDoc: page.source.doc, sourcePage: page.source.doc.getPage(page.index), target: targets[index], doc: document } : null).filter(Boolean);
+      const ids = new Map();
+      relinked = remapLinks(PDFLib, entries, (doc, ref) => { if (!ids.has(doc)) ids.set(doc, ids.size); return ids.get(doc) + ':' + ref.toString(); });
+    } catch { /* links stay as they were copied */ }
+  }
   if (flatten.size) {
     const pages = [...flatten].map(index => index + 1).join(', ');
     const message = flatten.size === 1
@@ -516,7 +533,7 @@ async function output(list, options = {}) {
     }
   }
   // Replaced or flattened content must not stay in the file as an unused object.
-  if (options.removal) dropUnreferenced(PDFLib, document);
+  if (options.removal || relinked) dropUnreferenced(PDFLib, document);
   checkStageCancel(job);
   job?.set('Writing the PDF file…');
   return document.save();
@@ -2168,6 +2185,7 @@ const objectEditor = createObjectEditor({
       }
     // Stage 1.37: with Sign, Stamp, Image or Add Text on, objects already on the page can still be moved and resized.
     }, repeat: pages.length > 1 ? index => openRepeat(index) : undefined,
+    linkFor: refined ? index => linkFor(index) : undefined,
     placing: armed && !(refined && ['signature', 'stamp', 'image', 'text'].includes(editTool)), useGrid: $('snap-grid').checked, gridStep: Number($('grid-size').value) || 20 }),
   commit(marks, index, keepProperties) {
     if (busy || mode !== 'workspace') return;
@@ -2386,7 +2404,7 @@ function editorFields() {
   $('fill-field').hidden = !inList(type, 'rectangle', 'ellipse');
   $('stroke-field').hidden = !(inList(type, 'line', 'arrow') || (inList(type, 'rectangle', 'ellipse') && $('shape-fill').value === 'outline'));
   $('opacity-field').hidden = !inList(type, 'rectangle', 'ellipse', 'line', 'arrow', 'highlight');
-  $('color').hidden = inList(type, 'image', 'signature', 'blur');
+  $('color').hidden = inList(type, 'image', 'signature', 'blur', 'link');
   $('arm').textContent = type === 'text' ? 'Add text on page' : 'Place on page';
   $('editor-hint').textContent = {
     select: selectHint(),
@@ -2400,7 +2418,8 @@ function editorFields() {
     rectangle: 'Drag to draw a rectangle.',
     ellipse: 'Drag to draw an ellipse.',
     line: 'Drag to draw a line. Hold Shift on the object to snap its angle.',
-    arrow: 'Drag from the tail to the point of the arrow.'
+    arrow: 'Drag from the tail to the point of the arrow.',
+    link: 'Drag over the words or area that should open the link.'
   }[type] || 'Click the page to place the object.';
   if (type === 'blur') $('editor-hint').replaceChildren('Drag a rectangle to blur an area.', blurWarning());
   document.body.dataset.editTool = editTool;
@@ -2845,14 +2864,17 @@ async function readImage(file) {
   const img = await (png ? probe.embedPng(bytes) : probe.embedJpg(bytes));
   return { bytes, png, ratio: img.height / img.width, pxWidth: img.width };
 }
-const drawTools = ['highlight', 'rectangle', 'whiteout', 'ellipse', 'line', 'arrow', 'blur'];
-const shapeSizes = { rectangle: [120, 60], ellipse: [120, 60], highlight: [150, 16], whiteout: [120, 24], line: [120, 0], arrow: [120, 0] };
+const drawTools = ['highlight', 'rectangle', 'whiteout', 'ellipse', 'line', 'arrow', 'blur', 'link'];
+const shapeSizes = { rectangle: [120, 60], ellipse: [120, 60], highlight: [150, 16], whiteout: [120, 24], line: [120, 0], arrow: [120, 0], link: [140, 18] };
+const LINK_TINT = [0.098, 0.443, 0.761];
 function styled(type, page) {
   const mark = { type, rotation: page.rotation, color: parseColor($('color').value) };
   const stroke = Number($('stroke').value) || 2;
   if (type === 'rectangle' || type === 'ellipse') Object.assign(mark, { fill: $('shape-fill').value !== 'outline', stroke });
   if (type === 'line' || type === 'arrow') mark.size = stroke;
   if (type === 'blur') mark.strength = DEFAULT_BLUR;
+  // Stage 1.46: a link is an invisible clickable area in the PDF; in the editor it shows as a pale blue box.
+  if (type === 'link') return { ...mark, color: LINK_TINT, opacity: 0.16, fill: true };
   if (type !== 'whiteout' && type !== 'blur') mark.opacity = Math.min(1, Math.max(0.05, Number($('opacity').value) / 100 || 1));
   return mark;
 }
@@ -2947,6 +2969,7 @@ async function addMark(page, mark) {
     : 'Added. Drag it, use the handles, or edit it in Properties.';
   await render();
   focusAfterTask = $('object-layer').children[selectedObject];
+  if (mark.type === 'link' && !mark.link) { const at = selectedObject; setTimeout(() => openLinkDialog(at, true), 0); }
 }
 function newTextStyle() {
   return { fontFamily: $('font-family').value, fontStyle: $('font-style').value,
@@ -3151,6 +3174,103 @@ async function openNextCell(from) {
   const next = below || after.find(cell => !filled(cell));
   if (!next) { $('editor-hint').textContent = 'No more empty boxes on this page.'; return; }
   await openFillBox(page, view, next, next.left);
+}
+
+// Stage 1.46: links. A link is a clickable area (drawn with the Link tool, or put over an object) that opens
+// a web address, starts an email, or jumps to a page of this PDF.
+if (refined && ![...$('tool').options].some(option => option.value === 'link')) $('tool').add(new Option('Link', 'link'));
+function linkFor(index) {
+  const page = activePage();
+  const mark = page?.marks[index];
+  if (!mark) return;
+  if (mark.type === 'link') { openLinkDialog(index, false); return; }
+  // Cover the selected object with a new link area of the same size.
+  const item = $('object-layer').children[index];
+  if (!item) return;
+  const box = item.getBoundingClientRect(), sheet = paper.getBoundingClientRect();
+  const link = dragShape('link', [box.left - sheet.left, box.top - sheet.top], [box.right - sheet.left, box.bottom - sheet.top], page);
+  void task(() => addMark(page, link));
+}
+function openLinkDialog(index, isNew) {
+  const page = activePage();
+  const mark = page?.marks[index];
+  if (!mark || mark.type !== 'link' || mode !== 'workspace') return;
+  const link = mark.link || { kind: 'url' };
+  const pageNumber = Math.max(1, pages.findIndex(item => item.id === link.pageId) + 1) || 1;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'repeat-dialog link-dialog';
+  dialog.setAttribute('aria-labelledby', 'link-title');
+  const form = document.createElement('form');
+  form.method = 'dialog';
+  const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  form.innerHTML = '<h2 id="link-title">' + (isNew ? 'Add a link' : 'Change link') + '</h2>'
+    + '<p>Clicking this area in the PDF will:</p><fieldset><legend>Open</legend>'
+    + '<label><input type="radio" name="kind" value="url"> A web page <input type="text" name="url" inputmode="url" placeholder="e.g. qdotpdf.com" aria-label="Web address"></label>'
+    + '<label><input type="radio" name="kind" value="email"> An email to <input type="text" name="email" inputmode="email" placeholder="name@example.com" aria-label="Email address"></label>'
+    + '<label><input type="radio" name="kind" value="page"> Page <input type="number" name="page" min="1" max="' + pages.length + '" aria-label="Page number"> of this PDF</label>'
+    + '</fieldset><p class="repeat-note">The link area is invisible in the saved PDF. Readers see a hand pointer over it.</p>'
+    + '<small class="repeat-error" role="alert"></small>'
+    + '<div class="repeat-buttons">' + (isNew ? '' : '<button type="button" class="repeat-remove">Remove link</button>')
+    + '<span></span><button type="button" class="repeat-cancel">Cancel</button><button type="submit" class="primary">' + (isNew ? 'Add link' : 'Save') + '</button></div>';
+  dialog.append(form);
+  form.elements.url.value = link.url || '';
+  form.elements.email.value = link.email || '';
+  form.elements.page.value = String(pageNumber);
+  form.querySelector('input[value="' + link.kind + '"]').checked = true;
+  for (const name of ['url', 'email', 'page']) form.elements[name].addEventListener('focus', () => { form.querySelector('input[value="' + name + '"]').checked = true; });
+  let saved = false;
+  const dropNew = () => {
+    if (!isNew || saved) return;
+    const current = activePage();
+    if (current?.marks[index]?.type === 'link' && !current.marks[index].link) {
+      change(pages.map(item => item === current ? { ...current, marks: current.marks.filter((_, i) => i !== index) } : item));
+      selectedObject = -1;
+      void render();
+    }
+  };
+  form.querySelector('.repeat-cancel').onclick = () => dialog.close();
+  const remove = form.querySelector('.repeat-remove');
+  if (remove) remove.onclick = () => {
+    saved = true;
+    dialog.close();
+    const current = activePage();
+    change(pages.map(item => item === current ? { ...current, marks: current.marks.filter((_, i) => i !== index) } : item));
+    selectedObject = -1;
+    void render();
+    $('editor-hint').textContent = 'Link removed. Use Undo to bring it back.';
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const kind = form.elements.kind.value;
+    const error = message => { form.querySelector('.repeat-error').textContent = message; form.elements[kind].focus(); };
+    let next;
+    if (kind === 'url') {
+      const url = form.elements.url.value.trim();
+      if (!/^([a-z][a-z0-9+.-]*:\/\/)?[^\s/$.?#][^\s]*\.[^\s]{2,}/i.test(url) && !/^(https?|mailto|tel):/i.test(url)) { error('Write a web address, for example qdotpdf.com.'); return; }
+      next = { kind, url };
+    } else if (kind === 'email') {
+      const email = form.elements.email.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { error('Write an email address, for example name@example.com.'); return; }
+      next = { kind, email };
+    } else {
+      const number = Number(form.elements.page.value);
+      if (!Number.isInteger(number) || number < 1 || number > pages.length) { error('Choose a page from 1 to ' + pages.length + '.'); return; }
+      next = { kind, pageId: pages[number - 1].id };
+    }
+    saved = true;
+    dialog.close();
+    const current = activePage();
+    const label = 'Link: ' + (kind === 'page' ? 'page ' + form.elements.page.value : kind === 'email' ? next.email : next.url.replace(/^https?:\/\//i, ''));
+    change(pages.map(item => item === current
+      ? { ...current, marks: current.marks.map((other, i) => i === index ? { ...other, link: next, label } : other) } : item));
+    selectedObject = index;
+    void render();
+    $('editor-hint').textContent = 'Link saved. It works in the downloaded PDF.';
+  };
+  dialog.onclose = () => { dropNew(); dialog.remove(); };
+  document.body.append(dialog);
+  dialog.showModal();
+  (form.elements[link.kind] || form.elements.url).focus();
 }
 
 // Stage 1.46: repeat an object (a logo, header, footer, initials) in the same place on other pages.

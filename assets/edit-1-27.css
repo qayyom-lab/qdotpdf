@@ -296,3 +296,8 @@ body[data-edit-tool='stamp'] .symbol-picks { display: none; }
 .repeat-dialog .repeat-buttons button { margin: 0; }
 .repeat-dialog .repeat-remove { background: transparent; color: #b42318; border: 1px solid #f0b4ae; box-shadow: none; }
 .repeat-dialog .repeat-cancel { background: transparent; color: var(--ink, #1b2626); border: 1px solid var(--line-input, #c9d3d3); box-shadow: none; }
+/* Stage 1.46: link areas show as a pale blue dashed box in the editor (invisible in the saved PDF). */
+.edit-object.link { outline: 1.5px dashed rgba(25, 113, 194, .85); outline-offset: -1px; }
+.edit-object.link.object-selected { outline-style: solid; }
+.link-dialog input[type='number'] { width: 5.5em; padding: 5px 8px; border: 1px solid var(--line-input, #c9d3d3); border-radius: 6px; }
+.link-dialog input[name='url'], .link-dialog input[name='email'] { flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid var(--line-input, #c9d3d3); border-radius: 6px; }
