@@ -12,7 +12,8 @@ const apply = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[
 /** Reads the straight lines of one page (borders, cell edges, rules, underlines). */
 export async function readLines(pdfPage, view) {
   const list = await pdfPage.getOperatorList({ annotationMode: pdfjs.AnnotationMode.DISABLE });
-  const across = [], down = [];
+  const across = [], down = [], images = [];
+  const IMAGES = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintImageXObjectRepeat]);
   let ctm = view.transform.slice();
   const stack = [];
   const add = (a, b) => {
@@ -33,6 +34,12 @@ export async function readLines(pdfPage, view) {
     else if (fn === OPS.transform) ctm = multiply(ctm, args);
     else if (fn === OPS.paintFormXObjectBegin) { stack.push(ctm); if (Array.isArray(args?.[0])) ctm = multiply(ctm, args[0]); }
     else if (fn === OPS.paintFormXObjectEnd) ctm = stack.pop() || ctm;
+    else if (IMAGES.has(fn)) {
+      // Stage 1.46e: where pictures sit (a logo cell is not a box to fill in).
+      const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => apply(ctm, x, y));
+      const xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
+      images.push({ left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) });
+    }
     else if (fn === OPS.constructPath) {
       const [ops, coords] = args;
       const parts = pending ??= [];
@@ -64,7 +71,7 @@ export async function readLines(pdfPage, view) {
       pending = null;
     }
   }
-  return { across, down, width: view.width, height: view.height };
+  return { across, down, images, width: view.width, height: view.height };
 }
 
 const covers = (line, value, slack = 1.5) => line.from - slack <= value && value <= line.to + slack;

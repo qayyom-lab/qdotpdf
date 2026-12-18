@@ -4,7 +4,7 @@ import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-46d
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-44b';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=3';
-import { createWorkLayout } from './work-layout.js?v=stage-1-46';
+import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-46e';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44c';
 import { readLineFromPage } from './line-reader.js?v=stage-1-44';
@@ -19,9 +19,10 @@ import { createFormatToggles, styleOf } from './format-toggles.js';
 import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-46d';
 import { createRichEntry } from './rich-entry.js?v=stage-1-46';
 import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-44';
-import { icon } from './icons.js?v=stage-1-46';
+import { icon } from './icons.js?v=stage-1-46e';
 import { attachPen } from './pen-stroke.js?v=stage-1-37';
-import { readLines, boxAt, allCells } from './page-boxes.js?v=stage-1-46';
+import { readLines, boxAt, allCells } from './page-boxes.js?v=stage-1-46e';
+import { createFillPanel } from './fill-panel.js?v=stage-1-46e';
 import { addLinkAnnot, remapLinks, linkUrl } from './link-annots.js?v=stage-1-46';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
 
@@ -54,6 +55,8 @@ let editTool = 'select';
 const fillMode = document.body.hasAttribute('data-edit-refined') && new URLSearchParams(location.search).has('fill');
 let pendingSymbol = ''; // Stage 1.46: tick, cross or dot waiting for a page click
 let fillTarget; // Stage 1.46: the box being typed into in fill mode
+let fillActiveKey = '', pendingFillKey = ''; // Stage 1.46e: which listed box the open text box belongs to
+if (fillMode) document.body.dataset.fillMode = '';
 // Stage 1.27 Edit PDF refinements (edit-pdf.html only).
 const refined = document.body.hasAttribute('data-edit-refined');
 let sourceCount = 0;
@@ -1990,7 +1993,9 @@ function showSymbol() {
   // While a symbol is picked, a click on existing words places the symbol instead of opening that line for editing.
   textLayer.classList.toggle('symbol-on', Boolean(pendingSymbol));
   for (const pick of symbolPicks.querySelectorAll('button')) pick.setAttribute('aria-pressed', String(pick.dataset.symbol === pendingSymbol));
-  if (pendingSymbol) $('editor-hint').textContent = 'Click the page to place the symbol. Click it again in the bar to stop.';
+  datePick?.setAttribute('aria-pressed', String(pendingSymbol === DATE_PICK));
+  if (pendingSymbol === DATE_PICK) $('editor-hint').textContent = fillMode ? 'Click inside a box (or anywhere on the page) to put the date there.' : 'Click the page to put the date there.';
+  else if (pendingSymbol) $('editor-hint').textContent = 'Click the page to place the symbol. Click it again in the bar to stop.';
 }
 for (const [symbol, name] of SYMBOLS) {
   const pick = document.createElement('button');
@@ -2008,6 +2013,80 @@ for (const [symbol, name] of SYMBOLS) {
   symbolPicks.append(pick);
 }
 if (refined) $('font-fields').append(symbolPicks);
+
+// Stage 1.46e: Date. Puts today's date as plain text (no border, unlike a stamp) that can be moved and edited.
+// Day-month-year with dashes by default; the small menu offers other ways to write it and remembers the choice.
+const DATE_PICK = '\u0000date';
+const DATE_KEY = 'qdotpdf-date-format';
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DATE_FORMATS = {
+  'dd-mm-yyyy': (d, m, y) => d + '-' + m + '-' + y,
+  'dd/mm/yyyy': (d, m, y) => d + '/' + m + '/' + y,
+  'd mon yyyy': (d, m, y) => Number(d) + ' ' + MONTHS[m - 1] + ' ' + y,
+  'yyyy-mm-dd': (d, m, y) => y + '-' + m + '-' + d
+};
+let dateFormat = 'dd-mm-yyyy';
+try { if (DATE_FORMATS[localStorage.getItem(DATE_KEY)]) dateFormat = localStorage.getItem(DATE_KEY); } catch {}
+function todayText(format = dateFormat) {
+  const now = new Date();
+  return DATE_FORMATS[format](String(now.getDate()).padStart(2, '0'), String(now.getMonth() + 1).padStart(2, '0'), now.getFullYear());
+}
+let datePick;
+if (refined) {
+  const group = document.createElement('span');
+  group.className = 'date-pick-group';
+  datePick = document.createElement('button');
+  datePick.type = 'button';
+  datePick.className = 'date-pick';
+  datePick.title = "Today's date: pick it, then click the page or a box";
+  const label = () => { datePick.innerHTML = icon('calendar', 16) + '<span>Date: ' + todayText() + '</span>'; };
+  label();
+  datePick.onclick = () => {
+    pendingSymbol = pendingSymbol === DATE_PICK ? '' : DATE_PICK;
+    if (pendingSymbol && editTool !== 'text') chooseEditTool('text');
+    showSymbol();
+  };
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'date-more';
+  more.setAttribute('aria-label', 'Date style');
+  more.setAttribute('aria-haspopup', 'menu');
+  more.setAttribute('aria-expanded', 'false');
+  more.title = 'How the date is written';
+  const menu = document.createElement('div');
+  menu.className = 'date-menu';
+  menu.setAttribute('role', 'menu');
+  menu.hidden = true;
+  const close = () => { menu.hidden = true; more.setAttribute('aria-expanded', 'false'); };
+  for (const format of Object.keys(DATE_FORMATS)) {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.setAttribute('role', 'menuitemradio');
+    option.dataset.format = format;
+    option.textContent = todayText(format);
+    option.onclick = () => {
+      dateFormat = format;
+      try { localStorage.setItem(DATE_KEY, format); } catch {}
+      label();
+      close();
+      for (const item of menu.children) item.setAttribute('aria-checked', String(item.dataset.format === dateFormat));
+      pendingSymbol = DATE_PICK;
+      if (editTool !== 'text') chooseEditTool('text');
+      showSymbol();
+    };
+    option.setAttribute('aria-checked', String(format === dateFormat));
+    menu.append(option);
+  }
+  more.onclick = () => {
+    menu.hidden = !menu.hidden;
+    more.setAttribute('aria-expanded', String(!menu.hidden));
+    if (!menu.hidden) for (const option of menu.children) option.textContent = todayText(option.dataset.format);
+  };
+  document.addEventListener('pointerdown', event => { if (!menu.hidden && !group.contains(event.target)) close(); });
+  menu.addEventListener('keydown', event => { if (event.key === 'Escape') { close(); more.focus(); } });
+  group.append(datePick, more, menu);
+  symbolPicks.after(group);
+}
 showSymbol();
 
 // Gridlines: Off / Fine / Medium / Large. Showing the lines also turns snapping on.
@@ -2309,6 +2388,9 @@ async function renderEditor(jump = false) {
         select:selectListedObject, action:listedObjectAction, remove:removeListedObjects
       });
     } catch { /* Existing canvas and property controls remain usable. */ }
+    const sidebar = $('properties').parentElement;
+    if (refined && sidebar?.classList.contains('edit-object-sidebar')) sidebar.prepend(sideResizer($('editor').querySelector('.editor-body'), fillMode));
+    startFillPanel();
   }
   const changedPage = page.id !== continuousActiveId;
   if (changedPage) $('inline-text').hidden = true;
@@ -2556,6 +2638,8 @@ if (refined) {
   if (tip) tip.textContent = 'Select words to style just them · Enter for a new line · Click outside or Ctrl+Enter to apply · Esc to cancel';
 }
 function openInline({ left, top, width = 0, height = 0, value = '', title = 'Apply', handler, format, locate }) {
+  fillActiveKey = pendingFillKey;
+  pendingFillKey = '';
   inlineHandler = handler;
   inlineOriginal = value;
   inlineTitle = title;
@@ -2600,6 +2684,7 @@ paper.onclick = event => {
   const top = (event.clientY - rect.top) / rect.height;
   const point = viewport.convertToPdfPoint(left * viewport.width, top * viewport.height);
   if ($('tool').value === 'text') {
+    if (refined && pendingSymbol === DATE_PICK) { task(() => placeDate(point)); return; }
     if (refined && pendingSymbol) { task(() => placeSymbol(point, pendingSymbol)); return; }
     if (refined && fillMode) { openFillText(left, top, rect, point); return; }
     if (refined) { openNewText(left, top, rect, point); return; }
@@ -2812,7 +2897,7 @@ if (refined) {
     if (inlineText.hidden || event.button > 0) return;
     const target = event.target;
     if (!(target instanceof Element) || inlineText.contains(target)
-      || target.closest('.inline-text-format, .palette, dialog')) return;
+      || target.closest('.inline-text-format, .palette, dialog, .fill-panel')) return;
     // A click on the page only applies the text; it does not also start a new text box.
     if (target.closest('.document-scroll')) {
       event.preventDefault();
@@ -2994,10 +3079,10 @@ async function placeMark([x, y], text, style) {
   await addMark(page, mark);
 }
 // Stage 1.46: a tick, cross or dot is centred on the click, in a font that has these shapes, at the current text size and colour.
-async function placeSymbol([x, y], symbol) {
+async function placeSymbol([x, y], symbol, fixedSize) {
   const page = activePage();
   if (!page) return;
-  const size = Number($('size').value) || DEFAULT_TEXT_SIZE;
+  const size = fixedSize || Number($('size').value) || DEFAULT_TEXT_SIZE;
   const mark = { type: 'text', x, y, rotation: page.rotation, fontFamily: 'DejaVu Sans', fontStyle: 'regular',
     underline: false, strike: false, size, color: parseColor($('color').value), text: symbol };
   mark.textWidth = await validateText(symbol, size, objectFont(mark), mark);
@@ -3055,6 +3140,7 @@ async function openFillBox(page, view, box, clickX) {
   const start = { ...textFields(), ...(docText || {}), size };
   fillTarget = { page, box, view };
   const target = fillTarget;
+  if (box.kind === 'cell') pendingFillKey = boxKey(box);
   const current = viewport.convertToViewportPoint(...point);
   openInline({
     left: current[0] * paper.clientWidth / viewport.width, top: current[1] * paper.clientHeight / viewport.height, title: 'Add',
@@ -3174,6 +3260,179 @@ async function openNextCell(from) {
   const next = below || after.find(cell => !filled(cell));
   if (!next) { $('editor-hint').textContent = 'No more empty boxes on this page.'; return; }
   await openFillBox(page, view, next, next.left);
+}
+
+// Stage 1.46e: the Form boxes column, and Date. A box on the list is known by its edges (rounded points).
+const boxKey = box => [box.left, box.top, box.right, box.bottom].map(value => Math.round(value)).join(',');
+const fillCache = new Map();
+// The empty boxes of a page (cells with no printed words or pictures inside), each named after the words beside it.
+const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
+function fillCells(page) {
+  if (!page?.source) return Promise.resolve(null);
+  const key = page.source.number + ':' + page.index + ':' + page.rotation;
+  if (!fillCache.has(key)) {
+    fillCache.set(key, (async () => {
+      const view = await baseView(page);
+      const lines = await pageLines(page);
+      if (!lines) return { view, cells: [] };
+      const sheet = await page.source.pdf.getPage(page.index + 1);
+      const content = await sheet.getTextContent();
+      const items = content.items.filter(item => item.str && item.str.trim()).map(item => {
+        const [a, b, c, d, e, f] = item.transform, size = Math.hypot(c, d) || Math.hypot(a, b) || 10;
+        const width = item.width || 0, ux = a / (Math.hypot(a, b) || 1), uy = b / (Math.hypot(a, b) || 1);
+        const corners = [[e, f], [e + ux * width, f + uy * width], [e - uy * size * 0.8, f + ux * size * 0.8],
+          [e + ux * width - uy * size * 0.8, f + uy * width + ux * size * 0.8]].map(([x, y]) => view.convertToViewportPoint(x, y));
+        const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
+        const box = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+        return { text: item.str, size, b: box, cx: (box.left + box.right) / 2, cy: (box.top + box.bottom) / 2 };
+      });
+      const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+      const inside = (cell, item) => item.cx > cell.left && item.cx < cell.right && item.cy > cell.top && item.cy < cell.bottom
+        || overlap(cell, item.b) > 0.4 * Math.max(1, (item.b.right - item.b.left) * (item.b.bottom - item.b.top));
+      // Words of one cell in reading order: line by line, right to left for Arabic and Hebrew.
+      const words = list => {
+        const rows = [];
+        for (const item of [...list].sort((a, b) => a.cy - b.cy)) {
+          const row = rows.find(r => Math.abs(r.cy - item.cy) < Math.max(3, item.size * 0.4));
+          if (row) row.items.push(item); else rows.push({ cy: item.cy, items: [item] });
+        }
+        return rows.map(row => {
+          const rtl = row.items.some(item => RTL.test(item.text));
+          const ordered = row.items.sort((a, b) => rtl ? b.cx - a.cx : a.cx - b.cx);
+          let text = '';
+          ordered.forEach((item, i) => {
+            const before = ordered[i - 1];
+            const gap = before ? (rtl ? before.b.left - item.b.right : item.b.left - before.b.right) : 0;
+            // Right-to-left pieces often carry stray spaces at the wrong end, so spaces come only from the gaps.
+            const piece = rtl ? item.text.trim() : item.text;
+            text += before && gap > item.size * 0.18 && !/\s$/.test(text) && !/^\s/.test(piece) ? ' ' + piece : piece;
+          });
+          return text;
+        }).join(' ');
+      };
+      const tidy = text => { const plain = text.replace(/\s+/g, ' ').replace(/[\s:：.]+$/, '').trim(); return plain.length > 48 ? plain.slice(0, 46).trim() + '…' : plain; };
+      const pictures = lines.images || [];
+      const cells = allCells(lines).filter(cell => cell.bottom - cell.top >= 9
+        && !items.some(item => inside(cell, item))
+        && !pictures.some(picture => overlap(cell, picture) > 0.3 * (cell.right - cell.left) * (cell.bottom - cell.top)));
+      const named = cells.map((cell, i) => {
+        // The nearest words on the same row, left or right; otherwise the words just above.
+        let best = null, gap = Infinity;
+        for (const item of items) {
+          if (item.cy < cell.top || item.cy > cell.bottom) continue;
+          const away = item.b.right <= cell.left + 2 ? cell.left - item.b.right : item.b.left >= cell.right - 2 ? item.b.left - cell.right : Infinity;
+          if (away < gap) { gap = away; best = item; }
+        }
+        let label = '', beside = Boolean(best && gap < 260);
+        if (beside) {
+          const home = boxAt(lines, best.cx, best.cy);
+          label = tidy(home?.kind === 'cell' && home.bottom - home.top < 60 ? words(items.filter(item => inside(home, item))) : best.text);
+        }
+        if (!label) {
+          const above = items.filter(item => item.cx > cell.left && item.cx < cell.right && item.b.bottom <= cell.top + 2 && item.b.bottom >= cell.top - 24)
+            .sort((a, b) => b.b.bottom - a.b.bottom);
+          if (above.length) label = tidy(words(above.filter(item => Math.abs(item.cy - above[0].cy) < 3)));
+        }
+        return { key: boxKey(cell), box: cell, label, beside };
+      // A thin strip with nothing written beside it is a gap between two tables, not a box to fill.
+      }).filter(entry => entry.beside || entry.box.bottom - entry.box.top >= 16);
+      return { view, cells: named.map((entry, i) => ({ ...entry, label: entry.label || 'Box ' + (i + 1) })) };
+    })().catch(() => null));
+  }
+  return fillCache.get(key);
+}
+function marksInBox(page, view, box) {
+  const found = [];
+  (page.marks || []).forEach((mark, index) => {
+    if (mark.type !== 'text') return;
+    const [mx, my] = view.convertToViewportPoint(mark.x, mark.y);
+    if (mx >= box.left - 1 && mx < box.right && my > box.top && my <= box.bottom + 1) found.push({ ...mark, index });
+  });
+  return found;
+}
+async function fillBoxes(page) {
+  const found = await fillCells(page);
+  const current = pages.find(item => item.id === page.id) || page;
+  if (!found) return null;
+  return { view: found.view, boxes: found.cells.map(cell => ({ ...cell, marks: marksInBox(current, found.view, cell.box) })) };
+}
+async function fillOpen(page, view, box, key) {
+  if (mode !== 'workspace' || activePage()?.id !== page.id || !inlineText.hidden) return;
+  if (editTool !== 'text') chooseEditTool('text');
+  const words = marksInBox(activePage(), view, box).find(mark => !/^[✓✕●]$/.test(mark.text));
+  if (words) { pendingFillKey = key; editAddedText(words.index); return; }
+  await openFillBox(activePage(), view, box, box.left);
+}
+function fillMirror(value) {
+  if (inlineText.hidden) return;
+  textEntry.value = value;
+  autosize();
+}
+// ✓ ✕ ● from the list go in the middle of the box; pressing the same one again takes it away.
+async function boxSymbol(page, view, box, symbol) {
+  const current = pages.find(item => item.id === page.id);
+  if (!current || activePage()?.id !== current.id) return;
+  const same = marksInBox(current, view, box).filter(mark => mark.text === symbol).map(mark => mark.index);
+  if (same.length) {
+    change(pages.map(item => item === current ? { ...current, marks: current.marks.filter((_, i) => !same.includes(i)) } : item));
+    selectedObject = -1;
+    await render();
+    return;
+  }
+  const height = box.bottom - box.top, width = box.right - box.left;
+  const size = Math.max(5, Math.min(docText?.size ?? DEFAULT_TEXT_SIZE, height * 0.72, width * 0.8));
+  await placeSymbol(view.convertToPdfPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2), symbol, size);
+  if (!pendingSymbol) showSymbol();
+}
+async function boxDate(page, view, box) {
+  const current = pages.find(item => item.id === page.id);
+  if (!current || activePage()?.id !== current.id) return;
+  const preferred = docText?.size ?? (await nearbyTextSize(current, view.convertToPdfPoint((box.left + box.right) / 2, box.top))) ?? DEFAULT_TEXT_SIZE;
+  const size = Math.max(4, Math.min(preferred, (box.bottom - box.top - 2) / 0.95));
+  await placeInBox({ page: current, box, view }, view.convertToPdfPoint(box.left, box.bottom), todayText(), undefined, size);
+}
+// The toolbar Date: inside a box in fill mode it sits neatly in the box; elsewhere it starts at the click.
+async function placeDate(point) {
+  const page = activePage();
+  if (!page) return;
+  pendingSymbol = '';
+  showSymbol();
+  if (fillMode && page.source) {
+    const view = await baseView(page);
+    const lines = await pageLines(page);
+    const [vx, vy] = view.convertToViewportPoint(...point);
+    const box = lines && boxAt(lines, vx, vy);
+    if (box?.kind === 'cell') { await boxDate(page, view, box); return; }
+  }
+  const size = docText?.size ?? (Number($('size').value) || DEFAULT_TEXT_SIZE);
+  const mark = { x: point[0], y: point[1], type: 'text', rotation: page.rotation, ...newTextStyle(), ...(docText || {}),
+    size, color: parseColor($('color').value), text: todayText() };
+  delete mark.spans;
+  const turn = mark.rotation * Math.PI / 180, dy = size * 0.35;
+  mark.x = point[0] + dy * Math.sin(turn);
+  mark.y = point[1] - dy * Math.cos(turn);
+  mark.textWidth = await validateText(mark.text, size, objectFont(mark), mark);
+  await addMark(page, mark);
+  $('editor-hint').textContent = 'Date added. Drag it to move it, or double-click it to change it.';
+}
+let fillPanel;
+function startFillPanel() {
+  if (fillPanel || !fillMode) return;
+  const sidebar = $('properties').parentElement;
+  if (!sidebar?.classList.contains('edit-object-sidebar')) return;
+  fillPanel = createFillPanel({
+    frame: paperFrame, objects: $('object-layer'), inline: inlineText, entry: textEntry,
+    page: activePage, boxes: fillBoxes, open: fillOpen, mirror: fillMirror,
+    symbol: boxSymbol, date: boxDate, finish: finishInlineText, cancel: cancelInlineText,
+    activeKey: () => fillActiveKey, busy: () => busy, task: job => task(job)
+  });
+  sidebar.querySelector('.edit-object-sheet-toggle')?.after(fillPanel.element);
+  sidebar.classList.add('with-fill-panel');
+  // The objects list starts folded so the boxes have the room; it opens with one click.
+  const fold = sidebar.querySelector('.edit-object-fold');
+  if (fold?.getAttribute('aria-expanded') === 'true') fold.click();
+  new MutationObserver(fillPanel.refresh).observe($('edit-page-number'), { childList: true, characterData: true, subtree: true });
+  fillPanel.refresh();
 }
 
 // Stage 1.46: links. A link is a clickable area (drawn with the Link tool, or put over an object) that opens
@@ -3879,7 +4138,7 @@ function askExit(callback) {
 }
 // The editor's Exit link is mounted only after a PDF opens.
 document.addEventListener('click', event => {
-  const link = event.target.closest?.('a[href="/"], a[href="index.html"]');
+  const link = event.target.closest?.('a[href="/"], a[href="index.html"], a.edit-exit');
   if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   askExit(() => location.assign(link.href));
