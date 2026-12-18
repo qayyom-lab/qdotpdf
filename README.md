@@ -35,7 +35,7 @@ See [QA-QC.md](QA-QC.md) for browser coverage, PDF checks, and known limitations
 ## Editor features
 
 - **Edit Text:** choose a line in a supported PDF, type the replacement, and press Enter. Use the formatting controls to adjust the added text.
-- **Add Text** is multi-line (Shift+Enter for a new line). **Highlight**, **Whiteout**, **Rectangle**, **Ellipse**, **Line** and **Arrow** are drawn by dragging on the page. Rectangles and ellipses can be filled or outline; every shape has opacity.
+- **Add Text** is multi-line (Enter for a new line; Ctrl+Enter or a click outside applies). **Highlight**, **Whiteout**, **Rectangle**, **Ellipse**, **Line** and **Arrow** are drawn by dragging on the page. Rectangles and ellipses can be filled or outline; every shape has opacity.
 - **Theme:** the tool uses one theme, Teal & Navy. All colours come from the tokens in `assets/themes.css`.
 - Text that is sideways in the view (a page rotated with Organize PDF) is not offered for editing. Rotate the page back, edit, and rotate again. Pages stored with a /Rotate value that display upright are supported.
 - English (Latin letters, numbers and common punctuation) only. Arabic and other scripts need an embedded font and are not included yet.

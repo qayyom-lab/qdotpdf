@@ -6,7 +6,7 @@ import { applyRange, insertText, rangeStyle, tidy } from './rich-text.js?v=stage
 
 const css = document.createElement('link');
 css.rel = 'stylesheet';
-css.href = new URL('./rich-entry.css?v=stage-1-44', import.meta.url);
+css.href = new URL('./rich-entry.css?v=stage-1-46', import.meta.url);
 document.head.append(css);
 
 const toHex = color => '#' + color.map(channel => Math.round(channel * 255).toString(16).padStart(2, '0')).join('');
@@ -203,7 +203,8 @@ export function createRichEntry(textarea) {
   });
   entry.addEventListener('keydown', event => {
     const key = event.key.toLowerCase();
-    if (event.key === 'Enter' && event.shiftKey) { event.preventDefault(); put('\n'); return; }
+    // Stage 1.46: Enter (with or without Shift) starts a new line, like Sejda; Ctrl+Enter or a click outside applies.
+    if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.isComposing) { event.preventDefault(); put('\n'); return; }
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {
       if (key === 'z' && !event.shiftKey) { event.preventDefault(); restore(history, future); }
       else if (key === 'y' || (key === 'z' && event.shiftKey)) { event.preventDefault(); restore(future, history); }

@@ -19,6 +19,25 @@ function fillIcon(shape, filled) {
     ' fill="' + (filled ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.6"/></svg>';
 }
 export const LINE_HEIGHT = 1.2;
+// Stage 1.46: the PDF writes each line's baseline 0.95 × size below the box top and the next line 1.2 × size lower.
+// A browser puts the baseline where the font's own ascent says, so this returns how far (in em) the text must move
+// for the screen to match the saved file exactly, whatever font is used.
+export const BASELINE = 0.95;
+const baselineCache = new Map();
+let metricsContext;
+export function baselineShift(family, weight = '400', style = 'normal') {
+  const key = style + ' ' + weight + ' 100px ' + family;
+  if (baselineCache.has(key)) return baselineCache.get(key);
+  metricsContext ??= document.createElement('canvas').getContext('2d');
+  metricsContext.font = key;
+  const metrics = metricsContext.measureText('Hg');
+  const ascent = metrics.fontBoundingBoxAscent, descent = metrics.fontBoundingBoxDescent;
+  if (!Number.isFinite(ascent) || !Number.isFinite(descent)) return 0;
+  const shift = BASELINE - ((LINE_HEIGHT * 100 - ascent - descent) / 2 + ascent) / 100;
+  // A web font that is still loading is measured with its fallback, so only keep the answer once it is ready.
+  if (!document.fonts || document.fonts.check(key)) baselineCache.set(key, shift);
+  return shift;
+}
 const BOX = new Set(['rectangle', 'highlight', 'whiteout', 'ellipse', 'blur']);
 const LINE = new Set(['line', 'arrow']);
 export const isBox = mark => BOX.has(mark.type);
@@ -180,6 +199,11 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       fontStyle: mark.fontStyle === 'italic' || mark.fontStyle === 'boldItalic' ? 'italic' : 'normal',
       textDecoration: hasSpans(mark) ? 'none' : [mark.underline && 'underline', mark.strike && 'line-through'].filter(Boolean).join(' ') || 'none'
     });
+    if (mark.type === 'text') {
+      const bold = mark.fontStyle === 'bold' || mark.fontStyle === 'boldItalic';
+      const italic = mark.fontStyle === 'italic' || mark.fontStyle === 'boldItalic';
+      element.style.setProperty('--baseline-shift', baselineShift(previewFont(mark), bold ? '700' : '400', italic ? 'italic' : 'normal') + 'em');
+    }
   }
   function showGuides(x, y) {
     guides.hidden = x === undefined && y === undefined;
@@ -948,11 +972,14 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       container.append(note);
     }
   }
-  return { render, select, reposition() {
+  function reposition() {
     const { page } = getState();
     if (page) [...layer.children].forEach((element, i) => {
       if (page.marks[i] && element.classList.contains('edit-object')) position(element, page.marks[i]);
     });
     placeActions();
-  }, geometry, screen };
+  }
+  // Stage 1.46: a font that finishes loading changes where its letters sit, so line the text up again.
+  document.fonts?.addEventListener('loadingdone', () => reposition());
+  return { render, select, reposition, geometry, screen };
 }

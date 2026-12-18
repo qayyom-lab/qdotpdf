@@ -1,5 +1,6 @@
 import { createFormatToggles, flagsOf, styleOf } from './format-toggles.js';
 import { FONT_FAMILIES, fontLabel, previewFontFamily } from './font-catalog.js?v=stage-1-44b';
+import { baselineShift } from './object-editor.js?v=stage-1-46';
 import { boxOf, compact, segments } from './rich-text.js?v=stage-1-44';
 
 const css = document.createElement('link');
@@ -137,12 +138,15 @@ export function createInlineTextFormat({ form, entry, scroller, dock }) {
       const minVisibleLeft = Math.max(0, area.left - originX + 4);
       const maxVisibleLeft = Math.min(pageWidth, area.left + scroller.clientWidth - originX - 4) - boxWidth;
       const [padX, padY] = dock ? [3, 1] : [6, 6];
+      // Stage 1.46: on the page, the typed letters sit exactly where the saved text will be.
+      const look = flagsOf(draft);
+      const shift = dock ? baselineShift(previewFontFamily(draft.fontFamily), look.bold ? '700' : '400', look.italic ? 'italic' : 'normal') * draft.size * scale : 0;
       const naturalLeft = clamp(left - padX, 0, pageWidth - boxWidth);
       Object.assign(form.style, {
         width: boxWidth + 'px',
         left: (maxVisibleLeft >= minVisibleLeft && left >= minVisibleLeft && left <= maxVisibleLeft + boxWidth
           ? clamp(naturalLeft, minVisibleLeft, maxVisibleLeft) : naturalLeft) + 'px',
-        top: clamp(top - padY, 0, pageHeight - form.offsetHeight) + 'px'
+        top: clamp(top - padY + shift, 0, pageHeight - form.offsetHeight) + 'px'
       });
     }
     const flags = flagsOf(draft);
@@ -155,7 +159,7 @@ export function createInlineTextFormat({ form, entry, scroller, dock }) {
       fontStyle: flags.italic ? 'italic' : 'normal',
       // Letters carry their own underline and strikethrough in the rich box (a box-wide line could not be turned off per letter).
       textDecoration: entry.isRich ? 'none' : [draft.underline && 'underline', draft.strike && 'line-through'].filter(Boolean).join(' ') || 'none',
-      fontSize: (dock ? clamp(draft.size * scale, 10, 160) : clamp(draft.size * scale, 14, 72)) + 'px',
+      fontSize: (dock ? clamp(draft.size * scale, 4, 400) : clamp(draft.size * scale, 14, 72)) + 'px',
       color: toHex(draft.color)
     });
     if (dock) { bar.hidden = false; if (form.onlayout) form.onlayout(); return; }

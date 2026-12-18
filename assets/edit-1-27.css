@@ -99,7 +99,7 @@ body[data-edit-refined] #inline-text.inline-clean {
 body[data-edit-refined] #inline-text.inline-clean textarea {
   min-height: 0; padding: 1px 3px; border: 0; border-radius: 2px;
   outline: 1.5px dashed var(--accent, #0c8584); outline-offset: 2px;
-  line-height: 1.15; overflow: hidden; resize: none; white-space: pre; caret-color: currentColor;
+  line-height: 1.2; overflow: hidden; resize: none; white-space: pre; caret-color: currentColor;
   box-shadow: none;
 }
 body[data-edit-refined] #inline-text.inline-clean textarea:focus { outline: 1.5px dashed var(--accent, #0c8584); outline-offset: 2px; }
@@ -273,3 +273,10 @@ body[data-edit-refined] #inline-text.inline-clean small.line-read-note:not(:empt
   background: #fff4e0; color: #7a4a00; border: 1px solid #f1cf94; white-space: normal; width: max-content; max-width: min(460px, 80vw); line-height: 1.35;
 }
 :root[data-theme=dark] body[data-edit-refined] #inline-text.inline-clean small.line-read-note:not(:empty) { background: #3a2c12; color: #ffd58a; border-color: #6b5222; }
+
+/* Stage 1.46: tick, cross and dot buttons beside the text options (same look as B / I / U). */
+body[data-edit-refined] .symbol-picks { margin-left: 8px; vertical-align: middle; }
+body[data-edit-refined] .symbol-picks .fmt-toggle { font: 15px/1 "DejaVu Sans", "Segoe UI Symbol", sans-serif; }
+body[data-edit-tool='stamp'] .symbol-picks { display: none; }
+.existing-text-targets.symbol-on, .existing-text-targets.symbol-on > * { pointer-events: none !important; }
+.paper-wrap:has(.existing-text-targets.symbol-on) #paper { cursor: crosshair; }

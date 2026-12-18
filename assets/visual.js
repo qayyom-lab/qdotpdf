@@ -1,6 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-44';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-46';
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-44b';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=2';
@@ -8,7 +8,7 @@ import { createWorkLayout } from './work-layout.js?v=stage-1-39b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44c';
 import { readLineFromPage } from './line-reader.js?v=stage-1-44';
-import { drawMark } from './mark-draw.js?v=stage-1-44b';
+import { drawMark } from './mark-draw.js?v=stage-1-46';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-37';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-23b';
@@ -16,8 +16,8 @@ import { removeTextInRegions, textRemains } from './text-removal.js';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-44';
-import { createRichEntry } from './rich-entry.js?v=stage-1-44';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-46';
+import { createRichEntry } from './rich-entry.js?v=stage-1-46';
 import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-44';
 import { icon } from './icons.js?v=stage-1-37';
 import { attachPen } from './pen-stroke.js?v=stage-1-37';
@@ -49,6 +49,7 @@ let listView = false, selectionAnchor;
 let armed = false, viewport, drag, leaving = false, guard = false;
 let selectedObject = -1;
 let editTool = 'select';
+let pendingSymbol = ''; // Stage 1.46: tick, cross or dot waiting for a page click
 // Stage 1.27 Edit PDF refinements (edit-pdf.html only).
 const refined = document.body.hasAttribute('data-edit-refined');
 let sourceCount = 0;
@@ -1899,6 +1900,7 @@ const selectHint = () => refined
 let quickText = false;
 function chooseEditTool(tool) {
   quickText = false;
+  if (pendingSymbol && !(tool === 'text' && editTool !== 'text')) { pendingSymbol = ''; showSymbol(); }
   if (pagePen) pagePen.cancel();
   const changingBlur = tool === 'blur' || editTool === 'blur';
   $('status').dataset.important = 'false';
@@ -1949,6 +1951,36 @@ const setupToggles = createFormatToggles({
 setupToggles.state = () => ({ bold: /bold/i.test($('font-style').value), italic: /italic/i.test($('font-style').value),
   underline: $('font-underline').checked, strike: $('font-strike').checked });
 $('fmt-buttons').replaceWith(setupToggles.element);
+
+// Stage 1.46: quick symbols for ticking boxes on forms. Pick one, then click the page as often as needed.
+const SYMBOLS = [['✓', 'Tick'], ['✕', 'Cross'], ['●', 'Dot']];
+const symbolPicks = document.createElement('span');
+symbolPicks.className = 'fmt-group symbol-picks';
+symbolPicks.setAttribute('role', 'group');
+symbolPicks.setAttribute('aria-label', 'Symbols');
+function showSymbol() {
+  // While a symbol is picked, a click on existing words places the symbol instead of opening that line for editing.
+  textLayer.classList.toggle('symbol-on', Boolean(pendingSymbol));
+  for (const pick of symbolPicks.querySelectorAll('button')) pick.setAttribute('aria-pressed', String(pick.dataset.symbol === pendingSymbol));
+  if (pendingSymbol) $('editor-hint').textContent = 'Click the page to place the symbol. Click it again in the bar to stop.';
+}
+for (const [symbol, name] of SYMBOLS) {
+  const pick = document.createElement('button');
+  pick.type = 'button';
+  pick.className = 'fmt-toggle';
+  pick.dataset.symbol = symbol;
+  pick.textContent = symbol;
+  pick.title = name + ': pick it, then click the page';
+  pick.setAttribute('aria-label', name);
+  pick.onclick = () => {
+    pendingSymbol = pendingSymbol === symbol ? '' : symbol;
+    if (pendingSymbol && editTool !== 'text') chooseEditTool('text');
+    showSymbol();
+  };
+  symbolPicks.append(pick);
+}
+if (refined) $('font-fields').append(symbolPicks);
+showSymbol();
 
 // Gridlines: Off / Fine / Medium / Large. Showing the lines also turns snapping on.
 const gridlines = document.createElement('div');
@@ -2490,7 +2522,7 @@ if (refined) {
   inlineText.onlayout = autosize;
   inlineText.classList.add('inline-clean');
   const tip = inlineText.querySelector('.inline-actions span');
-  if (tip) tip.textContent = 'Select words to style just them · Enter or click outside to apply · Esc to cancel · Shift+Enter for a new line';
+  if (tip) tip.textContent = 'Select words to style just them · Enter for a new line · Click outside or Ctrl+Enter to apply · Esc to cancel';
 }
 function openInline({ left, top, width = 0, height = 0, value = '', title = 'Apply', handler, format, locate }) {
   inlineHandler = handler;
@@ -2537,6 +2569,7 @@ paper.onclick = event => {
   const top = (event.clientY - rect.top) / rect.height;
   const point = viewport.convertToPdfPoint(left * viewport.width, top * viewport.height);
   if ($('tool').value === 'text') {
+    if (refined && pendingSymbol) { task(() => placeSymbol(point, pendingSymbol)); return; }
     if (refined) { openNewText(left, top, rect, point); return; }
     openInline({
       left: left * rect.width, top: top * rect.height, title: 'Add',
@@ -2767,7 +2800,8 @@ inlineText.onkeydown = event => {
   if (event.key === 'Escape') {
     event.preventDefault();
     cancelInlineText();
-  } else if (event.key === 'Enter' && !event.shiftKey && event.target === textEntry) {
+  } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && event.target === textEntry) {
+    // Stage 1.46: plain Enter makes a new line; Ctrl+Enter (Cmd+Enter on a Mac) or a click outside applies.
     event.preventDefault();
     inlineText.requestSubmit();
   }
@@ -2913,6 +2947,24 @@ async function placeMark([x, y], text, style) {
     document.dispatchEvent(new CustomEvent('qdot-style', { detail: { type, color: style.color } }));
   }
   await addMark(page, mark);
+}
+// Stage 1.46: a tick, cross or dot is centred on the click, in a font that has these shapes, at the current text size and colour.
+async function placeSymbol([x, y], symbol) {
+  const page = activePage();
+  if (!page) return;
+  const size = Number($('size').value) || DEFAULT_TEXT_SIZE;
+  const mark = { type: 'text', x, y, rotation: page.rotation, fontFamily: 'DejaVu Sans', fontStyle: 'regular',
+    underline: false, strike: false, size, color: parseColor($('color').value), text: symbol };
+  mark.textWidth = await validateText(symbol, size, objectFont(mark), mark);
+  const turn = mark.rotation * Math.PI / 180, dx = mark.textWidth / 2, dy = size * 0.36;
+  mark.x = x - (dx * Math.cos(turn) - dy * Math.sin(turn));
+  mark.y = y - (dx * Math.sin(turn) + dy * Math.cos(turn));
+  // Unlike other objects, the symbol stays picked, so several boxes can be ticked one after another.
+  const current = pages.find(item => item.id === page.id) || page;
+  change(pages.map(item => item === current ? { ...current, marks: [...current.marks, mark] } : item));
+  selectedObject = -1;
+  await render();
+  showSymbol();
 }
 
 // Pictures, signatures and stamps: placed at their natural size, centred on the click or in view.
