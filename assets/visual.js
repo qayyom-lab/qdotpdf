@@ -3427,6 +3427,14 @@ function startFillPanel() {
     activeKey: () => fillActiveKey, busy: () => busy, task: job => task(job)
   });
   sidebar.querySelector('.edit-object-sheet-toggle')?.after(fillPanel.element);
+  // ✓ ✕ ● and Date stay in the top bar whatever tool is picked, and also while typing.
+  const options = $('editor').querySelector('.edit-options');
+  if (options && !options.querySelector('.fill-marks')) {
+    const marks = document.createElement('div');
+    marks.className = 'fill-marks';
+    marks.append(symbolPicks, ...(datePick ? [datePick.parentElement] : []));
+    options.insertBefore(marks, options.querySelector('.grid-options'));
+  }
   sidebar.classList.add('with-fill-panel');
   // The objects list starts folded so the boxes have the room; it opens with one click.
   const fold = sidebar.querySelector('.edit-object-fold');

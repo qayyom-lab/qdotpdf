@@ -409,3 +409,17 @@ body[data-edit-refined] .fill-panel h3 { margin: 0 0 4px; font-size: .95rem; }
 .fill-outlines .fill-outline.hover { border: 2px solid #f5b46d; background: #f08a1c0d; }
 .fill-outlines .fill-outline.on { border: 2px solid #F08A1C; background: #f08a1c10; box-shadow: 0 0 0 2px #f08a1c26; }
 :root[data-theme=dark] .fill-item, :root[data-theme=dark] .fill-quick button, :root[data-theme=dark] .fill-item-input { background: var(--surface); }
+
+/* Stage 1.46e: every control in the options row is the same height, so they line up. */
+body[data-edit-refined] .edit-options { align-items: center; }
+body[data-edit-refined] .edit-options :is(select, input[type="number"], .inline-format-size) { height: 32px !important; box-sizing: border-box; }
+body[data-edit-refined] .edit-options .fmt-group .fmt-toggle { height: 30px; }
+body[data-edit-refined] .edit-options .swatch-button { height: 32px; min-height: 32px; box-sizing: border-box; }
+body[data-edit-refined] .edit-options .date-pick-group > button { min-height: 30px; height: 30px; }
+body[data-edit-refined] .edit-options :is(.placement-options, #font-fields, .fill-marks) { display: inline-flex; align-items: center; gap: 6px; }
+body[data-edit-refined] .edit-options .fill-marks { flex-wrap: nowrap; margin-left: 2px; }
+body[data-edit-refined] .edit-options .fill-marks :is(.symbol-picks, .date-pick-group) { margin-left: 0; }
+body[data-edit-refined] .edit-options .grid-options :is(button, select) { height: 32px; box-sizing: border-box; }
+body[data-edit-refined] .edit-options .gridlines { height: 32px; box-sizing: border-box; }
+body[data-edit-refined] .edit-options .gridlines button { height: 30px; }
+body[data-edit-tool='stamp'] .fill-marks { display: inline-flex !important; }
