@@ -7,7 +7,7 @@ export const moreTools = [
   ['resize-pdf.html', 'Resize PDF'], ['grayscale-pdf.html', 'Grayscale PDF'], ['flatten-pdf.html', 'Flatten PDF'],
   ['pdf-metadata.html', 'Edit metadata'], ['pdf-to-jpg.html', 'PDF to JPG'], ['pdf-to-text.html', 'PDF to text']
 ];
-export function sendToTool(file, page) {
+export function sendToTool(file, page, query = '') {
   // Stage 1.37: Edit PDF is also reachable, so other tools open the real Edit PDF page instead of an older built-in copy.
   if (page !== 'edit-pdf.html' && !moreTools.some(([target]) => target === page)) return Promise.reject(Error('Unknown tool.'));
   return new Promise((resolve, reject) => {
@@ -18,7 +18,7 @@ export function sendToTool(file, page) {
       const db = open.result;
       const tx = db.transaction('handoff', 'readwrite');
       tx.objectStore('handoff').put([file], 'files');
-      tx.oncomplete = () => { db.close(); location.assign(page + '?from=home'); resolve(); };
+      tx.oncomplete = () => { db.close(); location.assign(page + '?from=home' + (query ? '&' + query : '')); resolve(); };
       tx.onerror = () => { db.close(); reject(tx.error); };
     };
   });

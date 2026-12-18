@@ -3,7 +3,7 @@ import { beginStageProgress, stageYield, checkStageCancel } from './stage-progre
 import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-46';
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-44b';
 import { sendToSplit } from './split-handoff.js';
-import { moreTools, sendToTool } from './continue-handoff.js?v=2';
+import { moreTools, sendToTool } from './continue-handoff.js?v=3';
 import { createWorkLayout } from './work-layout.js?v=stage-1-39b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44c';
@@ -21,6 +21,7 @@ import { createRichEntry } from './rich-entry.js?v=stage-1-46';
 import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-44';
 import { icon } from './icons.js?v=stage-1-37';
 import { attachPen } from './pen-stroke.js?v=stage-1-37';
+import { readLines, boxAt, allCells } from './page-boxes.js?v=stage-1-46';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
 
 const $ = id => document.getElementById(id);
@@ -49,7 +50,9 @@ let listView = false, selectionAnchor;
 let armed = false, viewport, drag, leaving = false, guard = false;
 let selectedObject = -1;
 let editTool = 'select';
+const fillMode = document.body.hasAttribute('data-edit-refined') && new URLSearchParams(location.search).has('fill');
 let pendingSymbol = ''; // Stage 1.46: tick, cross or dot waiting for a page click
+let fillTarget; // Stage 1.46: the box being typed into in fill mode
 // Stage 1.27 Edit PDF refinements (edit-pdf.html only).
 const refined = document.body.hasAttribute('data-edit-refined');
 let sourceCount = 0;
@@ -334,7 +337,15 @@ async function add(files, after) {
   } else rememberStart();
   await render();
   status(pages.length + ' pages loaded.');
+  // Stage 1.46: opened from Fill PDF Forms (no fill-in fields): start ready to type into the boxes.
+  if (fillMode && !fillStarted && mode === 'workspace') {
+    fillStarted = true;
+    if (editTool !== 'text') chooseEditTool('text');
+    $('editor-hint').textContent = 'Fill mode: this PDF has no fill-in fields, so click inside any box or on a line to type. Tab moves to the next empty box.';
+    status('Fill mode: click inside any box or on a line to type.', true);
+  }
 }
+let fillStarted = false;
 function rememberStart() {
   startingPages ??= { pages, firstName, active };
 }
@@ -2571,6 +2582,7 @@ paper.onclick = event => {
   const point = viewport.convertToPdfPoint(left * viewport.width, top * viewport.height);
   if ($('tool').value === 'text') {
     if (refined && pendingSymbol) { task(() => placeSymbol(point, pendingSymbol)); return; }
+    if (refined && fillMode) { openFillText(left, top, rect, point); return; }
     if (refined) { openNewText(left, top, rect, point); return; }
     openInline({
       left: left * rect.width, top: top * rect.height, title: 'Add',
@@ -2695,6 +2707,7 @@ async function openNewText(left, top, rect, point) {
 }
 function cancelInlineText() {
   inlineText.hidden = true;
+  fillTarget = undefined;
   // A double-click that ends with nothing typed leaves nothing behind and goes back to normal mode.
   if (quickText) chooseEditTool('select');
   const tool = document.querySelector('.edit-tool-row button[aria-pressed="true"]');
@@ -2798,6 +2811,14 @@ if (refined) {
   }, true);
 }
 inlineText.onkeydown = event => {
+  // Stage 1.46 fill mode: Tab applies this box and moves to the next empty one.
+  if (event.key === 'Tab' && !event.shiftKey && fillTarget && event.target === textEntry) {
+    event.preventDefault();
+    fillTarget.next = true;
+    if (textEntry.value.trim()) inlineText.requestSubmit();
+    else { const from = fillTarget; cancelInlineText(); openNextCell(from); }
+    return;
+  }
   if (event.key === 'Escape') {
     event.preventDefault();
     cancelInlineText();
@@ -2966,6 +2987,170 @@ async function placeSymbol([x, y], symbol) {
   selectedObject = -1;
   await render();
   showSymbol();
+}
+
+// Stage 1.46: fill mode (from Fill PDF Forms, for PDFs with no form fields). A click inside a drawn box,
+// table cell or on a blank line puts the text neatly inside it: left edge with a small margin, centred top
+// to bottom, and made smaller if it would not fit. Tab moves on to the next empty box.
+const lineCache = new Map();
+async function pageLines(page) {
+  if (!page.source) return null;
+  const key = page.source.number + ':' + page.index + ':' + page.rotation;
+  if (!lineCache.has(key)) {
+    lineCache.set(key, (async () => {
+      const sheet = await page.source.pdf.getPage(page.index + 1);
+      return readLines(sheet, sheet.getViewport({ scale: 1, rotation: page.rotation }));
+    })().catch(() => null));
+  }
+  return lineCache.get(key);
+}
+const cellPad = box => Math.min(4, Math.max(1.5, (box.right - box.left) * 0.04));
+async function openFillText(left, top, rect, point) {
+  const page = activePage();
+  if (!page || !inlineText.hidden) return;
+  const view = await baseView(page);
+  const lines = await pageLines(page);
+  const [vx, vy] = view.convertToViewportPoint(...point);
+  const box = lines && boxAt(lines, vx, vy);
+  if (activePage() !== page || !inlineText.hidden) return;
+  if (!box) { openNewText(left, top, rect, point); return; }
+  await openFillBox(page, view, box, vx);
+}
+async function openFillBox(page, view, box, clickX) {
+  const preferred = docText?.size ?? (await nearbyTextSize(page, view.convertToPdfPoint((box.left + (box.right ?? box.left)) / 2, box.top ?? box.y))) ?? DEFAULT_TEXT_SIZE;
+  let size = preferred, x, y;
+  if (box.kind === 'cell') {
+    const height = box.bottom - box.top;
+    size = Math.max(4, Math.min(preferred, (height - 2) / 0.95));
+    x = box.left + cellPad(box);
+    y = box.top + height / 2 + size * 0.35;
+  } else {
+    x = clickX - box.left < 20 ? box.left + 2 : clickX;
+    y = box.y - Math.max(2, size * 0.22);
+  }
+  const point = view.convertToPdfPoint(x, y);
+  const start = { ...textFields(), ...(docText || {}), size };
+  fillTarget = { page, box, view };
+  const target = fillTarget;
+  const current = viewport.convertToViewportPoint(...point);
+  openInline({
+    left: current[0] * paper.clientWidth / viewport.width, top: current[1] * paper.clientHeight / viewport.height, title: 'Add',
+    format: { ...start, color: parseColor($('color').value), type: 'text' },
+    locate: () => {
+      const [px, py] = viewport.convertToViewportPoint(...point);
+      const lift = (inlineFormatting.styling()?.size || size) * viewport.scale * paper.clientWidth / viewport.width * 0.95;
+      return { left: px * paper.clientWidth / viewport.width, top: py * paper.clientHeight / viewport.height - lift, width: 0 };
+    },
+    handler: async (value, style) => {
+      // The look (font, bold, colour) is remembered for the next box; the size that was squeezed to fit is not.
+      if (style) rememberDocText({ ...style, size: undefined });
+      await placeInBox(target, point, value, style, size);
+      if (target.next) setTimeout(() => openNextCell(target), 0);
+    }
+  });
+  $('editor-hint').textContent = box.kind === 'cell'
+    ? 'Type, then click outside or press Tab for the next box. Long text gets smaller to fit the box.'
+    : 'Type on the line, then click outside or press Tab for the next box.';
+}
+async function placeInBox(target, point, text, style, size) {
+  const { page, box, view } = target;
+  const current = pages.find(item => item.id === page.id);
+  if (!current) return;
+  const chosen = style?.size ?? size;
+  const mark = { x: point[0], y: point[1], type: 'text', rotation: current.rotation, ...newTextStyle(), ...style,
+    size: chosen, color: style?.color ?? parseColor($('color').value), text };
+  if (!mark.spans) delete mark.spans;
+  let width = await validateText(text, chosen, objectFont(mark), mark);
+  let count = String(text).split(/\r?\n/).length;
+  let final = chosen, x, y;
+  if (box.kind === 'cell') {
+    const pad = cellPad(box), roomX = box.right - box.left - pad * 2, roomY = box.bottom - box.top - 2;
+    const fits = (lines, wide, at) => wide * at <= roomX + 0.01 && (0.95 + (lines - 1) * 1.2) * at <= roomY + 0.01;
+    if (!fits(count, width / chosen, chosen)) {
+      // Too big for the box: first try wrapping onto more lines (plain text only), then make the letters smaller.
+      const wrapped = mark.spans ? null : await wrapToFit(text, objectFont(mark), chosen, roomX, roomY);
+      if (wrapped) { mark.text = text = wrapped.text; final = wrapped.size; width = wrapped.width * final; count = wrapped.lines; }
+      else {
+        if (width > roomX) final = final * roomX / width;
+        if ((0.95 + (count - 1) * 1.2) * final > roomY) final = roomY / (0.95 + (count - 1) * 1.2);
+        width = width * final / chosen;
+      }
+      final = Math.max(4, Math.floor(final * 10) / 10);
+      width = Math.min(width, roomX);
+    }
+    const block = (0.7 + (count - 1) * 1.2) * final;
+    x = box.left + pad;
+    y = box.top + (box.bottom - box.top - block) / 2 + 0.7 * final;
+  } else {
+    [x, y] = view.convertToViewportPoint(...point);
+  }
+  mark.size = final;
+  mark.textWidth = box.kind === 'cell' ? await validateText(mark.text, final, objectFont(mark), mark) : width;
+  [mark.x, mark.y] = view.convertToPdfPoint(x, y);
+  inlineText.hidden = true;
+  change(pages.map(item => item === current ? { ...current, marks: [...current.marks, mark] } : item));
+  selectedObject = -1;
+  await render();
+  if (final < chosen - 0.05) $('editor-hint').textContent = 'Made smaller (' + final + ' pt) to fit the box.';
+}
+// Finds the largest size (down to 5 pt) at which the words, wrapped onto lines, fit the box.
+async function wrapToFit(text, fontName, start, roomX, roomY) {
+  const probe = await PDFLib.PDFDocument.create();
+  const fonts = new Map();
+  const fontFor = async name => { if (!fonts.has(name)) fonts.set(name, await embedPdfFont(probe, name)); return fonts.get(name); };
+  const measured = new Map();
+  const unit = async piece => {
+    if (!measured.has(piece)) {
+      let width = 0;
+      for (const part of await splitByFont(piece, await fontFor(fontName), () => fontFor(fallbackFontName(fontName)).catch(() => null))) width += part.font.widthOfTextAtSize(part.t, 1);
+      measured.set(piece, width);
+    }
+    return measured.get(piece);
+  };
+  const paragraphs = String(text).split(/\r?\n/);
+  for (let size = start; size >= 5; size = Math.round((size - 0.25) * 100) / 100) {
+    const lines = [];
+    let widest = 0, ok = true;
+    for (const paragraph of paragraphs) {
+      let line = '';
+      for (const word of paragraph.split(/ +/)) {
+        const tryLine = line ? line + ' ' + word : word;
+        if (!line || (await unit(tryLine)) * size <= roomX) { line = tryLine; continue; }
+        lines.push(line); line = word;
+      }
+      lines.push(line);
+    }
+    for (const line of lines) { const w = await unit(line); widest = Math.max(widest, w); if (w * size > roomX + 0.01) ok = false; }
+    if (ok && (0.95 + (lines.length - 1) * 1.2) * size <= roomY + 0.01) return { text: lines.join('\n'), size, width: widest, lines: lines.length };
+  }
+  return null;
+}
+async function openNextCell(from) {
+  const page = activePage();
+  if (!page || page.id !== from.page.id || !inlineText.hidden || mode !== 'workspace') return;
+  const lines = await pageLines(page);
+  if (!lines) return;
+  const cells = allCells(lines);
+  const view = from.view;
+  const runs = await pageRuns(page).catch(() => []);
+  const filled = cell => runs.some(run => {
+    const b = runBox(run, view, 0), cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
+    return cx > cell.left && cx < cell.right && cy > cell.top && cy < cell.bottom;
+  }) || (activePage()?.marks || []).some(mark => {
+    const [mx, my] = view.convertToViewportPoint(mark.x, mark.y);
+    return mx >= cell.left - 1 && mx < cell.right && my > cell.top && my <= cell.bottom + 1;
+  });
+  const fromTop = from.box.top ?? from.box.y, fromLeft = from.box.left;
+  // The box straight below comes first (forms are usually filled down a column), then reading order.
+  const box = from.box, fromRight = box.right ?? box.left, fromBottom = box.bottom ?? box.y;
+  const overlap = cell => Math.min(cell.right, fromRight) - Math.max(cell.left, fromLeft);
+  const below = cells.filter(cell => cell.top >= fromBottom - 4 && cell.top <= fromBottom + 30
+    && overlap(cell) > 0.5 * Math.min(cell.right - cell.left, fromRight - fromLeft) && !filled(cell))
+    .sort((a, b) => a.top - b.top)[0];
+  const after = cells.filter(cell => Math.abs(cell.top - fromTop) > 3 ? cell.top > fromTop : cell.left > fromLeft + 1);
+  const next = below || after.find(cell => !filled(cell));
+  if (!next) { $('editor-hint').textContent = 'No more empty boxes on this page.'; return; }
+  await openFillBox(page, view, next, next.left);
 }
 
 // Stage 1.46: repeat an object (a logo, header, footer, initials) in the same place on other pages.
