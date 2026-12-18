@@ -1,5 +1,5 @@
 import { thumbnailZoom } from './thumbnail-zoom.js';
-import { icon } from './icons.js?v=stage-1-37';
+import { icon } from './icons.js?v=stage-1-46e';
 export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   const $ = get;
   // Stage 1.27: Edit PDF layout (icon-only shapes, resizable page rail, header order).
@@ -35,10 +35,17 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   home.className = 'edit-brand';
   home.setAttribute('aria-label', 'QdotPDF – All tools');
   const filename = element('span', 'edit-filename');
+  // Stage 1.46e: fill mode (Fill PDF Forms with a PDF that has no fill-in fields) says so in the title bar,
+  // and Exit goes back to Fill PDF Forms.
+  const fill = refined && new URLSearchParams(location.search).has('fill');
+  const fileText = element('span', 'edit-filename-text');
+  if (fill) filename.append(element('span', 'edit-mode-tag', 'Fill PDF Forms'));
+  filename.append(fileText);
   const end = element('div', 'edit-title-actions');
   const exit = element('a', 'edit-exit');
-  exit.href = '/';
-  exit.title = 'Exit to all tools';
+  exit.href = fill ? 'fill-pdf-forms.html' : '/';
+  exit.title = fill ? 'Exit to Fill PDF Forms' : 'Exit to all tools';
+  if (fill) document.title = 'Fill PDF Forms – QdotPDF';
   exit.innerHTML = icon('exit', 16) + '<span>Exit</span>';
   const left = element('div', 'edit-left');
   left.append(home);
@@ -61,7 +68,7 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
     [['text', 'Add Text'], ['existing-text', 'Edit Text']],
     [['image', 'Image'], ['signature', 'Sign'], ['stamp', 'Stamp']],
     [['highlight', 'Highlight'], ['whiteout', 'Whiteout'], ...(document.body.hasAttribute('data-edit-blur') ? [['blur', 'Blur']] : [])],
-    [['rectangle', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['arrow', 'Arrow']]
+    [['rectangle', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['arrow', 'Arrow'], ...(refined ? [['link', 'Link']] : [])]
   ];
   for (const [groupIndex, group] of groups.entries()) {
     const wrap = element('div', 'tool-group' + (refined && groupIndex === groups.length - 1 ? ' icon-only' : ''));
@@ -167,8 +174,8 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
       layout = next;
       document.body.dataset.layout = layout;
     }
-    filename.textContent = name || 'Untitled PDF';
-    filename.title = filename.textContent;
+    fileText.textContent = name || 'Untitled PDF';
+    filename.title = fileText.textContent;
   }
   return { sync, tool(active, selected) {
     for (const [tool, control] of toolButtons) {
@@ -236,6 +243,57 @@ function railResizer(body, rail, small) {
     else if (event.key === 'ArrowLeft') apply(width - step, true);
     else if (event.key === 'Home') apply(min, true);
     else if (event.key === 'End') apply(max, true);
+    else return;
+    event.preventDefault();
+  });
+  return handle;
+}
+
+// Stage 1.46e: drag the left edge of the right-hand column to make it wider or narrower, like the Pages panel.
+// Fill mode starts wider (room for the Form boxes list); each mode remembers its own width in this browser.
+export function sideResizer(body, fill) {
+  const key = fill ? 'qdotpdf-fill-side-width' : 'qdotpdf-edit-side-width';
+  const min = 220, top = () => Math.max(min, Math.min(620, Math.round(innerWidth * 0.42)));
+  const handle = document.createElement('div');
+  handle.className = 'edit-side-resizer';
+  handle.tabIndex = 0;
+  handle.setAttribute('role', 'separator');
+  handle.setAttribute('aria-orientation', 'vertical');
+  handle.setAttribute('aria-label', fill ? 'Resize the Form boxes column' : 'Resize the right-hand column');
+  const tip = document.createElement('span');
+  tip.className = 'edit-rail-tip edit-side-tip';
+  tip.textContent = 'Drag edge to resize';
+  handle.append(tip);
+  const column = () => handle.parentElement;
+  let width;
+  const apply = (value, store) => {
+    width = Math.round(Math.min(top(), Math.max(min, value)));
+    body.style.setProperty('--edit-side-width', width + 'px');
+    handle.setAttribute('aria-valuenow', String(width));
+    if (store) { try { localStorage.setItem(key, String(width)); } catch {} handle.classList.add('resized'); }
+  };
+  try { const saved = Number(localStorage.getItem(key)); if (saved) { apply(saved, false); handle.classList.add('resized'); } } catch {}
+  let start;
+  handle.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    start = { x: event.clientX, width: column()?.getBoundingClientRect().width || 280 };
+    handle.classList.add('dragging');
+  });
+  handle.addEventListener('pointermove', event => { if (start) apply(start.width - (event.clientX - start.x), false); });
+  const end = () => { if (!start) return; start = undefined; handle.classList.remove('dragging'); apply(width, true); };
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
+  handle.addEventListener('dblclick', () => {
+    width = undefined;
+    body.style.removeProperty('--edit-side-width');
+    try { localStorage.removeItem(key); } catch {}
+  });
+  handle.addEventListener('keydown', event => {
+    const step = event.shiftKey ? 40 : 12, now = width ?? column()?.getBoundingClientRect().width ?? 280;
+    if (event.key === 'ArrowLeft') apply(now + step, true);
+    else if (event.key === 'ArrowRight') apply(now - step, true);
     else return;
     event.preventDefault();
   });

@@ -99,7 +99,7 @@ body[data-edit-refined] #inline-text.inline-clean {
 body[data-edit-refined] #inline-text.inline-clean textarea {
   min-height: 0; padding: 1px 3px; border: 0; border-radius: 2px;
   outline: 1.5px dashed var(--accent, #0c8584); outline-offset: 2px;
-  line-height: 1.15; overflow: hidden; resize: none; white-space: pre; caret-color: currentColor;
+  line-height: 1.2; overflow: hidden; resize: none; white-space: pre; caret-color: currentColor;
   box-shadow: none;
 }
 body[data-edit-refined] #inline-text.inline-clean textarea:focus { outline: 1.5px dashed var(--accent, #0c8584); outline-offset: 2px; }
@@ -273,3 +273,189 @@ body[data-edit-refined] #inline-text.inline-clean small.line-read-note:not(:empt
   background: #fff4e0; color: #7a4a00; border: 1px solid #f1cf94; white-space: normal; width: max-content; max-width: min(460px, 80vw); line-height: 1.35;
 }
 :root[data-theme=dark] body[data-edit-refined] #inline-text.inline-clean small.line-read-note:not(:empty) { background: #3a2c12; color: #ffd58a; border-color: #6b5222; }
+
+/* Stage 1.46: tick, cross and dot buttons beside the text options (same look as B / I / U). */
+body[data-edit-refined] .symbol-picks { margin-left: 8px; vertical-align: middle; }
+body[data-edit-refined] .symbol-picks .fmt-toggle { font: 15px/1 "DejaVu Sans", "Segoe UI Symbol", sans-serif; }
+body[data-edit-tool='stamp'] .symbol-picks { display: none; }
+.existing-text-targets.symbol-on, .existing-text-targets.symbol-on > * { pointer-events: none !important; }
+.paper-wrap:has(.existing-text-targets.symbol-on) #paper { cursor: crosshair; }
+
+/* Stage 1.46: Repeat on pages dialog. */
+.repeat-dialog { width: min(430px, calc(100vw - 28px)); padding: 20px 22px; background: var(--surface, #fff); }
+.repeat-dialog h2 { margin: 0 0 6px; font-size: 1.15rem; }
+.repeat-dialog p { margin: 0 0 10px; line-height: 1.45; font-size: .92rem; }
+.repeat-dialog fieldset { border: 1px solid var(--line, #d5dede); border-radius: 10px; padding: 6px 14px 8px; margin: 0 0 10px; }
+.repeat-dialog legend { font-weight: 600; font-size: .85rem; padding: 0 4px; }
+.repeat-dialog form label { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.repeat-dialog .repeat-range input[type='text'] { width: 9.5em; padding: 5px 8px; border: 1px solid var(--line-input, #c9d3d3); border-radius: 6px; }
+.repeat-dialog .repeat-note { font-size: .82rem; opacity: .75; }
+.repeat-dialog .repeat-error { display: block; min-height: 1.1em; color: #b42318; font-size: .85rem; }
+.repeat-dialog .repeat-buttons { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.repeat-dialog .repeat-buttons span { flex: 1; }
+.repeat-dialog .repeat-buttons button { margin: 0; }
+.repeat-dialog .repeat-remove { background: transparent; color: #b42318; border: 1px solid #f0b4ae; box-shadow: none; }
+.repeat-dialog .repeat-cancel { background: transparent; color: var(--ink, #1b2626); border: 1px solid var(--line-input, #c9d3d3); box-shadow: none; }
+/* Stage 1.46: link areas show as a pale blue dashed box in the editor (invisible in the saved PDF). */
+.edit-object.link { outline: 1.5px dashed rgba(25, 113, 194, .85); outline-offset: -1px; }
+.edit-object.link.object-selected { outline-style: solid; }
+.link-dialog input[type='number'] { width: 5.5em; padding: 5px 8px; border: 1px solid var(--line-input, #c9d3d3); border-radius: 6px; }
+.link-dialog input[name='url'], .link-dialog input[name='email'] { flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid var(--line-input, #c9d3d3); border-radius: 6px; }
+
+/* ---------- Stage 1.46e: title on the left, Date, Form boxes column, resizable right column ---------- */
+@media (min-width: 761px) {
+  body[data-edit-refined] .edit-titlebar { grid-template-columns: auto minmax(0, 1fr) auto; }
+  body[data-edit-refined] .edit-filename {
+    display: flex; align-items: center; gap: 10px; justify-self: start; max-width: calc(100% - 24px); min-width: 0;
+    margin-left: 12px; padding-left: 20px; border-left: 1px solid var(--line, #dfe6e6); min-height: 28px; text-align: left;
+  }
+  body[data-edit-refined] .edit-shell .editor-body {
+    grid-template-columns: var(--edit-rail-width, 108px) minmax(0, 1fr) var(--edit-side-width, var(--edit-side-default, minmax(250px, 290px)));
+  }
+  body[data-edit-refined][data-fill-mode] .edit-shell .editor-body { --edit-side-default: min(420px, 32vw); }
+}
+@media (min-width: 761px) and (max-width: 1100px) {
+  body[data-edit-refined] .edit-shell .editor-body {
+    grid-template-columns: var(--edit-rail-width, 80px) minmax(0, 1fr) var(--edit-side-width, var(--edit-side-default, minmax(220px, 250px)));
+  }
+  body[data-edit-refined][data-fill-mode] .edit-shell .editor-body { --edit-side-default: 300px; }
+}
+body[data-edit-refined] .edit-filename-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body[data-edit-refined] .edit-mode-tag {
+  flex: none; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft, #e3f3f2); color: var(--accent-ink, #0a6b6a);
+  font-weight: 600; font-size: .8rem;
+}
+body[data-edit-refined] .edit-object-sidebar { position: relative; }
+body[data-edit-refined] .edit-side-resizer {
+  position: absolute; z-index: 6; top: 0; bottom: 0; left: -5px; width: 10px; cursor: col-resize; touch-action: none;
+}
+body[data-edit-refined] .edit-side-resizer::before {
+  content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 44px; margin-top: -22px;
+  border-radius: 3px; background: var(--accent, #0c8584); opacity: .35; transition: opacity .15s;
+}
+body[data-edit-refined] .edit-side-resizer:is(:hover, :focus-visible, .dragging)::before { opacity: .9; }
+body[data-edit-refined] .edit-side-resizer:focus-visible { outline: none; }
+body[data-edit-refined] .edit-side-tip { left: auto; right: 14px; }
+body[data-edit-refined] .edit-side-resizer:not(.resized):not(.dragging):is(:hover, :focus-visible) .edit-side-tip { display: block; }
+@media (max-width: 760px) { body[data-edit-refined] .edit-side-resizer { display: none; } }
+
+/* Date: one button for today's date plus a small menu for how it is written. */
+body[data-edit-refined] .date-pick-group { position: relative; display: inline-flex; margin-left: 8px; vertical-align: middle; border: 1px solid var(--line-input, #cfd9d9); border-radius: 8px; background: var(--surface, #fff); }
+body[data-edit-refined] .date-pick-group > button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 10px; border: 0; background: none; color: var(--ink, #1b2626);
+  font-size: .82rem; white-space: nowrap; cursor: pointer; border-radius: 0;
+}
+body[data-edit-refined] .date-pick-group > .date-more { padding: 0 8px; border-left: 1px solid var(--line-input, #cfd9d9); }
+body[data-edit-refined] .date-pick-group > .date-more::before {
+  content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: translateY(-2px) rotate(45deg);
+}
+body[data-edit-refined] .date-pick-group > button:hover { background: var(--accent-soft, #e3f3f2); }
+body[data-edit-refined] .date-pick[aria-pressed="true"] { background: var(--accent-soft, #e3f3f2); color: var(--accent-ink, #0a6b6a); box-shadow: inset 0 0 0 1px var(--accent, #0c8584); }
+body[data-edit-refined] .date-menu {
+  position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; display: grid; min-width: 100%; padding: 6px;
+  border: 1px solid var(--line, #dfe6e6); border-radius: 10px; background: var(--surface, #fff); box-shadow: 0 10px 28px #102b3d26;
+}
+body[data-edit-refined] .date-menu[hidden] { display: none; }
+body[data-edit-refined] .date-menu button {
+  padding: 7px 12px 7px 28px; border: 0; border-radius: 7px; background: none; color: var(--ink, #1b2626); text-align: left; white-space: nowrap; font-size: .85rem; position: relative;
+}
+body[data-edit-refined] .date-menu button:hover { background: var(--accent-soft, #e3f3f2); }
+body[data-edit-refined] .date-menu button[aria-checked="true"]::before { content: "✓"; position: absolute; left: 10px; color: var(--accent, #0c8584); }
+body[data-edit-tool='stamp'] .date-pick-group { display: none; }
+
+/* Form boxes column (fill mode). Orange marks the box being filled. */
+body[data-edit-refined] .edit-object-sidebar.with-fill-panel > #properties { flex: 0 0 auto; max-height: 40%; }
+body[data-edit-refined] .edit-object-sidebar.with-fill-panel > #properties:not(:has(input)) { display: none; }
+body[data-edit-refined] .fill-panel { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px 16px 10px; border-bottom: 1px solid var(--line, #dfe6e6); }
+body[data-edit-refined] .fill-panel h3 { margin: 0 0 4px; font-size: .95rem; }
+.fill-panel-intro, .fill-panel-note { margin: 0 0 10px; color: var(--ink-2, #5d6b6b); font-size: .8rem; line-height: 1.45; }
+.fill-panel-note { margin: 8px 0 0; }
+.fill-progress { height: 6px; border-radius: 3px; background: var(--line, #e3ecec); overflow: hidden; margin: 2px 0 10px; }
+.fill-progress b { display: block; height: 100%; width: 0; background: #F08A1C; transition: width .25s; }
+.fill-panel-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; font-size: .8rem; color: var(--ink-2, #5d6b6b); }
+.fill-show { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; position: relative; }
+.fill-show[hidden] { display: none; }
+.fill-show input { position: absolute; opacity: 0; width: 34px; height: 19px; right: 0; margin: 0; cursor: pointer; }
+.fill-switch { position: relative; width: 34px; height: 19px; border-radius: 10px; background: #c4cfcf; transition: background .15s; }
+.fill-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; transition: left .15s; }
+.fill-show input:checked + .fill-switch { background: var(--accent, #0c8584); }
+.fill-show input:checked + .fill-switch::after { left: 17px; }
+.fill-show input:focus-visible + .fill-switch { outline: 2px solid var(--accent, #0c8584); outline-offset: 2px; }
+.fill-list { display: grid; gap: 8px; }
+.fill-item { padding: 9px 10px 10px; border: 1px solid var(--line, #dfe6e6); border-radius: 10px; background: var(--surface, #fff); }
+.fill-item:hover { border-color: #f5b46d; }
+.fill-item.on { border-color: #F08A1C; box-shadow: 0 0 0 2px #f08a1c33; }
+.fill-item-top { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: .8rem; font-weight: 600; color: var(--ink, #1b2626); }
+.fill-item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fill-item-state { flex: none; font-weight: 400; color: var(--ink-2, #5d6b6b); }
+.fill-item-state.ok { color: var(--accent, #0c8584); font-weight: 700; }
+.fill-item-input {
+  display: block; width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid var(--line-input, #cfd9d9); border-radius: 7px;
+  background: var(--surface, #fff); color: var(--ink, #1b2626); font-size: .85rem;
+}
+.fill-item-input:focus { outline: none; border-color: #F08A1C; box-shadow: 0 0 0 2px #f08a1c33; }
+.fill-quick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 2fr); gap: 6px; margin-top: 7px; }
+.fill-quick button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 26px; padding: 0 6px; border: 1px solid var(--line-input, #cfd9d9);
+  border-radius: 7px; background: var(--surface, #fff); color: var(--ink, #1b2626); font-size: .78rem; cursor: pointer;
+}
+.fill-quick .fill-quick-symbol { font: 14px/1 "DejaVu Sans", "Segoe UI Symbol", sans-serif; }
+.fill-quick button:hover { background: var(--accent-soft, #e3f3f2); }
+.fill-quick .fill-quick-symbol[aria-pressed="true"] { border-color: var(--accent, #0c8584); background: var(--accent-soft, #e3f3f2); color: var(--accent-ink, #0a6b6a); }
+
+/* Outlines on the page: screen only, never part of the PDF. */
+.fill-outlines { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.fill-outline { position: absolute; box-sizing: border-box; border-radius: 2px; }
+.fill-outline.show:not(.done) { border: 1.5px dashed #0c858480; background: #0c858408; }
+.fill-outlines .fill-outline.hover { border: 2px solid #f5b46d; background: #f08a1c0d; }
+.fill-outlines .fill-outline.on { border: 2px solid #F08A1C; background: #f08a1c10; box-shadow: 0 0 0 2px #f08a1c26; }
+:root[data-theme=dark] .fill-item, :root[data-theme=dark] .fill-quick button, :root[data-theme=dark] .fill-item-input { background: var(--surface); }
+
+/* Stage 1.46e: every control in the options row is the same height, so they line up. */
+body[data-edit-refined] .edit-options { align-items: center; }
+body[data-edit-refined] .edit-options :is(select, input[type="number"], .inline-format-size) { height: 32px !important; box-sizing: border-box; }
+body[data-edit-refined] .edit-options .fmt-group .fmt-toggle { height: 30px; }
+body[data-edit-refined] .edit-options .swatch-button { height: 32px; min-height: 32px; box-sizing: border-box; }
+body[data-edit-refined] .edit-options .date-pick-group > button { min-height: 30px; height: 30px; }
+body[data-edit-refined] .edit-options .placement-options { align-items: center; gap: 6px; }
+body[data-edit-refined] .edit-options :is(#font-fields, .fill-marks) { display: inline-flex; align-items: center; gap: 6px; }
+body[data-edit-refined] .edit-options .fill-marks { flex-wrap: nowrap; margin-left: 2px; }
+body[data-edit-refined] .edit-options .fill-marks :is(.symbol-picks, .date-pick-group) { margin-left: 0; }
+body[data-edit-refined] .edit-options .grid-options :is(button, select) { height: 32px; box-sizing: border-box; }
+body[data-edit-refined] .edit-options .gridlines { height: 32px; box-sizing: border-box; }
+body[data-edit-refined] .edit-options .gridlines button { height: 30px; }
+body[data-edit-tool='stamp'] .fill-marks { display: inline-flex !important; }
+
+/* Stage 1.46f: real form fields typed into on the page (screen only; the answers are saved into the fields). */
+.fill-fields { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.fill-field {
+  position: absolute; box-sizing: border-box; margin: 0; padding: 0 calc(var(--k, 1) * 2px); border: 1px solid transparent; border-radius: 2px;
+  background: transparent; color: #111; font-family: Helvetica, Arial, sans-serif; line-height: 1.15; pointer-events: auto; outline: none;
+}
+textarea.fill-field { resize: none; padding-top: calc(var(--k, 1) * 2px); overflow: hidden; }
+select.fill-field { padding: 0; appearance: auto; }
+.fill-field.cover { background: #fff; border-color: #0c858455; }
+.fill-field:hover { border-color: #f5b46d; }
+.fill-field.hover { border: 2px solid #f5b46d; }
+.fill-field:focus, .fill-field.on { border: 2px solid #F08A1C; box-shadow: 0 0 0 2px #f08a1c33; }
+.fill-field-check[aria-pressed="false"].cover, .fill-field-radio[aria-pressed="false"].cover { background: #fff; }
+.fill-field-check, .fill-field-radio { display: grid; place-items: center; padding: 0; cursor: pointer; font-family: "DejaVu Sans", "Segoe UI Symbol", sans-serif; line-height: 1; }
+.fill-field-radio { border-radius: 50%; }
+.fill-outline.field { display: none; }
+.fill-item-input:is(textarea) { resize: vertical; font-family: inherit; }
+.fill-item-toggle {
+  width: 100%; min-height: 32px; border: 1px solid var(--line-input, #cfd9d9); border-radius: 7px; background: var(--surface, #fff);
+  color: var(--ink-2, #5d6b6b); font-size: .85rem; cursor: pointer; text-align: left; padding: 0 10px;
+}
+.fill-item-toggle[aria-pressed="true"] { border-color: var(--accent, #0c8584); background: var(--accent-soft, #e3f3f2); color: var(--accent-ink, #0a6b6a); font-weight: 600; }
+.fill-item-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.fill-item-choices button {
+  min-height: 30px; padding: 0 12px; border: 1px solid var(--line-input, #cfd9d9); border-radius: 999px; background: var(--surface, #fff);
+  color: var(--ink, #1b2626); font-size: .82rem; cursor: pointer;
+}
+.fill-item-choices button[aria-checked="true"] { border-color: #F08A1C; background: #fff3e6; color: #8a4a00; font-weight: 600; }
+.fill-item-toggle:focus-visible, .fill-item-choices button:focus-visible { outline: 2px solid #F08A1C; outline-offset: 1px; }
+.fill-quick-field { grid-template-columns: minmax(0, 1fr); }
+.fill-lock { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; font-size: .8rem; color: var(--ink-2, #5d6b6b); line-height: 1.4; cursor: pointer; }
+.fill-lock[hidden] { display: none; }
+.fill-lock input { margin-top: 2px; accent-color: var(--accent, #0c8584); }

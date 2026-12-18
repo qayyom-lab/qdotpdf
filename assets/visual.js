@@ -1,14 +1,14 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-44';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-46d';
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-44b';
 import { sendToSplit } from './split-handoff.js';
-import { moreTools, sendToTool } from './continue-handoff.js?v=2';
-import { createWorkLayout } from './work-layout.js?v=stage-1-39b';
+import { moreTools, sendToTool } from './continue-handoff.js?v=3';
+import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-46e';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44c';
 import { readLineFromPage } from './line-reader.js?v=stage-1-44';
-import { drawMark } from './mark-draw.js?v=stage-1-44b';
+import { drawMark } from './mark-draw.js?v=stage-1-46d';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-37';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-23b';
@@ -16,11 +16,15 @@ import { removeTextInRegions, textRemains } from './text-removal.js';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-44';
-import { createRichEntry } from './rich-entry.js?v=stage-1-44';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-46g';
+import { createRichEntry } from './rich-entry.js?v=stage-1-46';
 import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-44';
-import { icon } from './icons.js?v=stage-1-37';
+import { icon } from './icons.js?v=stage-1-46e';
 import { attachPen } from './pen-stroke.js?v=stage-1-37';
+import { readLines, boxAt, allCells } from './page-boxes.js?v=stage-1-46e';
+import { createFillPanel } from './fill-panel.js?v=stage-1-46j';
+import * as formModel from './fill-forms-model.js?v=stage-1-46f';
+import { addLinkAnnot, remapLinks, linkUrl } from './link-annots.js?v=stage-1-46';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
 
 const $ = id => document.getElementById(id);
@@ -49,6 +53,12 @@ let listView = false, selectionAnchor;
 let armed = false, viewport, drag, leaving = false, guard = false;
 let selectedObject = -1;
 let editTool = 'select';
+const fillMode = document.body.hasAttribute('data-edit-refined') && new URLSearchParams(location.search).has('fill');
+let pendingSymbol = ''; // Stage 1.46: tick, cross or dot waiting for a page click
+let fillTarget; // Stage 1.46: the box being typed into in fill mode
+let fillActiveKey = '', pendingFillKey = '';
+let formState = null; // Stage 1.46f: the real form fields of the PDF opened in fill mode // Stage 1.46e: which listed box the open text box belongs to
+if (fillMode) document.body.dataset.fillMode = '';
 // Stage 1.27 Edit PDF refinements (edit-pdf.html only).
 const refined = document.body.hasAttribute('data-edit-refined');
 let sourceCount = 0;
@@ -163,7 +173,8 @@ document.addEventListener('keydown', event => {
   overflow.open = false;
   overflow.firstElementChild.focus();
 });
-const dirty = () => revision !== saved;
+let formRevision = 0, formSaved = 0; // Stage 1.46f: answers typed into real form fields
+const dirty = () => revision !== saved || formRevision !== formSaved;
 const selectedPages = () => pages.filter(page => selection.has(page.id));
 const snapshot = () => ({ pages, selection: new Set(selection), active, firstName, revision });
 function restore(state) {
@@ -333,7 +344,16 @@ async function add(files, after) {
   } else rememberStart();
   await render();
   status(pages.length + ' pages loaded.');
+  // Stage 1.46: opened from Fill PDF Forms (no fill-in fields): start ready to type into the boxes.
+  if (fillMode && !fillStarted && mode === 'workspace') {
+    fillStarted = true;
+    if (await loadFormFields(pages[0]?.source)) { delete paper.dataset.page; await render(); fillPanel?.refresh(); }
+    if (editTool !== 'text') chooseEditTool('text');
+    $('editor-hint').textContent = 'Fill mode: this PDF has no fill-in fields, so click inside any box or on a line to type. Tab moves to the next empty box.';
+    status('Fill mode: click inside any box or on a line to type.', true);
+  }
 }
+let fillStarted = false;
 function rememberStart() {
   startingPages ??= { pages, firstName, active };
 }
@@ -375,6 +395,17 @@ async function output(list, options = {}) {
     ? await PDFLib.PDFDocument.load(await original.doc.save(), { updateMetadata: false })
     : await PDFLib.PDFDocument.create();
   const copies = new Map();
+  // Stage 1.46f: answers typed into real form fields go into those fields. When the pages are kept as they
+  // are, the fields stay fillable (unless "lock answers" is on); otherwise the answers are fixed onto the page.
+  const edits = formEdits();
+  const formSource = edits.length && list.some(page => page.source === formState.source) ? formState.source : null;
+  let filledDoc;
+  if (formSource && preserve) {
+    await formModel.applyEdits(document, edits);
+    if (formState.flatten) document.getForm().flatten({ updateFieldAppearances: false });
+  } else if (formSource) {
+    filledDoc = await filledFormCopy(edits);
+  }
   if (!preserve) {
     const bySource = new Map();
     for (const page of list) {
@@ -391,7 +422,7 @@ async function output(list, options = {}) {
         await stageYield();
         checkStageCancel(job);
       }
-      const imported = await document.copyPages(source.doc, group.map(page => page.index));
+      const imported = await document.copyPages(source === formSource ? filledDoc : source.doc, group.map(page => page.index));
       group.forEach((page, index) => copies.set(page, imported[index]));
       copied += group.length;
       checkStageCancel(job);
@@ -463,6 +494,22 @@ async function output(list, options = {}) {
     };
     for (const mark of page.marks) await drawMark(document, target, mark, fonts, getBlurSource);
   }
+  // Stage 1.46: links made in Edit PDF become real PDF links; "go to page" links follow their page.
+  const outputRef = new Map(list.map((page, index) => [page.id, targets[index].ref]));
+  for (const [index, page] of list.entries()) {
+    if (flatten.has(index)) continue;
+    for (const mark of page.marks) if (mark.type === 'link') addLinkAnnot(PDFLib, document, targets[index], mark, id => outputRef.get(id));
+  }
+  // Links that were already in the PDF keep pointing at the right page after pages move or are removed.
+  let relinked = false;
+  if (!preserve) {
+    try {
+      const entries = list.map((page, index) => page.source && !flatten.has(index)
+        ? { sourceDoc: page.source === formSource ? filledDoc : page.source.doc, sourcePage: (page.source === formSource ? filledDoc : page.source.doc).getPage(page.index), target: targets[index], doc: document } : null).filter(Boolean);
+      const ids = new Map();
+      relinked = remapLinks(PDFLib, entries, (doc, ref) => { if (!ids.has(doc)) ids.set(doc, ids.size); return ids.get(doc) + ':' + ref.toString(); });
+    } catch { /* links stay as they were copied */ }
+  }
   if (flatten.size) {
     const pages = [...flatten].map(index => index + 1).join(', ');
     const message = flatten.size === 1
@@ -504,10 +551,11 @@ async function output(list, options = {}) {
     }
   }
   // Replaced or flattened content must not stay in the file as an unused object.
-  if (options.removal) dropUnreferenced(PDFLib, document);
+  if (options.removal || relinked) dropUnreferenced(PDFLib, document);
   checkStageCancel(job);
   job?.set('Writing the PDF file…');
-  return document.save();
+  // Untouched form fields keep their own look (pdf-lib would otherwise redraw every field).
+  return document.save({ updateFieldAppearances: false });
 }
 async function paint(page, canvas, width) {
   let temp;
@@ -1899,6 +1947,7 @@ const selectHint = () => refined
 let quickText = false;
 function chooseEditTool(tool) {
   quickText = false;
+  if (pendingSymbol && !(tool === 'text' && editTool !== 'text')) { pendingSymbol = ''; showSymbol(); }
   if (pagePen) pagePen.cancel();
   const changingBlur = tool === 'blur' || editTool === 'blur';
   $('status').dataset.important = 'false';
@@ -1949,6 +1998,112 @@ const setupToggles = createFormatToggles({
 setupToggles.state = () => ({ bold: /bold/i.test($('font-style').value), italic: /italic/i.test($('font-style').value),
   underline: $('font-underline').checked, strike: $('font-strike').checked });
 $('fmt-buttons').replaceWith(setupToggles.element);
+
+// Stage 1.46: quick symbols for ticking boxes on forms. Pick one, then click the page as often as needed.
+const SYMBOLS = [['✓', 'Tick'], ['✕', 'Cross'], ['●', 'Dot']];
+const symbolPicks = document.createElement('span');
+symbolPicks.className = 'fmt-group symbol-picks';
+symbolPicks.setAttribute('role', 'group');
+symbolPicks.setAttribute('aria-label', 'Symbols');
+function showSymbol() {
+  // While a symbol is picked, a click on existing words places the symbol instead of opening that line for editing.
+  textLayer.classList.toggle('symbol-on', Boolean(pendingSymbol));
+  for (const pick of symbolPicks.querySelectorAll('button')) pick.setAttribute('aria-pressed', String(pick.dataset.symbol === pendingSymbol));
+  datePick?.setAttribute('aria-pressed', String(pendingSymbol === DATE_PICK));
+  if (pendingSymbol === DATE_PICK) $('editor-hint').textContent = fillMode ? 'Click inside a box (or anywhere on the page) to put the date there.' : 'Click the page to put the date there.';
+  else if (pendingSymbol) $('editor-hint').textContent = 'Click the page to place the symbol. Click it again in the bar to stop.';
+}
+for (const [symbol, name] of SYMBOLS) {
+  const pick = document.createElement('button');
+  pick.type = 'button';
+  pick.className = 'fmt-toggle';
+  pick.dataset.symbol = symbol;
+  pick.textContent = symbol;
+  pick.title = name + ': pick it, then click the page';
+  pick.setAttribute('aria-label', name);
+  pick.onclick = () => {
+    pendingSymbol = pendingSymbol === symbol ? '' : symbol;
+    if (pendingSymbol && editTool !== 'text') chooseEditTool('text');
+    showSymbol();
+  };
+  symbolPicks.append(pick);
+}
+if (refined) $('font-fields').append(symbolPicks);
+
+// Stage 1.46e: Date. Puts today's date as plain text (no border, unlike a stamp) that can be moved and edited.
+// Day-month-year with dashes by default; the small menu offers other ways to write it and remembers the choice.
+const DATE_PICK = '\u0000date';
+const DATE_KEY = 'qdotpdf-date-format';
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DATE_FORMATS = {
+  'dd-mm-yyyy': (d, m, y) => d + '-' + m + '-' + y,
+  'dd/mm/yyyy': (d, m, y) => d + '/' + m + '/' + y,
+  'd mon yyyy': (d, m, y) => Number(d) + ' ' + MONTHS[m - 1] + ' ' + y,
+  'yyyy-mm-dd': (d, m, y) => y + '-' + m + '-' + d
+};
+let dateFormat = 'dd-mm-yyyy';
+try { if (DATE_FORMATS[localStorage.getItem(DATE_KEY)]) dateFormat = localStorage.getItem(DATE_KEY); } catch {}
+function todayText(format = dateFormat) {
+  const now = new Date();
+  return DATE_FORMATS[format](String(now.getDate()).padStart(2, '0'), String(now.getMonth() + 1).padStart(2, '0'), now.getFullYear());
+}
+let datePick;
+if (refined) {
+  const group = document.createElement('span');
+  group.className = 'date-pick-group';
+  datePick = document.createElement('button');
+  datePick.type = 'button';
+  datePick.className = 'date-pick';
+  datePick.title = "Today's date: pick it, then click the page or a box";
+  const label = () => { datePick.innerHTML = icon('calendar', 16) + '<span>Date: ' + todayText() + '</span>'; };
+  label();
+  datePick.onclick = () => {
+    pendingSymbol = pendingSymbol === DATE_PICK ? '' : DATE_PICK;
+    if (pendingSymbol && editTool !== 'text') chooseEditTool('text');
+    showSymbol();
+  };
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'date-more';
+  more.setAttribute('aria-label', 'Date style');
+  more.setAttribute('aria-haspopup', 'menu');
+  more.setAttribute('aria-expanded', 'false');
+  more.title = 'How the date is written';
+  const menu = document.createElement('div');
+  menu.className = 'date-menu';
+  menu.setAttribute('role', 'menu');
+  menu.hidden = true;
+  const close = () => { menu.hidden = true; more.setAttribute('aria-expanded', 'false'); };
+  for (const format of Object.keys(DATE_FORMATS)) {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.setAttribute('role', 'menuitemradio');
+    option.dataset.format = format;
+    option.textContent = todayText(format);
+    option.onclick = () => {
+      dateFormat = format;
+      try { localStorage.setItem(DATE_KEY, format); } catch {}
+      label();
+      close();
+      for (const item of menu.children) item.setAttribute('aria-checked', String(item.dataset.format === dateFormat));
+      pendingSymbol = DATE_PICK;
+      if (editTool !== 'text') chooseEditTool('text');
+      showSymbol();
+    };
+    option.setAttribute('aria-checked', String(format === dateFormat));
+    menu.append(option);
+  }
+  more.onclick = () => {
+    menu.hidden = !menu.hidden;
+    more.setAttribute('aria-expanded', String(!menu.hidden));
+    if (!menu.hidden) for (const option of menu.children) option.textContent = todayText(option.dataset.format);
+  };
+  document.addEventListener('pointerdown', event => { if (!menu.hidden && !group.contains(event.target)) close(); });
+  menu.addEventListener('keydown', event => { if (event.key === 'Escape') { close(); more.focus(); } });
+  group.append(datePick, more, menu);
+  symbolPicks.after(group);
+}
+showSymbol();
 
 // Gridlines: Off / Fine / Medium / Large. Showing the lines also turns snapping on.
 const gridlines = document.createElement('div');
@@ -2090,7 +2245,7 @@ async function listedObjectAction(action, entry) {
       const page = pages.find(page => page.id === entry.pageId);
       if (!page || page.marks[entry.index] !== entry.mark) return;
       const marks = page.marks.slice();
-      marks.splice(entry.index + 1,0,{...entry.mark,x:entry.mark.x+8,y:entry.mark.y-8});
+      marks.splice(entry.index + 1,0,{...entry.mark,x:entry.mark.x+8,y:entry.mark.y-8,repeat:undefined});
       change(pages.map(item => item === page ? {...item,marks} : item));
       objectPicks.clear();
       objectPickAnchor = null;
@@ -2124,7 +2279,9 @@ const objectEditor = createObjectEditor({
         $('editor-hint').textContent = selectHint();
       }
     // Stage 1.37: with Sign, Stamp, Image or Add Text on, objects already on the page can still be moved and resized.
-    }, placing: armed && !(refined && ['signature', 'stamp', 'image', 'text'].includes(editTool)), useGrid: $('snap-grid').checked, gridStep: Number($('grid-size').value) || 20 }),
+    }, repeat: pages.length > 1 ? index => openRepeat(index) : undefined,
+    linkFor: refined ? index => linkFor(index) : undefined,
+    placing: armed && !(refined && ['signature', 'stamp', 'image', 'text'].includes(editTool)), useGrid: $('snap-grid').checked, gridStep: Number($('grid-size').value) || 20 }),
   commit(marks, index, keepProperties) {
     if (busy || mode !== 'workspace') return;
     const page = activePage();
@@ -2247,6 +2404,9 @@ async function renderEditor(jump = false) {
         select:selectListedObject, action:listedObjectAction, remove:removeListedObjects
       });
     } catch { /* Existing canvas and property controls remain usable. */ }
+    const sidebar = $('properties').parentElement;
+    if (refined && sidebar?.classList.contains('edit-object-sidebar')) sidebar.prepend(sideResizer($('editor').querySelector('.editor-body'), fillMode));
+    startFillPanel();
   }
   const changedPage = page.id !== continuousActiveId;
   if (changedPage) $('inline-text').hidden = true;
@@ -2342,7 +2502,7 @@ function editorFields() {
   $('fill-field').hidden = !inList(type, 'rectangle', 'ellipse');
   $('stroke-field').hidden = !(inList(type, 'line', 'arrow') || (inList(type, 'rectangle', 'ellipse') && $('shape-fill').value === 'outline'));
   $('opacity-field').hidden = !inList(type, 'rectangle', 'ellipse', 'line', 'arrow', 'highlight');
-  $('color').hidden = inList(type, 'image', 'signature', 'blur');
+  $('color').hidden = inList(type, 'image', 'signature', 'blur', 'link');
   $('arm').textContent = type === 'text' ? 'Add text on page' : 'Place on page';
   $('editor-hint').textContent = {
     select: selectHint(),
@@ -2356,7 +2516,8 @@ function editorFields() {
     rectangle: 'Drag to draw a rectangle.',
     ellipse: 'Drag to draw an ellipse.',
     line: 'Drag to draw a line. Hold Shift on the object to snap its angle.',
-    arrow: 'Drag from the tail to the point of the arrow.'
+    arrow: 'Drag from the tail to the point of the arrow.',
+    link: 'Drag over the words or area that should open the link.'
   }[type] || 'Click the page to place the object.';
   if (type === 'blur') $('editor-hint').replaceChildren('Drag a rectangle to blur an area.', blurWarning());
   document.body.dataset.editTool = editTool;
@@ -2490,9 +2651,11 @@ if (refined) {
   inlineText.onlayout = autosize;
   inlineText.classList.add('inline-clean');
   const tip = inlineText.querySelector('.inline-actions span');
-  if (tip) tip.textContent = 'Select words to style just them · Enter or click outside to apply · Esc to cancel · Shift+Enter for a new line';
+  if (tip) tip.textContent = 'Select words to style just them · Enter for a new line · Click outside or Ctrl+Enter to apply · Esc to cancel';
 }
 function openInline({ left, top, width = 0, height = 0, value = '', title = 'Apply', handler, format, locate }) {
+  fillActiveKey = pendingFillKey;
+  pendingFillKey = '';
   inlineHandler = handler;
   inlineOriginal = value;
   inlineTitle = title;
@@ -2537,6 +2700,9 @@ paper.onclick = event => {
   const top = (event.clientY - rect.top) / rect.height;
   const point = viewport.convertToPdfPoint(left * viewport.width, top * viewport.height);
   if ($('tool').value === 'text') {
+    if (refined && pendingSymbol === DATE_PICK) { task(() => placeDate(point)); return; }
+    if (refined && pendingSymbol) { task(() => placeSymbol(point, pendingSymbol)); return; }
+    if (refined && fillMode) { openFillText(left, top, rect, point); return; }
     if (refined) { openNewText(left, top, rect, point); return; }
     openInline({
       left: left * rect.width, top: top * rect.height, title: 'Add',
@@ -2661,6 +2827,7 @@ async function openNewText(left, top, rect, point) {
 }
 function cancelInlineText() {
   inlineText.hidden = true;
+  fillTarget = undefined;
   // A double-click that ends with nothing typed leaves nothing behind and goes back to normal mode.
   if (quickText) chooseEditTool('select');
   const tool = document.querySelector('.edit-tool-row button[aria-pressed="true"]');
@@ -2746,9 +2913,9 @@ if (refined) {
     if (inlineText.hidden || event.button > 0) return;
     const target = event.target;
     if (!(target instanceof Element) || inlineText.contains(target)
-      || target.closest('.inline-text-format, .palette, dialog')) return;
+      || target.closest('.inline-text-format, .palette, dialog, .fill-panel')) return;
     // A click on the page only applies the text; it does not also start a new text box.
-    if (target.closest('.document-scroll')) {
+    if (target.closest('.document-scroll') && !target.closest('.fill-fields')) {
       event.preventDefault();
       event.stopPropagation();
       swallowClick = true;
@@ -2764,10 +2931,19 @@ if (refined) {
   }, true);
 }
 inlineText.onkeydown = event => {
+  // Stage 1.46 fill mode: Tab applies this box and moves to the next empty one.
+  if (event.key === 'Tab' && !event.shiftKey && fillTarget && event.target === textEntry) {
+    event.preventDefault();
+    fillTarget.next = true;
+    if (textEntry.value.trim()) inlineText.requestSubmit();
+    else { const from = fillTarget; cancelInlineText(); openNextCell(from); }
+    return;
+  }
   if (event.key === 'Escape') {
     event.preventDefault();
     cancelInlineText();
-  } else if (event.key === 'Enter' && !event.shiftKey && event.target === textEntry) {
+  } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && event.target === textEntry) {
+    // Stage 1.46: plain Enter makes a new line; Ctrl+Enter (Cmd+Enter on a Mac) or a click outside applies.
     event.preventDefault();
     inlineText.requestSubmit();
   }
@@ -2789,14 +2965,17 @@ async function readImage(file) {
   const img = await (png ? probe.embedPng(bytes) : probe.embedJpg(bytes));
   return { bytes, png, ratio: img.height / img.width, pxWidth: img.width };
 }
-const drawTools = ['highlight', 'rectangle', 'whiteout', 'ellipse', 'line', 'arrow', 'blur'];
-const shapeSizes = { rectangle: [120, 60], ellipse: [120, 60], highlight: [150, 16], whiteout: [120, 24], line: [120, 0], arrow: [120, 0] };
+const drawTools = ['highlight', 'rectangle', 'whiteout', 'ellipse', 'line', 'arrow', 'blur', 'link'];
+const shapeSizes = { rectangle: [120, 60], ellipse: [120, 60], highlight: [150, 16], whiteout: [120, 24], line: [120, 0], arrow: [120, 0], link: [140, 18] };
+const LINK_TINT = [0.098, 0.443, 0.761];
 function styled(type, page) {
   const mark = { type, rotation: page.rotation, color: parseColor($('color').value) };
   const stroke = Number($('stroke').value) || 2;
   if (type === 'rectangle' || type === 'ellipse') Object.assign(mark, { fill: $('shape-fill').value !== 'outline', stroke });
   if (type === 'line' || type === 'arrow') mark.size = stroke;
   if (type === 'blur') mark.strength = DEFAULT_BLUR;
+  // Stage 1.46: a link is an invisible clickable area in the PDF; in the editor it shows as a pale blue box.
+  if (type === 'link') return { ...mark, color: LINK_TINT, opacity: 0.16, fill: true };
   if (type !== 'whiteout' && type !== 'blur') mark.opacity = Math.min(1, Math.max(0.05, Number($('opacity').value) / 100 || 1));
   return mark;
 }
@@ -2891,6 +3070,7 @@ async function addMark(page, mark) {
     : 'Added. Drag it, use the handles, or edit it in Properties.';
   await render();
   focusAfterTask = $('object-layer').children[selectedObject];
+  if (mark.type === 'link' && !mark.link) { const at = selectedObject; setTimeout(() => openLinkDialog(at, true), 0); }
 }
 function newTextStyle() {
   return { fontFamily: $('font-family').value, fontStyle: $('font-style').value,
@@ -2913,6 +3093,677 @@ async function placeMark([x, y], text, style) {
     document.dispatchEvent(new CustomEvent('qdot-style', { detail: { type, color: style.color } }));
   }
   await addMark(page, mark);
+}
+// Stage 1.46: a tick, cross or dot is centred on the click, in a font that has these shapes, at the current text size and colour.
+async function placeSymbol([x, y], symbol, fixedSize) {
+  const page = activePage();
+  if (!page) return;
+  const size = fixedSize || Number($('size').value) || DEFAULT_TEXT_SIZE;
+  const mark = { type: 'text', x, y, rotation: page.rotation, fontFamily: 'DejaVu Sans', fontStyle: 'regular',
+    underline: false, strike: false, size, color: parseColor($('color').value), text: symbol };
+  mark.textWidth = await validateText(symbol, size, objectFont(mark), mark);
+  const turn = mark.rotation * Math.PI / 180, dx = mark.textWidth / 2, dy = size * 0.36;
+  mark.x = x - (dx * Math.cos(turn) - dy * Math.sin(turn));
+  mark.y = y - (dx * Math.sin(turn) + dy * Math.cos(turn));
+  // Unlike other objects, the symbol stays picked, so several boxes can be ticked one after another.
+  const current = pages.find(item => item.id === page.id) || page;
+  change(pages.map(item => item === current ? { ...current, marks: [...current.marks, mark] } : item));
+  selectedObject = -1;
+  await render();
+  showSymbol();
+}
+
+// Stage 1.46: fill mode (from Fill PDF Forms, for PDFs with no form fields). A click inside a drawn box,
+// table cell or on a blank line puts the text neatly inside it: left edge with a small margin, centred top
+// to bottom, and made smaller if it would not fit. Tab moves on to the next empty box.
+const lineCache = new Map();
+async function pageLines(page) {
+  if (!page.source) return null;
+  const key = page.source.number + ':' + page.index + ':' + page.rotation;
+  if (!lineCache.has(key)) {
+    lineCache.set(key, (async () => {
+      const sheet = await page.source.pdf.getPage(page.index + 1);
+      return readLines(sheet, sheet.getViewport({ scale: 1, rotation: page.rotation }));
+    })().catch(() => null));
+  }
+  return lineCache.get(key);
+}
+const cellPad = box => Math.min(4, Math.max(1.5, (box.right - box.left) * 0.04));
+async function openFillText(left, top, rect, point) {
+  const page = activePage();
+  if (!page || !inlineText.hidden) return;
+  const view = await baseView(page);
+  const lines = await pageLines(page);
+  const [vx, vy] = view.convertToViewportPoint(...point);
+  const box = lines && boxAt(lines, vx, vy);
+  if (activePage() !== page || !inlineText.hidden) return;
+  if (!box) { openNewText(left, top, rect, point); return; }
+  await openFillBox(page, view, box, vx);
+}
+async function openFillBox(page, view, box, clickX) {
+  const preferred = docText?.size ?? (await nearbyTextSize(page, view.convertToPdfPoint((box.left + (box.right ?? box.left)) / 2, box.top ?? box.y))) ?? DEFAULT_TEXT_SIZE;
+  let size = preferred, x, y;
+  if (box.kind === 'cell') {
+    const height = box.bottom - box.top;
+    size = Math.max(4, Math.min(preferred, (height - 2) / 0.95));
+    x = box.left + cellPad(box);
+    y = box.top + height / 2 + size * 0.35;
+  } else {
+    x = clickX - box.left < 20 ? box.left + 2 : clickX;
+    y = box.y - Math.max(2, size * 0.22);
+  }
+  const point = view.convertToPdfPoint(x, y);
+  const start = { ...textFields(), ...(docText || {}), size };
+  fillTarget = { page, box, view };
+  const target = fillTarget;
+  if (box.kind === 'cell') pendingFillKey = boxKey(box);
+  const current = viewport.convertToViewportPoint(...point);
+  openInline({
+    left: current[0] * paper.clientWidth / viewport.width, top: current[1] * paper.clientHeight / viewport.height, title: 'Add',
+    format: { ...start, color: parseColor($('color').value), type: 'text' },
+    locate: () => {
+      const [px, py] = viewport.convertToViewportPoint(...point);
+      const lift = (inlineFormatting.styling()?.size || size) * viewport.scale * paper.clientWidth / viewport.width * 0.95;
+      return { left: px * paper.clientWidth / viewport.width, top: py * paper.clientHeight / viewport.height - lift, width: 0 };
+    },
+    handler: async (value, style) => {
+      // The look (font, bold, colour) is remembered for the next box; the size that was squeezed to fit is not.
+      if (style) rememberDocText({ ...style, size: undefined });
+      await placeInBox(target, point, value, style, size);
+      if (target.next) setTimeout(() => openNextCell(target), 0);
+    }
+  });
+  $('editor-hint').textContent = box.kind === 'cell'
+    ? 'Type, then click outside or press Tab for the next box. Long text gets smaller to fit the box.'
+    : 'Type on the line, then click outside or press Tab for the next box.';
+}
+async function placeInBox(target, point, text, style, size) {
+  const { page, box, view } = target;
+  const current = pages.find(item => item.id === page.id);
+  if (!current) return;
+  const chosen = style?.size ?? size;
+  const mark = { x: point[0], y: point[1], type: 'text', rotation: current.rotation, ...newTextStyle(), ...style,
+    size: chosen, color: style?.color ?? parseColor($('color').value), text };
+  if (!mark.spans) delete mark.spans;
+  let width = await validateText(text, chosen, objectFont(mark), mark);
+  let count = String(text).split(/\r?\n/).length;
+  let final = chosen, x, y;
+  if (box.kind === 'cell') {
+    const pad = cellPad(box), roomX = box.right - box.left - pad * 2, roomY = box.bottom - box.top - 2;
+    const fits = (lines, wide, at) => wide * at <= roomX + 0.01 && (0.95 + (lines - 1) * 1.2) * at <= roomY + 0.01;
+    if (!fits(count, width / chosen, chosen)) {
+      // Too big for the box: first try wrapping onto more lines (plain text only), then make the letters smaller.
+      const wrapped = mark.spans ? null : await wrapToFit(text, objectFont(mark), chosen, roomX, roomY);
+      if (wrapped) { mark.text = text = wrapped.text; final = wrapped.size; width = wrapped.width * final; count = wrapped.lines; }
+      else {
+        if (width > roomX) final = final * roomX / width;
+        if ((0.95 + (count - 1) * 1.2) * final > roomY) final = roomY / (0.95 + (count - 1) * 1.2);
+        width = width * final / chosen;
+      }
+      final = Math.max(4, Math.floor(final * 10) / 10);
+      width = Math.min(width, roomX);
+    }
+    const block = (0.7 + (count - 1) * 1.2) * final;
+    x = box.left + pad;
+    y = box.top + (box.bottom - box.top - block) / 2 + 0.7 * final;
+  } else {
+    [x, y] = view.convertToViewportPoint(...point);
+  }
+  mark.size = final;
+  mark.textWidth = box.kind === 'cell' ? await validateText(mark.text, final, objectFont(mark), mark) : width;
+  [mark.x, mark.y] = view.convertToPdfPoint(x, y);
+  inlineText.hidden = true;
+  change(pages.map(item => item === current ? { ...current, marks: [...current.marks, mark] } : item));
+  selectedObject = -1;
+  await render();
+  if (final < chosen - 0.05) $('editor-hint').textContent = 'Made smaller (' + final + ' pt) to fit the box.';
+}
+// Finds the largest size (down to 5 pt) at which the words, wrapped onto lines, fit the box.
+async function wrapToFit(text, fontName, start, roomX, roomY) {
+  const probe = await PDFLib.PDFDocument.create();
+  const fonts = new Map();
+  const fontFor = async name => { if (!fonts.has(name)) fonts.set(name, await embedPdfFont(probe, name)); return fonts.get(name); };
+  const measured = new Map();
+  const unit = async piece => {
+    if (!measured.has(piece)) {
+      let width = 0;
+      for (const part of await splitByFont(piece, await fontFor(fontName), () => fontFor(fallbackFontName(fontName)).catch(() => null))) width += part.font.widthOfTextAtSize(part.t, 1);
+      measured.set(piece, width);
+    }
+    return measured.get(piece);
+  };
+  const paragraphs = String(text).split(/\r?\n/);
+  for (let size = start; size >= 5; size = Math.round((size - 0.25) * 100) / 100) {
+    const lines = [];
+    let widest = 0, ok = true;
+    for (const paragraph of paragraphs) {
+      let line = '';
+      for (const word of paragraph.split(/ +/)) {
+        const tryLine = line ? line + ' ' + word : word;
+        if (!line || (await unit(tryLine)) * size <= roomX) { line = tryLine; continue; }
+        lines.push(line); line = word;
+      }
+      lines.push(line);
+    }
+    for (const line of lines) { const w = await unit(line); widest = Math.max(widest, w); if (w * size > roomX + 0.01) ok = false; }
+    if (ok && (0.95 + (lines.length - 1) * 1.2) * size <= roomY + 0.01) return { text: lines.join('\n'), size, width: widest, lines: lines.length };
+  }
+  return null;
+}
+async function openNextCell(from) {
+  const page = activePage();
+  if (!page || page.id !== from.page.id || !inlineText.hidden || mode !== 'workspace') return;
+  const lines = await pageLines(page);
+  if (!lines) return;
+  const cells = allCells(lines);
+  const view = from.view;
+  const runs = await pageRuns(page).catch(() => []);
+  const filled = cell => runs.some(run => {
+    const b = runBox(run, view, 0), cx = (b.left + b.right) / 2, cy = (b.top + b.bottom) / 2;
+    return cx > cell.left && cx < cell.right && cy > cell.top && cy < cell.bottom;
+  }) || (activePage()?.marks || []).some(mark => {
+    const [mx, my] = view.convertToViewportPoint(mark.x, mark.y);
+    return mx >= cell.left - 1 && mx < cell.right && my > cell.top && my <= cell.bottom + 1;
+  });
+  const fromTop = from.box.top ?? from.box.y, fromLeft = from.box.left;
+  // The box straight below comes first (forms are usually filled down a column), then reading order.
+  const box = from.box, fromRight = box.right ?? box.left, fromBottom = box.bottom ?? box.y;
+  const overlap = cell => Math.min(cell.right, fromRight) - Math.max(cell.left, fromLeft);
+  const below = cells.filter(cell => cell.top >= fromBottom - 4 && cell.top <= fromBottom + 30
+    && overlap(cell) > 0.5 * Math.min(cell.right - cell.left, fromRight - fromLeft) && !filled(cell))
+    .sort((a, b) => a.top - b.top)[0];
+  const after = cells.filter(cell => Math.abs(cell.top - fromTop) > 3 ? cell.top > fromTop : cell.left > fromLeft + 1);
+  const next = below || after.find(cell => !filled(cell));
+  if (!next) { $('editor-hint').textContent = 'No more empty boxes on this page.'; return; }
+  await openFillBox(page, view, next, next.left);
+}
+
+// Stage 1.46f: real form fields (a PDF made as a fillable form). They are typed into on the page and in the list.
+async function loadFormFields(source) {
+  formState = null;
+  if (!source?.bytes) return false;
+  try {
+    const info = await formModel.inspectForm(source.bytes);
+    formState = { source, flatten: false, models: new Map(info.editable.map(model => [model.name, model])),
+      values: new Map(info.editable.map(model => [model.name, model.initial])) };
+    fillCache.clear();
+    return true;
+  } catch { return false; }
+}
+const sameValue = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
+function formEdits() {
+  if (!formState) return [];
+  return [...formState.models.values()].map(model => ({ model, value: formState.values.get(model.name) }))
+    .filter(({ model, value }) => !sameValue(value, model.initial));
+}
+let filledCopy;
+// When pages are moved or removed, the form cannot travel with them, so the answers are fixed onto the pages.
+async function filledFormCopy(edits) {
+  const signature = JSON.stringify(edits.map(({ model, value }) => [model.name, value]));
+  if (filledCopy?.signature !== signature) {
+    const doc = await PDFLib.PDFDocument.load(formState.source.bytes, { updateMetadata: false });
+    await formModel.applyEdits(doc, edits);
+    doc.getForm().flatten({ updateFieldAppearances: false });
+    filledCopy = { signature, doc };
+  }
+  return filledCopy.doc;
+}
+function setFormValue(name, value) {
+  if (!formState?.models.has(name)) return;
+  if (sameValue(formState.values.get(name), value)) return;
+  formState.values.set(name, value);
+  formRevision++;
+}
+const humanName = name => String(name).split('.').pop().replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\s+/g, ' ').trim()
+  .replace(/^./, letter => letter.toUpperCase());
+
+// Stage 1.46e: the Form boxes column, and Date. A box on the list is known by its edges (rounded points).
+const boxKey = box => [box.left, box.top, box.right, box.bottom].map(value => Math.round(value)).join(',');
+const fillCache = new Map();
+// The empty boxes of a page (cells with no printed words or pictures inside), each named after the words beside it.
+const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
+function fillCells(page) {
+  if (!page?.source) return Promise.resolve(null);
+  const key = page.source.number + ':' + page.index + ':' + page.rotation;
+  if (!fillCache.has(key)) {
+    fillCache.set(key, (async () => {
+      const view = await baseView(page);
+      const lines = await pageLines(page);
+      if (!lines) return { view, cells: [] };
+      const sheet = await page.source.pdf.getPage(page.index + 1);
+      const content = await sheet.getTextContent();
+      const items = content.items.filter(item => item.str && item.str.trim()).map(item => {
+        const [a, b, c, d, e, f] = item.transform, size = Math.hypot(c, d) || Math.hypot(a, b) || 10;
+        const width = item.width || 0, ux = a / (Math.hypot(a, b) || 1), uy = b / (Math.hypot(a, b) || 1);
+        const corners = [[e, f], [e + ux * width, f + uy * width], [e - uy * size * 0.8, f + ux * size * 0.8],
+          [e + ux * width - uy * size * 0.8, f + uy * width + ux * size * 0.8]].map(([x, y]) => view.convertToViewportPoint(x, y));
+        const xs = corners.map(p => p[0]), ys = corners.map(p => p[1]);
+        const box = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+        return { text: item.str, size, b: box, cx: (box.left + box.right) / 2, cy: (box.top + box.bottom) / 2 };
+      });
+      const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+      const inside = (cell, item) => item.cx > cell.left && item.cx < cell.right && item.cy > cell.top && item.cy < cell.bottom
+        || overlap(cell, item.b) > 0.4 * Math.max(1, (item.b.right - item.b.left) * (item.b.bottom - item.b.top));
+      // Words of one cell in reading order: line by line, right to left for Arabic and Hebrew.
+      const words = list => {
+        const rows = [];
+        for (const item of [...list].sort((a, b) => a.cy - b.cy)) {
+          const row = rows.find(r => Math.abs(r.cy - item.cy) < Math.max(3, item.size * 0.4));
+          if (row) row.items.push(item); else rows.push({ cy: item.cy, items: [item] });
+        }
+        return rows.map(row => {
+          const rtl = row.items.some(item => RTL.test(item.text));
+          const ordered = row.items.sort((a, b) => rtl ? b.cx - a.cx : a.cx - b.cx);
+          let text = '';
+          ordered.forEach((item, i) => {
+            const before = ordered[i - 1];
+            const gap = before ? (rtl ? before.b.left - item.b.right : item.b.left - before.b.right) : 0;
+            // Right-to-left pieces often carry stray spaces at the wrong end, so spaces come only from the gaps.
+            const piece = rtl ? item.text.trim() : item.text;
+            text += before && gap > item.size * 0.18 && !/\s$/.test(text) && !/^\s/.test(piece) ? ' ' + piece : piece;
+          });
+          return text;
+        }).join(' ');
+      };
+      const tidy = text => { const plain = text.replace(/\s+/g, ' ').replace(/[\s:：.]+$/, '').trim(); return plain.length > 48 ? plain.slice(0, 46).trim() + '…' : plain; };
+      const pictures = lines.images || [];
+      // Stage 1.46f: the real fields on this page, with their places on the page.
+      const fields = [];
+      if (formState?.source === page.source) {
+        const byName = new Map();
+        for (const note of await sheet.getAnnotations({ intent: 'display' }).catch(() => [])) {
+          const model = note.subtype === 'Widget' && !note.hidden && formState.models.get(note.fieldName);
+          if (!model) continue;
+          const [x1, y1, x2, y2] = view.convertToViewportRectangle(note.rect);
+          const box = { left: Math.min(x1, x2), right: Math.max(x1, x2), top: Math.min(y1, y2), bottom: Math.max(y1, y2) };
+          if (!byName.has(model.name)) byName.set(model.name, { model, widgets: [] });
+          byName.get(model.name).widgets.push({ box, button: note.buttonValue ?? note.exportValue, fontSize: note.defaultAppearanceData?.fontSize || 0,
+            multiLine: Boolean(note.multiLine), align: note.textAlignment || 0, comb: Boolean(note.comb), maxLen: note.maxLen || 0 });
+        }
+        fields.push(...byName.values());
+      }
+      const underField = cell => fields.some(field => field.widgets.some(widget => overlap(cell, widget.box) > 0.3 * (widget.box.right - widget.box.left) * (widget.box.bottom - widget.box.top)));
+      const cells = allCells(lines).filter(cell => cell.bottom - cell.top >= 9
+        && !items.some(item => inside(cell, item))
+        && !pictures.some(picture => overlap(cell, picture) > 0.3 * (cell.right - cell.left) * (cell.bottom - cell.top))
+        && !underField(cell));
+      // The name beside a box: the nearest words on the same row, left or right.
+      const besideWords = box => {
+        let best = null, gap = Infinity;
+        for (const item of items) {
+          if (item.cy < box.top - 2 || item.cy > box.bottom + 2) continue;
+          const away = item.b.right <= box.left + 2 ? box.left - item.b.right : item.b.left >= box.right - 2 ? item.b.left - box.right : Infinity;
+          if (away < gap) { gap = away; best = item; }
+        }
+        if (!best || gap > 260) return '';
+        const home = boxAt(lines, best.cx, best.cy);
+        const separate = home?.kind === 'cell' && home.bottom - home.top < 60 && (home.right <= box.left + 2 || home.left >= box.right - 2);
+        if (separate) return tidy(words(items.filter(item => inside(home, item))));
+        const leftSide = best.b.right <= box.left + 2;
+        return tidy(words(items.filter(item => Math.abs(item.cy - best.cy) < 3
+          && (leftSide ? item.b.right <= box.left + 2 && box.left - item.b.right < 160 : item.b.left >= box.right - 2 && item.b.left - box.right < 160))));
+      };
+      const fieldEntries = fields.map(({ model, widgets }) => {
+        const top = widgets.reduce((a, b) => a.box.top <= b.box.top ? a : b);
+        const custom = model.label && model.label !== model.name;
+        let label = custom ? tidy(model.label) : '';
+        if (!label && model.type !== 'radio') label = besideWords(top.box);
+        if (!label && model.type === 'radio') {
+          // A choice group is named by the words in front of its first button, not by one option's own label.
+          const left = widgets.reduce((a, b) => a.box.left <= b.box.left ? a : b).box;
+          const before = items.filter(item => item.cy > left.top - 3 && item.cy < left.bottom + 3 && item.b.right <= left.left + 2).sort((a, b) => b.b.right - a.b.right);
+          if (before.length) label = tidy(words(before.slice(0, 4).filter(item => left.left - item.b.right < 220)));
+        }
+        return { kind: 'field', key: 'f:' + model.name, name: model.name, model, widgets, label: label || humanName(model.name),
+          box: { left: Math.min(...widgets.map(w => w.box.left)), top: Math.min(...widgets.map(w => w.box.top)),
+            right: Math.max(...widgets.map(w => w.box.right)), bottom: Math.max(...widgets.map(w => w.box.bottom)) } };
+      }).sort((a, b) => Math.abs(a.box.top - b.box.top) > 3 ? a.box.top - b.box.top : a.box.left - b.box.left);
+      const named = cells.map((cell, i) => {
+        // The nearest words on the same row, left or right; otherwise the words just above.
+        let best = null, gap = Infinity;
+        for (const item of items) {
+          if (item.cy < cell.top || item.cy > cell.bottom) continue;
+          const away = item.b.right <= cell.left + 2 ? cell.left - item.b.right : item.b.left >= cell.right - 2 ? item.b.left - cell.right : Infinity;
+          if (away < gap) { gap = away; best = item; }
+        }
+        let label = '', beside = Boolean(best && gap < 260);
+        if (beside) {
+          const home = boxAt(lines, best.cx, best.cy);
+          label = tidy(home?.kind === 'cell' && home.bottom - home.top < 60 ? words(items.filter(item => inside(home, item))) : best.text);
+        }
+        if (!label) {
+          const above = items.filter(item => item.cx > cell.left && item.cx < cell.right && item.b.bottom <= cell.top + 2 && item.b.bottom >= cell.top - 24)
+            .sort((a, b) => b.b.bottom - a.b.bottom);
+          if (above.length) label = tidy(words(above.filter(item => Math.abs(item.cy - above[0].cy) < 3)));
+        }
+        return { key: boxKey(cell), box: cell, label, beside };
+      // A thin strip with nothing written beside it is a gap between two tables, not a box to fill.
+      }).filter(entry => entry.beside || entry.box.bottom - entry.box.top >= 16);
+      return { view, fields: fieldEntries, cells: named.map((entry, i) => ({ ...entry, named: Boolean(entry.label), label: entry.label || 'Box ' + (i + 1) })) };
+    })().catch(() => null));
+  }
+  return fillCache.get(key);
+}
+function marksInBox(page, view, box) {
+  const found = [];
+  (page.marks || []).forEach((mark, index) => {
+    if (mark.type !== 'text') return;
+    const [mx, my] = view.convertToViewportPoint(mark.x, mark.y);
+    if (mx >= box.left - 1 && mx < box.right && my > box.top && my <= box.bottom + 1) found.push({ ...mark, index });
+  });
+  return found;
+}
+async function fillBoxes(page) {
+  const found = await fillCells(page);
+  const current = pages.find(item => item.id === page.id) || page;
+  if (!found) return null;
+  return { view: found.view, boxes: [
+    ...(found.fields || []).map(field => ({ ...field, value: formState?.values.get(field.name), marks: [] })),
+    ...found.cells.map(cell => ({ ...cell, marks: marksInBox(current, found.view, cell.box) }))] };
+}
+async function fillOpen(page, view, box, key) {
+  if (mode !== 'workspace' || activePage()?.id !== page.id || !inlineText.hidden) return;
+  if (editTool !== 'text') chooseEditTool('text');
+  const words = marksInBox(activePage(), view, box).find(mark => !/^[✓✕●]$/.test(mark.text));
+  if (words) { pendingFillKey = key; editAddedText(words.index); return; }
+  await openFillBox(activePage(), view, box, box.left);
+}
+function fillMirror(value) {
+  if (inlineText.hidden) return;
+  textEntry.value = value;
+  autosize();
+}
+// ✓ ✕ ● from the list go in the middle of the box; pressing the same one again takes it away.
+async function boxSymbol(page, view, box, symbol) {
+  const current = pages.find(item => item.id === page.id);
+  if (!current || activePage()?.id !== current.id) return;
+  const same = marksInBox(current, view, box).filter(mark => mark.text === symbol).map(mark => mark.index);
+  if (same.length) {
+    change(pages.map(item => item === current ? { ...current, marks: current.marks.filter((_, i) => !same.includes(i)) } : item));
+    selectedObject = -1;
+    await render();
+    return;
+  }
+  const height = box.bottom - box.top, width = box.right - box.left;
+  const size = Math.max(5, Math.min(docText?.size ?? DEFAULT_TEXT_SIZE, height * 0.72, width * 0.8));
+  await placeSymbol(view.convertToPdfPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2), symbol, size);
+  if (!pendingSymbol) showSymbol();
+}
+async function boxDate(page, view, box) {
+  const current = pages.find(item => item.id === page.id);
+  if (!current || activePage()?.id !== current.id) return;
+  const preferred = docText?.size ?? (await nearbyTextSize(current, view.convertToPdfPoint((box.left + box.right) / 2, box.top))) ?? DEFAULT_TEXT_SIZE;
+  const size = Math.max(4, Math.min(preferred, (box.bottom - box.top - 2) / 0.95));
+  await placeInBox({ page: current, box, view }, view.convertToPdfPoint(box.left, box.bottom), todayText(), undefined, size);
+}
+// The toolbar Date: inside a box in fill mode it sits neatly in the box; elsewhere it starts at the click.
+async function placeDate(point) {
+  const page = activePage();
+  if (!page) return;
+  pendingSymbol = '';
+  showSymbol();
+  if (fillMode && page.source) {
+    const view = await baseView(page);
+    const lines = await pageLines(page);
+    const [vx, vy] = view.convertToViewportPoint(...point);
+    const box = lines && boxAt(lines, vx, vy);
+    if (box?.kind === 'cell') { await boxDate(page, view, box); return; }
+  }
+  const size = docText?.size ?? (Number($('size').value) || DEFAULT_TEXT_SIZE);
+  const mark = { x: point[0], y: point[1], type: 'text', rotation: page.rotation, ...newTextStyle(), ...(docText || {}),
+    size, color: parseColor($('color').value), text: todayText() };
+  delete mark.spans;
+  const turn = mark.rotation * Math.PI / 180, dy = size * 0.35;
+  mark.x = point[0] + dy * Math.sin(turn);
+  mark.y = point[1] - dy * Math.cos(turn);
+  mark.textWidth = await validateText(mark.text, size, objectFont(mark), mark);
+  await addMark(page, mark);
+  $('editor-hint').textContent = 'Date added. Drag it to move it, or double-click it to change it.';
+}
+let fillPanel;
+function startFillPanel() {
+  if (fillPanel || !fillMode) return;
+  const sidebar = $('properties').parentElement;
+  if (!sidebar?.classList.contains('edit-object-sidebar')) return;
+  fillPanel = createFillPanel({
+    frame: paperFrame, objects: $('object-layer'), inline: inlineText, entry: textEntry,
+    page: activePage, boxes: fillBoxes, open: fillOpen, mirror: fillMirror,
+    symbol: boxSymbol, date: boxDate, finish: finishInlineText, cancel: cancelInlineText,
+    activeKey: () => fillActiveKey, busy: () => busy, task: job => task(job),
+    setField: setFormValue, today: () => todayText(),
+    lockAnswers: value => { if (formState) { if (value !== undefined) { formState.flatten = value; formRevision++; } return formState.flatten; } }
+  });
+  sidebar.querySelector('.edit-object-sheet-toggle')?.after(fillPanel.element);
+  // ✓ ✕ ● and Date stay in the top bar whatever tool is picked, and also while typing.
+  const options = $('editor').querySelector('.edit-options');
+  if (options && !options.querySelector('.fill-marks')) {
+    const marks = document.createElement('div');
+    marks.className = 'fill-marks';
+    marks.append(symbolPicks, ...(datePick ? [datePick.parentElement] : []));
+    options.insertBefore(marks, options.querySelector('.grid-options'));
+  }
+  sidebar.classList.add('with-fill-panel');
+  // The objects list starts folded so the boxes have the room; it opens with one click.
+  const fold = sidebar.querySelector('.edit-object-fold');
+  if (fold?.getAttribute('aria-expanded') === 'true') fold.click();
+  new MutationObserver(fillPanel.refresh).observe($('edit-page-number'), { childList: true, characterData: true, subtree: true });
+  fillPanel.refresh();
+}
+
+// Stage 1.46: links. A link is a clickable area (drawn with the Link tool, or put over an object) that opens
+// a web address, starts an email, or jumps to a page of this PDF.
+if (refined && ![...$('tool').options].some(option => option.value === 'link')) $('tool').add(new Option('Link', 'link'));
+function linkFor(index) {
+  const page = activePage();
+  const mark = page?.marks[index];
+  if (!mark) return;
+  if (mark.type === 'link') { openLinkDialog(index, false); return; }
+  // Cover the selected object with a new link area of the same size.
+  const item = $('object-layer').children[index];
+  if (!item) return;
+  const box = item.getBoundingClientRect(), sheet = paper.getBoundingClientRect();
+  const link = dragShape('link', [box.left - sheet.left, box.top - sheet.top], [box.right - sheet.left, box.bottom - sheet.top], page);
+  void task(() => addMark(page, link));
+}
+function openLinkDialog(index, isNew) {
+  const page = activePage();
+  const mark = page?.marks[index];
+  if (!mark || mark.type !== 'link' || mode !== 'workspace') return;
+  const link = mark.link || { kind: 'url' };
+  const pageNumber = Math.max(1, pages.findIndex(item => item.id === link.pageId) + 1) || 1;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'repeat-dialog link-dialog';
+  dialog.setAttribute('aria-labelledby', 'link-title');
+  const form = document.createElement('form');
+  form.method = 'dialog';
+  const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  form.innerHTML = '<h2 id="link-title">' + (isNew ? 'Add a link' : 'Change link') + '</h2>'
+    + '<p>Clicking this area in the PDF will:</p><fieldset><legend>Open</legend>'
+    + '<label><input type="radio" name="kind" value="url"> A web page <input type="text" name="url" inputmode="url" placeholder="e.g. qdotpdf.com" aria-label="Web address"></label>'
+    + '<label><input type="radio" name="kind" value="email"> An email to <input type="text" name="email" inputmode="email" placeholder="name@example.com" aria-label="Email address"></label>'
+    + '<label><input type="radio" name="kind" value="page"> Page <input type="number" name="page" min="1" max="' + pages.length + '" aria-label="Page number"> of this PDF</label>'
+    + '</fieldset><p class="repeat-note">The link area is invisible in the saved PDF. Readers see a hand pointer over it.</p>'
+    + '<small class="repeat-error" role="alert"></small>'
+    + '<div class="repeat-buttons">' + (isNew ? '' : '<button type="button" class="repeat-remove">Remove link</button>')
+    + '<span></span><button type="button" class="repeat-cancel">Cancel</button><button type="submit" class="primary">' + (isNew ? 'Add link' : 'Save') + '</button></div>';
+  dialog.append(form);
+  form.elements.url.value = link.url || '';
+  form.elements.email.value = link.email || '';
+  form.elements.page.value = String(pageNumber);
+  form.querySelector('input[value="' + link.kind + '"]').checked = true;
+  for (const name of ['url', 'email', 'page']) form.elements[name].addEventListener('focus', () => { form.querySelector('input[value="' + name + '"]').checked = true; });
+  let saved = false;
+  const dropNew = () => {
+    if (!isNew || saved) return;
+    const current = activePage();
+    if (current?.marks[index]?.type === 'link' && !current.marks[index].link) {
+      change(pages.map(item => item === current ? { ...current, marks: current.marks.filter((_, i) => i !== index) } : item));
+      selectedObject = -1;
+      void render();
+    }
+  };
+  form.querySelector('.repeat-cancel').onclick = () => dialog.close();
+  const remove = form.querySelector('.repeat-remove');
+  if (remove) remove.onclick = () => {
+    saved = true;
+    dialog.close();
+    const current = activePage();
+    change(pages.map(item => item === current ? { ...current, marks: current.marks.filter((_, i) => i !== index) } : item));
+    selectedObject = -1;
+    void render();
+    $('editor-hint').textContent = 'Link removed. Use Undo to bring it back.';
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const kind = form.elements.kind.value;
+    const error = message => { form.querySelector('.repeat-error').textContent = message; form.elements[kind].focus(); };
+    let next;
+    if (kind === 'url') {
+      const url = form.elements.url.value.trim();
+      if (!/^([a-z][a-z0-9+.-]*:\/\/)?[^\s/$.?#][^\s]*\.[^\s]{2,}/i.test(url) && !/^(https?|mailto|tel):/i.test(url)) { error('Write a web address, for example qdotpdf.com.'); return; }
+      next = { kind, url };
+    } else if (kind === 'email') {
+      const email = form.elements.email.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { error('Write an email address, for example name@example.com.'); return; }
+      next = { kind, email };
+    } else {
+      const number = Number(form.elements.page.value);
+      if (!Number.isInteger(number) || number < 1 || number > pages.length) { error('Choose a page from 1 to ' + pages.length + '.'); return; }
+      next = { kind, pageId: pages[number - 1].id };
+    }
+    saved = true;
+    dialog.close();
+    const current = activePage();
+    const label = 'Link: ' + (kind === 'page' ? 'page ' + form.elements.page.value : kind === 'email' ? next.email : next.url.replace(/^https?:\/\//i, ''));
+    change(pages.map(item => item === current
+      ? { ...current, marks: current.marks.map((other, i) => i === index ? { ...other, link: next, label } : other) } : item));
+    selectedObject = index;
+    void render();
+    $('editor-hint').textContent = 'Link saved. It works in the downloaded PDF.';
+  };
+  dialog.onclose = () => { dropNew(); dialog.remove(); };
+  document.body.append(dialog);
+  dialog.showModal();
+  (form.elements[link.kind] || form.elements.url).focus();
+}
+
+// Stage 1.46: repeat an object (a logo, header, footer, initials) in the same place on other pages.
+// Each copy keeps its distance from the nearest page edges, so it lines up even on pages of another size.
+const BLANK_BOX = [0, 0, 595.28, 841.89];
+async function baseView(page) {
+  if (!page.source) return new pdfjs.PageViewport({ viewBox: BLANK_BOX, scale: 1, rotation: page.rotation, offsetX: 0, offsetY: 0 });
+  return (await page.source.pdf.getPage(page.index + 1)).getViewport({ scale: 1, rotation: page.rotation });
+}
+function pageNumbersFrom(text, count) {
+  const wanted = new Set();
+  for (const part of String(text).split(/[,;\s]+/).filter(Boolean)) {
+    const range = part.match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);
+    if (!range) throw Error('Write pages like 2-5, 8.');
+    let [from, to] = [Number(range[1]), Number(range[2] ?? range[1])];
+    if (from > to) [from, to] = [to, from];
+    if (from < 1 || to > count) throw Error('This document has pages 1 to ' + count + '.');
+    for (let n = from; n <= to; n++) wanted.add(n);
+  }
+  if (!wanted.size) throw Error('Write the pages, for example 2-5, 8.');
+  return wanted;
+}
+async function repeatMark(index, choice, rangeText) {
+  const page = activePage();
+  const mark = page?.marks[index];
+  if (!mark) return;
+  const count = pages.length;
+  const numbers = choice === 'range' ? pageNumbersFrom(rangeText, count) : null;
+  const group = mark.repeat || 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const fromView = await baseView(page);
+  const [vx, vy] = fromView.convertToViewportPoint(mark.x, mark.y);
+  const { width: fromW, height: fromH } = fromView;
+  let placed = 0;
+  const next = [];
+  for (const [i, item] of pages.entries()) {
+    const number = i + 1;
+    // Copies made earlier for this object are replaced, so changing the choice never leaves stray copies.
+    const kept = item.marks.filter(other => !(other.repeat === group && item !== page));
+    const wanted = item !== page && (choice === 'all' || (choice === 'odd' && number % 2 === 1)
+      || (choice === 'even' && number % 2 === 0) || (choice === 'range' && numbers.has(number)));
+    if (!wanted) { next.push(kept.length === item.marks.length ? item : { ...item, marks: kept }); continue; }
+    const toView = await baseView(item);
+    const x = vx <= fromW / 2 ? vx : toView.width - (fromW - vx);
+    const y = vy <= fromH / 2 ? vy : toView.height - (fromH - vy);
+    const [px, py] = toView.convertToPdfPoint(x, y);
+    const copy = { ...mark, x: px, y: py, repeat: group, locked: false, rotation: mark.rotation + (item.rotation - page.rotation) };
+    delete copy.from; // a copy never replaces text on its own page
+    delete copy.removeText;
+    next.push({ ...item, marks: [...kept, copy] });
+    placed++;
+  }
+  const withOriginal = next.map(item => item.id !== page.id ? item
+    : { ...item, marks: item.marks.map((other, i) => i === index ? { ...other, repeat: placed ? group : undefined } : other) });
+  change(withOriginal);
+  selectedObject = index;
+  await render();
+  $('editor-hint').textContent = placed
+    ? 'Repeated on ' + placed + (placed === 1 ? ' other page' : ' other pages') + '. Each copy can still be moved or deleted on its own. Use Undo to take them all back.'
+    : 'No other pages matched, so nothing was repeated.';
+}
+function removeRepeats(index) {
+  const page = activePage();
+  const mark = page?.marks[index];
+  if (!mark?.repeat) return 0;
+  let removed = 0;
+  change(pages.map(item => {
+    if (item === page) return { ...item, marks: item.marks.map((other, i) => i === index ? { ...other, repeat: undefined } : other) };
+    const kept = item.marks.filter(other => other.repeat !== mark.repeat);
+    removed += item.marks.length - kept.length;
+    return kept.length === item.marks.length ? item : { ...item, marks: kept };
+  }));
+  return removed;
+}
+function openRepeat(index) {
+  const page = activePage();
+  const mark = page?.marks[index];
+  if (!mark || busy || mode !== 'workspace') return;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'repeat-dialog';
+  dialog.setAttribute('aria-labelledby', 'repeat-title');
+  const form = document.createElement('form');
+  form.method = 'dialog';
+  const current = pages.indexOf(page) + 1;
+  form.innerHTML = '<h2 id="repeat-title">Repeat on pages</h2>'
+    + '<p>Put this ' + ({ text: 'text', image: 'picture', signature: 'signature', stamp: 'stamp' }[mark.type] || 'object') + ' in the same place on other pages, for example a logo, header, footer or your initials.</p>'
+    + '<fieldset><legend>Pages</legend>'
+    + '<label><input type="radio" name="which" value="all" checked> All pages</label>'
+    + '<label><input type="radio" name="which" value="odd"> Odd pages (1, 3, 5…)</label>'
+    + '<label><input type="radio" name="which" value="even"> Even pages (2, 4, 6…)</label>'
+    + '<label class="repeat-range"><input type="radio" name="which" value="range"> Pages <input type="text" name="range" inputmode="numeric" placeholder="e.g. 2-5, 8" aria-label="Page numbers"></label>'
+    + '</fieldset><p class="repeat-note">This page (' + current + ') keeps the original. Copies keep the same distance from the page edges.</p>'
+    + '<small class="repeat-error" role="alert"></small>'
+    + '<div class="repeat-buttons">' + (mark.repeat ? '<button type="button" class="repeat-remove">Remove copies</button>' : '')
+    + '<span></span><button type="button" value="cancel" class="repeat-cancel">Cancel</button><button type="submit" value="ok" class="primary">Repeat</button></div>';
+  dialog.append(form);
+  const range = form.elements.range;
+  range.addEventListener('focus', () => { form.querySelector('input[value="range"]').checked = true; });
+  form.querySelector('.repeat-cancel').onclick = () => dialog.close();
+  const remove = form.querySelector('.repeat-remove');
+  if (remove) remove.onclick = () => {
+    dialog.close();
+    void task(async () => {
+      const removed = removeRepeats(index);
+      selectedObject = index;
+      await render();
+      $('editor-hint').textContent = removed + (removed === 1 ? ' copy removed.' : ' copies removed.') + ' Use Undo to bring them back.';
+    });
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const choice = form.elements.which.value;
+    try { if (choice === 'range') pageNumbersFrom(range.value, pages.length); }
+    catch (error) { form.querySelector('.repeat-error').textContent = error.message; range.focus(); return; }
+    dialog.close();
+    void task(() => repeatMark(index, choice, range.value));
+  };
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 // Pictures, signatures and stamps: placed at their natural size, centred on the click or in view.
@@ -3120,7 +3971,7 @@ if (document.body.hasAttribute('data-editor-clipboard')) {
     available: canPaste, target: () => active, hint, apply: applyPaste,
     selected: () => {
       const page = activePage(), mark = page?.marks[selectedObject];
-      return mark && { mark: { ...mark }, pageId:page.id, pageRotation:page.rotation };
+      return mark && { mark: { ...mark, repeat: undefined }, pageId:page.id, pageRotation:page.rotation };
     }
   });
   const paste = button('', bridge.pasteButton);
@@ -3327,7 +4178,7 @@ async function runJob(reviewedBlankPages) {
     await render();
   }
   // Extraction produces a subset. Keep the working document dirty if it has changes.
-  if (mode !== 'extract' || list.length === pages.length) { saved = revision; persisted = 0; clearSession(); }
+  if (mode !== 'extract' || list.length === pages.length) { saved = revision; formSaved = formRevision; persisted = 0; clearSession(); }
   status(results.length + ' PDF file(s) ready.');
   showResults();
 }
@@ -3373,7 +4224,7 @@ const saveExit = button('Save and Exit', () => task(async () => {
     document.body.append(link);
     link.click();
     link.remove();
-    saved = revision;
+    saved = revision; formSaved = formRevision;
     persisted = 0; clearSession();
     exitDialog.close();
     leave();
@@ -3402,7 +4253,7 @@ function askExit(callback) {
 }
 // The editor's Exit link is mounted only after a PDF opens.
 document.addEventListener('click', event => {
-  const link = event.target.closest?.('a[href="/"], a[href="index.html"]');
+  const link = event.target.closest?.('a[href="/"], a[href="index.html"], a.edit-exit');
   if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   askExit(() => location.assign(link.href));

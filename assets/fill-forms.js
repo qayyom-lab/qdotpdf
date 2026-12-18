@@ -2,7 +2,8 @@ import * as pdfjs from './vendor/pdf.min.mjs';
 import { openJobResult, closeJobResult } from './job-result.js';
 import { pageGallery } from './finish-refinements.js?v=stage-1-44d';
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
-import { inspectForm, exportForm, flattenForm } from './fill-forms-model.js';
+import { inspectForm, exportForm, flattenForm } from './fill-forms-model.js?v=stage-1-46f';
+import { sendToTool } from './continue-handoff.js?v=3';
 
 const vendor = new URL('./vendor/', import.meta.url);
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
@@ -184,6 +185,12 @@ async function load(file) {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const model = await inspectForm(bytes);
+    // Stage 1.46f: forms with real fill-in fields open in the same Fill PDF Forms screen as other PDFs:
+    // the page with the fields to type into, and the list of fields beside it. This page stays as a fallback.
+    if (/fill-pdf-forms(\.html)?$/.test(location.pathname)) {
+      statusTo('Opening the form…');
+      try { await sendToTool(file, 'edit-pdf.html', 'fill=1'); return; } catch { /* fall back to the list below */ }
+    }
     const token = ++epoch;
     closeOutput(); closeSource();
     closeJobResult(result);
@@ -201,7 +208,14 @@ async function load(file) {
     }).catch(() => {
       if (token === epoch) previewNote.textContent = 'Preview unavailable. You can still fill the listed form fields.';
     });
-  } catch (error) { statusTo(error.message || 'The PDF could not be opened.', true); }
+  } catch (error) {
+    if (error.noFields) {
+      // Stage 1.46: no fill-in fields, so fill it on the page instead (type in the boxes, tick, sign).
+      statusTo('This PDF has no fill-in fields, so it is opening in fill mode, where you type straight onto the page…');
+      try { await sendToTool(file, 'edit-pdf.html', 'fill=1'); return; }
+      catch { statusTo('This PDF has no fill-in fields. Open it in Edit PDF to type on the page.', true); }
+    } else statusTo(error.message || 'The PDF could not be opened.', true);
+  }
   finally { busy = false; }
 }
 

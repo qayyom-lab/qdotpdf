@@ -1,4 +1,4 @@
-import { icon } from './icons.js?v=stage-1-37';
+import { icon } from './icons.js?v=stage-1-46';
 import { blurWarning, DEFAULT_BLUR, paintBlur } from './edit-blur.js?v=stage-1-23b';
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
 import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js?v=stage-1-44b';
@@ -19,7 +19,26 @@ function fillIcon(shape, filled) {
     ' fill="' + (filled ? 'currentColor' : 'none') + '" stroke="currentColor" stroke-width="1.6"/></svg>';
 }
 export const LINE_HEIGHT = 1.2;
-const BOX = new Set(['rectangle', 'highlight', 'whiteout', 'ellipse', 'blur']);
+// Stage 1.46: the PDF writes each line's baseline 0.95 × size below the box top and the next line 1.2 × size lower.
+// A browser puts the baseline where the font's own ascent says, so this returns how far (in em) the text must move
+// for the screen to match the saved file exactly, whatever font is used.
+export const BASELINE = 0.95;
+const baselineCache = new Map();
+let metricsContext;
+export function baselineShift(family, weight = '400', style = 'normal') {
+  const key = style + ' ' + weight + ' 100px ' + family;
+  if (baselineCache.has(key)) return baselineCache.get(key);
+  metricsContext ??= document.createElement('canvas').getContext('2d');
+  metricsContext.font = key;
+  const metrics = metricsContext.measureText('Hg');
+  const ascent = metrics.fontBoundingBoxAscent, descent = metrics.fontBoundingBoxDescent;
+  if (!Number.isFinite(ascent) || !Number.isFinite(descent)) return 0;
+  const shift = BASELINE - ((LINE_HEIGHT * 100 - ascent - descent) / 2 + ascent) / 100;
+  // A web font that is still loading is measured with its fallback, so only keep the answer once it is ready.
+  if (!document.fonts || document.fonts.check(key)) baselineCache.set(key, shift);
+  return shift;
+}
+const BOX = new Set(['rectangle', 'highlight', 'whiteout', 'ellipse', 'blur', 'link']);
 const LINE = new Set(['line', 'arrow']);
 export const isBox = mark => BOX.has(mark.type);
 export const isLine = mark => LINE.has(mark.type);
@@ -35,7 +54,7 @@ function previewFont(mark) {
 }
 const typeNames = {
   text: 'Text', stamp: 'Stamp', image: 'Image', signature: 'Signature', rectangle: 'Rectangle',
-  highlight: 'Highlight', whiteout: 'Whiteout', blur: 'Blur', ellipse: 'Ellipse', line: 'Line', arrow: 'Arrow'
+  highlight: 'Highlight', whiteout: 'Whiteout', blur: 'Blur', ellipse: 'Ellipse', line: 'Line', arrow: 'Arrow', link: 'Link'
 };
 export const markName = mark => hasText(mark)
   ? (textLines(mark)[0] || typeNames[mark.type]) : mark.label || typeNames[mark.type] || mark.type;
@@ -180,6 +199,11 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       fontStyle: mark.fontStyle === 'italic' || mark.fontStyle === 'boldItalic' ? 'italic' : 'normal',
       textDecoration: hasSpans(mark) ? 'none' : [mark.underline && 'underline', mark.strike && 'line-through'].filter(Boolean).join(' ') || 'none'
     });
+    if (mark.type === 'text') {
+      const bold = mark.fontStyle === 'bold' || mark.fontStyle === 'boldItalic';
+      const italic = mark.fontStyle === 'italic' || mark.fontStyle === 'boldItalic';
+      element.style.setProperty('--baseline-shift', baselineShift(previewFont(mark), bold ? '700' : '400', italic ? 'italic' : 'normal') + 'em');
+    }
   }
   function showGuides(x, y) {
     guides.hidden = x === undefined && y === undefined;
@@ -365,10 +389,12 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     if (name === 'lock') { replace(index, { ...mark, locked: !mark.locked }); return; }
     if (name === 'rotate') { replace(index, quarterTurn(mark)); return; }
     if (name === 'rotate-left') { replace(index, quarterTurn(mark, -1)); return; }
+    if (name === 'repeat') { getState().repeat?.(index); return; }
+    if (name === 'link') { getState().linkFor?.(index); return; }
     const marks = page.marks.slice();
     if (name === 'delete') { marks.splice(index, 1); commit(marks, -1); return; }
     if (name === 'duplicate') {
-      marks.splice(index + 1, 0, { ...mark, x: mark.x + 8, y: mark.y - 8 });
+      marks.splice(index + 1, 0, { ...mark, x: mark.x + 8, y: mark.y - 8, repeat: undefined });
       commit(marks, index + 1);
       return;
     }
@@ -407,7 +433,11 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     const last = index === page.marks.length - 1;
     for (const [name, label, glyph, disabled] of [
       ['duplicate', 'Duplicate', 'duplicate', false], ['forward', 'Bring forward', 'forward', last],
-      ['backward', 'Send backward', 'backward', index === 0], (document.body.hasAttribute('data-edit-refined')
+      ['backward', 'Send backward', 'backward', index === 0],
+      // Stage 1.46: put the same object in the same place on other pages (logos, headers, footers).
+      ...(getState().repeat ? [['repeat', mark.repeat ? 'Repeated on other pages. Click to change' : 'Repeat on pages', 'repeat', false]] : []),
+      ...(getState().linkFor && !['whiteout', 'blur', 'highlight'].includes(mark.type) ? [['link', mark.type === 'link' ? 'Change link' : 'Add a link here', 'link', false]] : []),
+      (document.body.hasAttribute('data-edit-refined')
         ? ['lock', mark.locked ? 'Pinned. Click to unpin' : 'Pin in place', 'pin', false]
         : ['lock', mark.locked ? 'Locked. Click to unlock' : 'Click to lock', mark.locked ? 'lock' : 'unlock', false]),
       ['delete', 'Delete', 'delete', false]
@@ -420,6 +450,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       button.disabled = disabled || (mark.locked && name !== 'lock');
       if (name === 'delete') button.className = 'danger';
       if (name === 'lock') { button.setAttribute('aria-pressed', String(Boolean(mark.locked))); if (mark.locked) button.classList.add('active'); }
+      if (name === 'repeat' && mark.repeat) button.classList.add('active');
       button.onpointerdown = event => event.stopPropagation();
       button.onclick = event => { event.stopPropagation(); action(name); };
       bar.append(button);
@@ -871,6 +902,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     for (const [label, name, glyph, disabled, tone] of [
       ['Bring forward', 'forward', 'forward', index === page.marks.length - 1, 'primary'],
       ['Send backward', 'backward', 'backward', index === 0, ''], ['Duplicate', 'duplicate', 'duplicate', false, ''],
+      ...(getState().repeat ? [['Repeat on pages', 'repeat', 'repeat', false, mark.repeat ? 'active' : '']] : []),
       ...(refined ? [['Rotate left 90°', 'rotate-left', 'rotate-ccw', false, ''], ['Rotate right 90°', 'rotate', 'rotate-cw', false, '']] : []),
       refined ? [mark.locked ? 'Unpin' : 'Pin in place', 'lock', 'pin', false, mark.locked ? 'active' : '']
         : ['Lock', 'lock', mark.locked ? 'lock' : 'unlock', false, mark.locked ? 'active' : ''],
@@ -948,11 +980,14 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       container.append(note);
     }
   }
-  return { render, select, reposition() {
+  function reposition() {
     const { page } = getState();
     if (page) [...layer.children].forEach((element, i) => {
       if (page.marks[i] && element.classList.contains('edit-object')) position(element, page.marks[i]);
     });
     placeActions();
-  }, geometry, screen };
+  }
+  // Stage 1.46: a font that finishes loading changes where its letters sit, so line the text up again.
+  document.fonts?.addEventListener('loadingdone', () => reposition());
+  return { render, select, reposition, geometry, screen };
 }

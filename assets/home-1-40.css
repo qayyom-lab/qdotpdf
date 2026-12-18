@@ -140,3 +140,11 @@ a.b4-sub:focus-visible{outline:2px solid #ffc83d;outline-offset:2px}
 [data-theme='dark'] .dz-badbox{background:#3a1d1c;border-color:#ff6b61;color:#e6f0f4}[data-theme='dark'] .dz-badline{color:#b9cbd5}
 body:has(.dz-hold:not([hidden])) .go-top{bottom:var(--go-top-lift,96px)}
 @media(max-width:600px){body:has(.dz-hold:not([hidden])) .go-top{bottom:136px}}
+
+/* Stage 1.46: Fill PDF Forms offered first when the dropped PDF has form fields */
+.dz-tool.dz-form{border-color:#F08A1C;background:#fff7ee;box-shadow:0 0 0 1px #F08A1C inset}
+.dz-tool.dz-form:hover,.dz-tool.dz-form:focus-visible{border-color:#d97406;background:#ffefdc}
+.dz-form-text{display:flex;flex-direction:column;line-height:1.2}
+.dz-form-text small{font-size:12px;color:#b35c00;font-weight:600}
+[data-theme='dark'] .dz-tool.dz-form{background:#3a2c12;border-color:#F08A1C}
+[data-theme='dark'] .dz-form-text small{color:#ffc27a}

@@ -124,6 +124,40 @@
     files = [...pdfs, ...imgs, ...txts];
     panel.hidden = false;
     (panel.querySelector('.dz-tool') || panel.querySelector('.dz-x')).focus();
+    if (pdfs.length === 1 && one) offerFill(pdfs[0]);
+  };
+  // Stage 1.46: a PDF with real form fields gets Fill PDF Forms first. Checked on the device, after the pop-up shows.
+  let pdfLib = null;
+  const loadPdfLib = () => pdfLib || (pdfLib = window.PDFLib ? Promise.resolve(window.PDFLib) : new Promise((ok, bad) => {
+    const s = document.createElement('script');
+    s.src = 'assets/vendor/pdf-lib.min.js';
+    s.onload = () => ok(window.PDFLib); s.onerror = () => { pdfLib = null; bad(Error('pdf-lib')); };
+    document.head.append(s);
+  }));
+  const countFields = async (file) => {
+    if (file.size > 80 * 1048576) return 0;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    // No AcroForm and no compressed objects in the file: it cannot have fields, so skip loading the PDF library.
+    const text = new TextDecoder('latin1').decode(bytes);
+    if (!/AcroForm|ObjStm/.test(text)) return 0;
+    const lib = await loadPdfLib();
+    const doc = await lib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+    if (doc.isEncrypted) return 0;
+    return doc.getForm().getFields().filter((f) => !(f instanceof lib.PDFSignature) && !(f instanceof lib.PDFButton && !(f instanceof lib.PDFCheckBox) && !(f instanceof lib.PDFRadioGroup))).length;
+  };
+  const offerFill = async (file) => {
+    let n = 0;
+    try { n = await countFields(file); } catch (err) { return; }
+    if (!n || panel.hidden || files[0] !== file || panel.querySelector('.dz-form')) return;
+    const grid = panel.querySelector('.dz-grid'); if (!grid) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'dz-tool dz-form'; b.dataset.href = 'fill-pdf-forms.html';
+    b.innerHTML = iconOf('fill-pdf-forms.html') + '<span class="dz-form-text"><strong></strong><small></small></span>';
+    b.querySelector('strong').textContent = nameOf('fill-pdf-forms.html');
+    b.querySelector('small').textContent = n + (n === 1 ? ' form field found' : ' form fields found');
+    const focused = document.activeElement === grid.firstElementChild;
+    grid.prepend(b);
+    if (focused) b.focus();
   };
   const KIND = { DOC: 'Word document', DOCX: 'Word document', XLS: 'Excel spreadsheet', XLSX: 'Excel spreadsheet', PPT: 'PowerPoint file', PPTX: 'PowerPoint file', ODT: 'OpenDocument text', RTF: 'Rich text file', HEIC: 'HEIC photo', GIF: 'GIF image', ZIP: 'ZIP archive' };
   const showUnsupported = (list) => {

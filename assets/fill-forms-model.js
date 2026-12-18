@@ -69,7 +69,8 @@ export async function inspectForm(bytes) {
     field instanceof PDFLib.PDFSignature && fieldValue(field, 'V') && fieldValue(field, 'V') !== PDFLib.PDFNull)) {
     throw Error('This PDF may already be digitally signed or certified. To avoid invalidating it, no changes will be made.');
   }
-  if (!fields.length) throw Error('No interactive form fields found. For a scanned or flat form, use Edit PDF to place text.');
+  // Stage 1.46: a PDF without fields opens in fill mode (type on the page) instead of stopping here.
+  if (!fields.length) throw Object.assign(Error('No interactive form fields found. For a scanned or flat form, use Edit PDF to place text.'), { noFields: true });
   if (doc.getPageCount() > 600 || fields.length > 2500) throw Error('This form exceeds the 600-page or 2,500-field limit.');
   const pageNumber = new Map(doc.getPages().map((page, index) => [page.ref, index + 1]));
   const dupe = new Set(), names = new Set();
@@ -124,6 +125,13 @@ function applyChoice(field, model, value, font, doc) {
 export async function exportForm(bytes, edits) {
   if (!edits.length) return bytes;
   const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false });
+  await applyEdits(doc, edits);
+  // Do not rewrite untouched widgets or flatten the form.
+  return doc.save({ updateFieldAppearances: false });
+}
+
+/** Stage 1.46f: writes the values into the real fields of an open pdf-lib document (used by Edit PDF's fill mode too). */
+export async function applyEdits(doc, edits) {
   const form = doc.getForm();
   const fields = new Map(form.getFields().map(field => [field.getName(), field]));
   let font;
@@ -154,8 +162,6 @@ export async function exportForm(bytes, edits) {
       throw Error('“' + model.label + '” could not be saved safely: ' + (error?.message || 'invalid value'));
     }
   }
-  // Do not rewrite untouched widgets or flatten the form.
-  return doc.save({ updateFieldAppearances: false });
 }
 
 export async function flattenForm(bytes) {
