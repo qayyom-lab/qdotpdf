@@ -35,7 +35,7 @@ export function createFillPanel(ctx) {
   let showBoxes = true;
   try { showBoxes = localStorage.getItem(SHOW_KEY) !== '0'; } catch {}
   show.checked = showBoxes;
-  showLabel.append('Show boxes', show, el('span', 'fill-switch'));
+  showLabel.append('Highlight empty boxes', show, el('span', 'fill-switch'));
   row.append(count, showLabel);
   const list = el('div', 'fill-list');
   const lock = el('label', 'fill-lock');
@@ -299,6 +299,8 @@ export function createFillPanel(ctx) {
     progress.setAttribute('aria-valuemax', String(total));
     progress.setAttribute('aria-valuenow', String(filled));
     progress.hidden = row.hidden = note.hidden = !total;
+    // The switch only matters for drawn boxes; real fields already show their own boxes.
+    showLabel.hidden = ![...items.values()].some(view => view.entry.kind !== 'field');
   }
 
   async function refresh() {

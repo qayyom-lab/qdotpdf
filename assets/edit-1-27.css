@@ -374,6 +374,7 @@ body[data-edit-refined] .fill-panel h3 { margin: 0 0 4px; font-size: .95rem; }
 .fill-progress b { display: block; height: 100%; width: 0; background: #F08A1C; transition: width .25s; }
 .fill-panel-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; font-size: .8rem; color: var(--ink-2, #5d6b6b); }
 .fill-show { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; position: relative; }
+.fill-show[hidden] { display: none; }
 .fill-show input { position: absolute; opacity: 0; width: 34px; height: 19px; right: 0; margin: 0; cursor: pointer; }
 .fill-switch { position: relative; width: 34px; height: 19px; border-radius: 10px; background: #c4cfcf; transition: background .15s; }
 .fill-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; transition: left .15s; }
