@@ -1,4 +1,4 @@
-import { icon } from './icons.js?v=stage-1-37';
+import { icon } from './icons.js?v=stage-1-46';
 import { blurWarning, DEFAULT_BLUR, paintBlur } from './edit-blur.js?v=stage-1-23b';
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
 import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js?v=stage-1-44b';
@@ -389,10 +389,11 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     if (name === 'lock') { replace(index, { ...mark, locked: !mark.locked }); return; }
     if (name === 'rotate') { replace(index, quarterTurn(mark)); return; }
     if (name === 'rotate-left') { replace(index, quarterTurn(mark, -1)); return; }
+    if (name === 'repeat') { getState().repeat?.(index); return; }
     const marks = page.marks.slice();
     if (name === 'delete') { marks.splice(index, 1); commit(marks, -1); return; }
     if (name === 'duplicate') {
-      marks.splice(index + 1, 0, { ...mark, x: mark.x + 8, y: mark.y - 8 });
+      marks.splice(index + 1, 0, { ...mark, x: mark.x + 8, y: mark.y - 8, repeat: undefined });
       commit(marks, index + 1);
       return;
     }
@@ -431,7 +432,10 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     const last = index === page.marks.length - 1;
     for (const [name, label, glyph, disabled] of [
       ['duplicate', 'Duplicate', 'duplicate', false], ['forward', 'Bring forward', 'forward', last],
-      ['backward', 'Send backward', 'backward', index === 0], (document.body.hasAttribute('data-edit-refined')
+      ['backward', 'Send backward', 'backward', index === 0],
+      // Stage 1.46: put the same object in the same place on other pages (logos, headers, footers).
+      ...(getState().repeat ? [['repeat', mark.repeat ? 'Repeated on other pages. Click to change' : 'Repeat on pages', 'repeat', false]] : []),
+      (document.body.hasAttribute('data-edit-refined')
         ? ['lock', mark.locked ? 'Pinned. Click to unpin' : 'Pin in place', 'pin', false]
         : ['lock', mark.locked ? 'Locked. Click to unlock' : 'Click to lock', mark.locked ? 'lock' : 'unlock', false]),
       ['delete', 'Delete', 'delete', false]
@@ -444,6 +448,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       button.disabled = disabled || (mark.locked && name !== 'lock');
       if (name === 'delete') button.className = 'danger';
       if (name === 'lock') { button.setAttribute('aria-pressed', String(Boolean(mark.locked))); if (mark.locked) button.classList.add('active'); }
+      if (name === 'repeat' && mark.repeat) button.classList.add('active');
       button.onpointerdown = event => event.stopPropagation();
       button.onclick = event => { event.stopPropagation(); action(name); };
       bar.append(button);
@@ -895,6 +900,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     for (const [label, name, glyph, disabled, tone] of [
       ['Bring forward', 'forward', 'forward', index === page.marks.length - 1, 'primary'],
       ['Send backward', 'backward', 'backward', index === 0, ''], ['Duplicate', 'duplicate', 'duplicate', false, ''],
+      ...(getState().repeat ? [['Repeat on pages', 'repeat', 'repeat', false, mark.repeat ? 'active' : '']] : []),
       ...(refined ? [['Rotate left 90°', 'rotate-left', 'rotate-ccw', false, ''], ['Rotate right 90°', 'rotate', 'rotate-cw', false, '']] : []),
       refined ? [mark.locked ? 'Unpin' : 'Pin in place', 'lock', 'pin', false, mark.locked ? 'active' : '']
         : ['Lock', 'lock', mark.locked ? 'lock' : 'unlock', false, mark.locked ? 'active' : ''],

@@ -280,3 +280,19 @@ body[data-edit-refined] .symbol-picks .fmt-toggle { font: 15px/1 "DejaVu Sans", 
 body[data-edit-tool='stamp'] .symbol-picks { display: none; }
 .existing-text-targets.symbol-on, .existing-text-targets.symbol-on > * { pointer-events: none !important; }
 .paper-wrap:has(.existing-text-targets.symbol-on) #paper { cursor: crosshair; }
+
+/* Stage 1.46: Repeat on pages dialog. */
+.repeat-dialog { width: min(430px, calc(100vw - 28px)); padding: 20px 22px; background: var(--surface, #fff); }
+.repeat-dialog h2 { margin: 0 0 6px; font-size: 1.15rem; }
+.repeat-dialog p { margin: 0 0 10px; line-height: 1.45; font-size: .92rem; }
+.repeat-dialog fieldset { border: 1px solid var(--line, #d5dede); border-radius: 10px; padding: 6px 14px 8px; margin: 0 0 10px; }
+.repeat-dialog legend { font-weight: 600; font-size: .85rem; padding: 0 4px; }
+.repeat-dialog form label { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.repeat-dialog .repeat-range input[type='text'] { width: 9.5em; padding: 5px 8px; border: 1px solid var(--line-input, #c9d3d3); border-radius: 6px; }
+.repeat-dialog .repeat-note { font-size: .82rem; opacity: .75; }
+.repeat-dialog .repeat-error { display: block; min-height: 1.1em; color: #b42318; font-size: .85rem; }
+.repeat-dialog .repeat-buttons { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.repeat-dialog .repeat-buttons span { flex: 1; }
+.repeat-dialog .repeat-buttons button { margin: 0; }
+.repeat-dialog .repeat-remove { background: transparent; color: #b42318; border: 1px solid #f0b4ae; box-shadow: none; }
+.repeat-dialog .repeat-cancel { background: transparent; color: var(--ink, #1b2626); border: 1px solid var(--line-input, #c9d3d3); box-shadow: none; }

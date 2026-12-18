@@ -2122,7 +2122,7 @@ async function listedObjectAction(action, entry) {
       const page = pages.find(page => page.id === entry.pageId);
       if (!page || page.marks[entry.index] !== entry.mark) return;
       const marks = page.marks.slice();
-      marks.splice(entry.index + 1,0,{...entry.mark,x:entry.mark.x+8,y:entry.mark.y-8});
+      marks.splice(entry.index + 1,0,{...entry.mark,x:entry.mark.x+8,y:entry.mark.y-8,repeat:undefined});
       change(pages.map(item => item === page ? {...item,marks} : item));
       objectPicks.clear();
       objectPickAnchor = null;
@@ -2156,7 +2156,8 @@ const objectEditor = createObjectEditor({
         $('editor-hint').textContent = selectHint();
       }
     // Stage 1.37: with Sign, Stamp, Image or Add Text on, objects already on the page can still be moved and resized.
-    }, placing: armed && !(refined && ['signature', 'stamp', 'image', 'text'].includes(editTool)), useGrid: $('snap-grid').checked, gridStep: Number($('grid-size').value) || 20 }),
+    }, repeat: pages.length > 1 ? index => openRepeat(index) : undefined,
+    placing: armed && !(refined && ['signature', 'stamp', 'image', 'text'].includes(editTool)), useGrid: $('snap-grid').checked, gridStep: Number($('grid-size').value) || 20 }),
   commit(marks, index, keepProperties) {
     if (busy || mode !== 'workspace') return;
     const page = activePage();
@@ -2967,6 +2968,125 @@ async function placeSymbol([x, y], symbol) {
   showSymbol();
 }
 
+// Stage 1.46: repeat an object (a logo, header, footer, initials) in the same place on other pages.
+// Each copy keeps its distance from the nearest page edges, so it lines up even on pages of another size.
+const BLANK_BOX = [0, 0, 595.28, 841.89];
+async function baseView(page) {
+  if (!page.source) return new pdfjs.PageViewport({ viewBox: BLANK_BOX, scale: 1, rotation: page.rotation, offsetX: 0, offsetY: 0 });
+  return (await page.source.pdf.getPage(page.index + 1)).getViewport({ scale: 1, rotation: page.rotation });
+}
+function pageNumbersFrom(text, count) {
+  const wanted = new Set();
+  for (const part of String(text).split(/[,;\s]+/).filter(Boolean)) {
+    const range = part.match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);
+    if (!range) throw Error('Write pages like 2-5, 8.');
+    let [from, to] = [Number(range[1]), Number(range[2] ?? range[1])];
+    if (from > to) [from, to] = [to, from];
+    if (from < 1 || to > count) throw Error('This document has pages 1 to ' + count + '.');
+    for (let n = from; n <= to; n++) wanted.add(n);
+  }
+  if (!wanted.size) throw Error('Write the pages, for example 2-5, 8.');
+  return wanted;
+}
+async function repeatMark(index, choice, rangeText) {
+  const page = activePage();
+  const mark = page?.marks[index];
+  if (!mark) return;
+  const count = pages.length;
+  const numbers = choice === 'range' ? pageNumbersFrom(rangeText, count) : null;
+  const group = mark.repeat || 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const fromView = await baseView(page);
+  const [vx, vy] = fromView.convertToViewportPoint(mark.x, mark.y);
+  const { width: fromW, height: fromH } = fromView;
+  let placed = 0;
+  const next = [];
+  for (const [i, item] of pages.entries()) {
+    const number = i + 1;
+    // Copies made earlier for this object are replaced, so changing the choice never leaves stray copies.
+    const kept = item.marks.filter(other => !(other.repeat === group && item !== page));
+    const wanted = item !== page && (choice === 'all' || (choice === 'odd' && number % 2 === 1)
+      || (choice === 'even' && number % 2 === 0) || (choice === 'range' && numbers.has(number)));
+    if (!wanted) { next.push(kept.length === item.marks.length ? item : { ...item, marks: kept }); continue; }
+    const toView = await baseView(item);
+    const x = vx <= fromW / 2 ? vx : toView.width - (fromW - vx);
+    const y = vy <= fromH / 2 ? vy : toView.height - (fromH - vy);
+    const [px, py] = toView.convertToPdfPoint(x, y);
+    const copy = { ...mark, x: px, y: py, repeat: group, locked: false, rotation: mark.rotation + (item.rotation - page.rotation) };
+    delete copy.from; // a copy never replaces text on its own page
+    delete copy.removeText;
+    next.push({ ...item, marks: [...kept, copy] });
+    placed++;
+  }
+  const withOriginal = next.map(item => item.id !== page.id ? item
+    : { ...item, marks: item.marks.map((other, i) => i === index ? { ...other, repeat: placed ? group : undefined } : other) });
+  change(withOriginal);
+  selectedObject = index;
+  await render();
+  $('editor-hint').textContent = placed
+    ? 'Repeated on ' + placed + (placed === 1 ? ' other page' : ' other pages') + '. Each copy can still be moved or deleted on its own. Use Undo to take them all back.'
+    : 'No other pages matched, so nothing was repeated.';
+}
+function removeRepeats(index) {
+  const page = activePage();
+  const mark = page?.marks[index];
+  if (!mark?.repeat) return 0;
+  let removed = 0;
+  change(pages.map(item => {
+    if (item === page) return { ...item, marks: item.marks.map((other, i) => i === index ? { ...other, repeat: undefined } : other) };
+    const kept = item.marks.filter(other => other.repeat !== mark.repeat);
+    removed += item.marks.length - kept.length;
+    return kept.length === item.marks.length ? item : { ...item, marks: kept };
+  }));
+  return removed;
+}
+function openRepeat(index) {
+  const page = activePage();
+  const mark = page?.marks[index];
+  if (!mark || busy || mode !== 'workspace') return;
+  const dialog = document.createElement('dialog');
+  dialog.className = 'repeat-dialog';
+  dialog.setAttribute('aria-labelledby', 'repeat-title');
+  const form = document.createElement('form');
+  form.method = 'dialog';
+  const current = pages.indexOf(page) + 1;
+  form.innerHTML = '<h2 id="repeat-title">Repeat on pages</h2>'
+    + '<p>Put this ' + ({ text: 'text', image: 'picture', signature: 'signature', stamp: 'stamp' }[mark.type] || 'object') + ' in the same place on other pages, for example a logo, header, footer or your initials.</p>'
+    + '<fieldset><legend>Pages</legend>'
+    + '<label><input type="radio" name="which" value="all" checked> All pages</label>'
+    + '<label><input type="radio" name="which" value="odd"> Odd pages (1, 3, 5…)</label>'
+    + '<label><input type="radio" name="which" value="even"> Even pages (2, 4, 6…)</label>'
+    + '<label class="repeat-range"><input type="radio" name="which" value="range"> Pages <input type="text" name="range" inputmode="numeric" placeholder="e.g. 2-5, 8" aria-label="Page numbers"></label>'
+    + '</fieldset><p class="repeat-note">This page (' + current + ') keeps the original. Copies keep the same distance from the page edges.</p>'
+    + '<small class="repeat-error" role="alert"></small>'
+    + '<div class="repeat-buttons">' + (mark.repeat ? '<button type="button" class="repeat-remove">Remove copies</button>' : '')
+    + '<span></span><button type="button" value="cancel" class="repeat-cancel">Cancel</button><button type="submit" value="ok" class="primary">Repeat</button></div>';
+  dialog.append(form);
+  const range = form.elements.range;
+  range.addEventListener('focus', () => { form.querySelector('input[value="range"]').checked = true; });
+  form.querySelector('.repeat-cancel').onclick = () => dialog.close();
+  const remove = form.querySelector('.repeat-remove');
+  if (remove) remove.onclick = () => {
+    dialog.close();
+    void task(async () => {
+      const removed = removeRepeats(index);
+      selectedObject = index;
+      await render();
+      $('editor-hint').textContent = removed + (removed === 1 ? ' copy removed.' : ' copies removed.') + ' Use Undo to bring them back.';
+    });
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const choice = form.elements.which.value;
+    try { if (choice === 'range') pageNumbersFrom(range.value, pages.length); }
+    catch (error) { form.querySelector('.repeat-error').textContent = error.message; range.focus(); return; }
+    dialog.close();
+    void task(() => repeatMark(index, choice, range.value));
+  };
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 // Pictures, signatures and stamps: placed at their natural size, centred on the click or in view.
 const lastSize = {};
 function visibleCenter() {
@@ -3172,7 +3292,7 @@ if (document.body.hasAttribute('data-editor-clipboard')) {
     available: canPaste, target: () => active, hint, apply: applyPaste,
     selected: () => {
       const page = activePage(), mark = page?.marks[selectedObject];
-      return mark && { mark: { ...mark }, pageId:page.id, pageRotation:page.rotation };
+      return mark && { mark: { ...mark, repeat: undefined }, pageId:page.id, pageRotation:page.rotation };
     }
   });
   const paste = button('', bridge.pasteButton);
