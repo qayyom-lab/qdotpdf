@@ -153,7 +153,7 @@ export function createInlineTextFormat({ form, entry, scroller, dock }) {
     const luminance = draft.color.map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
       .reduce((total, c, i) => total + c * [.2126, .7152, .0722][i], 0);
     Object.assign(entry.style, {
-      backgroundColor: luminance > .22 ? '#111827' : dock ? 'rgba(255, 255, 255, .94)' : '#fff',
+      backgroundColor: luminance > .6 ? '#3f4a55' : dock ? 'rgba(255, 255, 255, .94)' : '#fff',
       fontFamily: previewFontFamily(draft.fontFamily),
       fontWeight: flags.bold ? '700' : '400',
       fontStyle: flags.italic ? 'italic' : 'normal',

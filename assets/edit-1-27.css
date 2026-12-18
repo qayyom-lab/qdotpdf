@@ -416,7 +416,8 @@ body[data-edit-refined] .edit-options :is(select, input[type="number"], .inline-
 body[data-edit-refined] .edit-options .fmt-group .fmt-toggle { height: 30px; }
 body[data-edit-refined] .edit-options .swatch-button { height: 32px; min-height: 32px; box-sizing: border-box; }
 body[data-edit-refined] .edit-options .date-pick-group > button { min-height: 30px; height: 30px; }
-body[data-edit-refined] .edit-options :is(.placement-options, #font-fields, .fill-marks) { display: inline-flex; align-items: center; gap: 6px; }
+body[data-edit-refined] .edit-options .placement-options { align-items: center; gap: 6px; }
+body[data-edit-refined] .edit-options :is(#font-fields, .fill-marks) { display: inline-flex; align-items: center; gap: 6px; }
 body[data-edit-refined] .edit-options .fill-marks { flex-wrap: nowrap; margin-left: 2px; }
 body[data-edit-refined] .edit-options .fill-marks :is(.symbol-picks, .date-pick-group) { margin-left: 0; }
 body[data-edit-refined] .edit-options .grid-options :is(button, select) { height: 32px; box-sizing: border-box; }

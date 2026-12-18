@@ -16,7 +16,7 @@ import { removeTextInRegions, textRemains } from './text-removal.js';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-46d';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-46g';
 import { createRichEntry } from './rich-entry.js?v=stage-1-46';
 import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-44';
 import { icon } from './icons.js?v=stage-1-46e';
