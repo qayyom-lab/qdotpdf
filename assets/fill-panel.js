@@ -370,7 +370,9 @@ export function createFillPanel(ctx) {
         : boxes.length + (boxes.length === 1 ? ' box' : ' boxes') + ' found on this page. Type here or on the page.';
     note.textContent = fields
       ? 'Your answers go into the form’s own fields, so the PDF stays fillable. Tab moves to the next field. Outlines show on screen only, never in the PDF.'
-      : '✓ ✕ ● and Date put that mark straight into the box. Tab moves to the next box. Outlines show on screen only, never in the PDF.';
+      : (list.querySelector('.fill-quick-symbol') ? '✓ ✕ ● and Date put that mark straight into the box. '
+        : list.querySelector('.fill-quick-date') ? 'Today’s date puts the date straight into the box. ' : '')
+        + 'Tab moves to the next box. Outlines show on screen only, never in the PDF.';
     paint();
   }
 
