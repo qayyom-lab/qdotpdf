@@ -22,7 +22,7 @@ import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stag
 import { icon } from './icons.js?v=stage-1-46e';
 import { attachPen } from './pen-stroke.js?v=stage-1-37';
 import { readLines, boxAt, allCells } from './page-boxes.js?v=stage-1-46e';
-import { createFillPanel } from './fill-panel.js?v=stage-1-46f';
+import { createFillPanel } from './fill-panel.js?v=stage-1-46g';
 import * as formModel from './fill-forms-model.js?v=stage-1-46f';
 import { addLinkAnnot, remapLinks, linkUrl } from './link-annots.js?v=stage-1-46';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';

@@ -191,12 +191,12 @@ export function createFillPanel(ctx) {
       const control = fieldControl(entry);
       item.append(control.node);
       controls.set(entry.key, [control]);
-      if (['text', 'textarea', 'combo'].includes(entry.model.type)) {
+      if (['text', 'textarea', 'combo'].includes(entry.model.type) && isDateField(entry)) {
         const quick = el('div', 'fill-quick fill-quick-field');
         const date = el('button', 'fill-quick-date');
         date.type = 'button';
         date.tabIndex = -1;
-        date.innerHTML = icon('calendar', 14) + '<span>' + (isDateField(entry) ? "Today's date" : 'Date') + '</span>';
+        date.innerHTML = icon('calendar', 14) + '<span>' + "Today's date" + '</span>';
         date.title = 'Put the date in this field';
         date.onclick = () => setField(entry, ctx.today(), null);
         quick.append(date);
@@ -286,6 +286,11 @@ export function createFillPanel(ctx) {
       for (const outline of outlines.get(key) || []) {
         outline.className = 'fill-outline' + (typing ? ' on' : key === hoverKey ? ' hover' : '')
           + (done ? ' done' : '') + (showBoxes ? ' show' : '') + (entry.kind === 'field' ? ' field' : '');
+      }
+      // Real fields: the on-page control itself carries the orange (active) or light (hover) outline.
+      for (const control of (entry.kind === 'field' ? controls.get(key) || [] : []).slice(1)) {
+        control.node.classList.toggle('on', typing);
+        control.node.classList.toggle('hover', !typing && key === hoverKey);
       }
     }
     const total = items.size;

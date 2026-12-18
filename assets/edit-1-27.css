@@ -435,7 +435,8 @@ textarea.fill-field { resize: none; padding-top: calc(var(--k, 1) * 2px); overfl
 select.fill-field { padding: 0; appearance: auto; }
 .fill-field.cover { background: #fff; border-color: #0c858455; }
 .fill-field:hover { border-color: #f5b46d; }
-.fill-field:focus { border: 2px solid #F08A1C; box-shadow: 0 0 0 2px #f08a1c33; }
+.fill-field.hover { border: 2px solid #f5b46d; }
+.fill-field:focus, .fill-field.on { border: 2px solid #F08A1C; box-shadow: 0 0 0 2px #f08a1c33; }
 .fill-field-check[aria-pressed="false"].cover, .fill-field-radio[aria-pressed="false"].cover { background: #fff; }
 .fill-field-check, .fill-field-radio { display: grid; place-items: center; padding: 0; cursor: pointer; font-family: "DejaVu Sans", "Segoe UI Symbol", sans-serif; line-height: 1; }
 .fill-field-radio { border-radius: 50%; }
