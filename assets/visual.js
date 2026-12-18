@@ -22,7 +22,7 @@ import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stag
 import { icon } from './icons.js?v=stage-1-46e';
 import { attachPen } from './pen-stroke.js?v=stage-1-37';
 import { readLines, boxAt, allCells } from './page-boxes.js?v=stage-1-46e';
-import { createFillPanel } from './fill-panel.js?v=stage-1-46h';
+import { createFillPanel } from './fill-panel.js?v=stage-1-46i';
 import * as formModel from './fill-forms-model.js?v=stage-1-46f';
 import { addLinkAnnot, remapLinks, linkUrl } from './link-annots.js?v=stage-1-46';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
@@ -3439,7 +3439,7 @@ function fillCells(page) {
         return { key: boxKey(cell), box: cell, label, beside };
       // A thin strip with nothing written beside it is a gap between two tables, not a box to fill.
       }).filter(entry => entry.beside || entry.box.bottom - entry.box.top >= 16);
-      return { view, fields: fieldEntries, cells: named.map((entry, i) => ({ ...entry, label: entry.label || 'Box ' + (i + 1) })) };
+      return { view, fields: fieldEntries, cells: named.map((entry, i) => ({ ...entry, named: Boolean(entry.label), label: entry.label || 'Box ' + (i + 1) })) };
     })().catch(() => null));
   }
   return fillCache.get(key);

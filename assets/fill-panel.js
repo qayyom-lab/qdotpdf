@@ -14,7 +14,12 @@ const el = (tag, className, text) => {
 };
 const SYMBOLS = [['✓', 'Tick'], ['✕', 'Cross'], ['●', 'Dot']];
 const hasValue = value => Array.isArray(value) ? value.length > 0 : typeof value === 'boolean' ? value : String(value ?? '').trim() !== '';
-const isDateField = entry => /date|dob|birth|تاريخ/i.test(entry.name + ' ' + entry.label);
+// Flat-form boxes: a small square box (or one with no name) is a tick box; a named box is for typing.
+const isTickBox = entry => {
+  const w = entry.box.right - entry.box.left, h = entry.box.bottom - entry.box.top;
+  return !entry.named || (w <= 32 && h <= 32 && w / h > .6 && w / h < 1.7);
+};
+const isDateField = entry => /date|dob|birth|تاريخ/i.test((entry.name || '') + ' ' + entry.label);
 
 export function createFillPanel(ctx) {
   const panel = el('section', 'fill-panel');
@@ -210,7 +215,8 @@ export function createFillPanel(ctx) {
     input.autocomplete = 'off';
     input.spellcheck = false;
     const quick = el('div', 'fill-quick');
-    for (const [symbol, label] of SYMBOLS) {
+    const tick = isTickBox(entry), dated = !tick && isDateField(entry);
+    if (tick) for (const [symbol, label] of SYMBOLS) {
       const pick = el('button', 'fill-quick-symbol', symbol);
       pick.type = 'button';
       pick.tabIndex = -1;
@@ -223,12 +229,13 @@ export function createFillPanel(ctx) {
     const date = el('button', 'fill-quick-date');
     date.type = 'button';
     date.tabIndex = -1;
-    date.innerHTML = icon('calendar', 14) + '<span>Date</span>';
+    date.innerHTML = icon('calendar', 14) + '<span>' + (dated ? "Today's date" : 'Date') + '</span>';
     date.title = 'Put the date in this box';
     date.onmousedown = event => event.preventDefault();
     date.onclick = () => run(() => ctx.date(state.page, state.view, entry.box));
-    quick.append(date);
-    item.append(input, quick);
+    if (dated || !entry.named) quick.append(date);
+    item.append(input);
+    if (quick.childElementCount) item.append(quick);
     input.onfocus = () => activate(entry.key, input);
     input.oninput = () => { if (typingKey === entry.key && !ctx.inline.hidden) ctx.mirror(input.value); };
     input.onkeydown = event => {
