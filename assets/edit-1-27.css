@@ -489,3 +489,22 @@ body[data-edit-refined] .edit-options .grid-options .rulers-toggle { margin-left
 .link-dialog .link-page select { min-width: 6em; padding: 5px 8px; border: 1px solid var(--line-input, #c9d3d3); border-radius: 6px; background: var(--surface, #fff); color: inherit; }
 .prop-group .link-target { margin: 2px 0 8px; font-size: .86rem; overflow-wrap: anywhere; }
 .prop-group .link-change { min-height: 32px; padding: 0 12px; border-radius: 8px; }
+/* Stage 1.47b: pictures and text already in the PDF. */
+.pdf-pick-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.pdf-pick-hover, .pdf-pick-selected { position: absolute; box-sizing: border-box; border-radius: 3px; pointer-events: none; }
+.pdf-pick-hover[hidden], .pdf-pick-selected[hidden], .pdf-pick-bar[hidden] { display: none; }
+.pdf-pick-hover.picture { border: 1.5px dashed #0c8584; background: repeating-linear-gradient(135deg, rgba(12,133,132,.12) 0 6px, rgba(12,133,132,.03) 6px 12px); }
+.pdf-pick-hover.text { border: 1px dashed rgba(12,133,132,.75); background: rgba(12,133,132,.05); }
+.pdf-pick-selected { outline: 2px solid #0c8584; outline-offset: 2px; background: rgba(12,133,132,.08); }
+.pdf-pick-tag { position: absolute; left: -1px; bottom: calc(100% + 4px); white-space: nowrap; padding: 2px 7px; border-radius: 5px;
+  font: 600 11px/1.4 Inter, system-ui, sans-serif; color: #0c8584; background: #fff; border: 1px solid #0c8584; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+.pdf-pick-tag.solid { color: #fff; background: #0c8584; }
+.pdf-pick-hover.text .pdf-pick-tag { bottom: auto; top: calc(100% + 3px); }
+.pdf-pick-bar { position: absolute; z-index: 7; display: flex; gap: 2px; padding: 4px; background: var(--surface, #fff); border: 1px solid var(--line-2, #d5dee2);
+  border-radius: 10px; box-shadow: 0 6px 20px rgba(15,40,50,.16); }
+.pdf-pick-bar button { width: 34px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--ink, #1f2d33); cursor: pointer; box-shadow: none; }
+.pdf-pick-bar button:hover, .pdf-pick-bar button:focus-visible { background: var(--accent-soft, #e5f6f4); color: var(--accent-ink, #087c79); }
+.pdf-pick-bar button.danger { color: #c92a2a; }
+.pdf-pick-bar button.danger:hover { background: #fdecec; color: #b42318; }
+html[data-theme="dark"] .pdf-pick-tag { background: #1d2a2f; color: #82e1d8; border-color: #20aaa3; }
+html[data-theme="dark"] .pdf-pick-tag.solid { background: #20aaa3; color: #fff; }

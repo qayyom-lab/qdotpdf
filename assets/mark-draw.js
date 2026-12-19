@@ -1,4 +1,4 @@
-import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-47a2';
+import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-47b';
 import { hasSpans, segmentLines, pieceFont } from './rich-text.js?v=stage-1-44';
 import { embedBlur } from './edit-blur.js?v=stage-1-23b';
 import { embedPdfFont, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-44b';

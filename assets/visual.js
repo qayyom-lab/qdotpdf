@@ -1,23 +1,24 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-47a2';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-47b';
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-44b';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=3';
-import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-47a2';
-import { createRulers } from './edit-rulers.js?v=stage-1-47a2';
+import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-47b';
+import { createRulers } from './edit-rulers.js?v=stage-1-47b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44c';
 import { readLineFromPage } from './line-reader.js?v=stage-1-44';
-import { drawMark } from './mark-draw.js?v=stage-1-47a2';
+import { drawMark } from './mark-draw.js?v=stage-1-47b';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-37';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-23b';
-import { removeTextInRegions, textRemains } from './text-removal.js';
+import { removeTextInRegions, textRemains, removeImagesInRegions } from './text-removal.js?v=stage-1-47b';
+import { readImages, imagePng } from './page-images.js?v=stage-1-47b';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-47a2';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-47b';
 import { createRichEntry } from './rich-entry.js?v=stage-1-46';
 import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-44';
 import { icon } from './icons.js?v=stage-1-46e';
@@ -453,6 +454,12 @@ async function output(list, options = {}) {
         await removeTextInRegions({ doc: document, page: targets[index], regions, fontCache }, PDFLib);
       } catch { /* the check below decides whether this page needs the fallback */ }
     }
+  }
+  // Stage 1.47b: pictures from the PDF that were deleted, moved or replaced are taken out of the page.
+  for (const [index, page] of list.entries()) {
+    const regions = page.marks.filter(mark => mark.removeImage).map(mark => mark.removeImage);
+    if (!regions.length) continue;
+    try { removeImagesInRegions({ doc: document, page: targets[index], regions }, PDFLib); } catch { /* the cover still hides it */ }
   }
   const flatten = new Set();
   if (regionsByPage.size) {
@@ -1946,12 +1953,28 @@ const selectHint = () => refined
   ? 'Double-click any text to edit it, or a blank spot to add text. Click an object to select it.'
   : 'Select an object to edit it, or choose a tool above.';
 let quickText = false;
+// Stage 1.47a: Link pressed while typing: the click applies the text first (the toolbar waits meanwhile),
+// then the link window opens for the new text.
+let linkWaiting = false;
+function openLinkWhenTextLands() {
+  if (linkWaiting) return;
+  linkWaiting = true;
+  const started = Date.now();
+  const wait = () => {
+    if (Date.now() - started > 3000) { linkWaiting = false; return; }
+    if (busy || !inlineText.hidden) { setTimeout(wait, 60); return; }
+    linkWaiting = false;
+    if (selectedObject !== -1 && activePage()?.marks[selectedObject]) linkFor(selectedObject);
+  };
+  setTimeout(wait, 60);
+}
 function chooseEditTool(tool) {
   // Stage 1.47a: with an object already selected, the toolbar Link opens the link window for it straight away.
-  if (refined && tool === 'link' && mode === 'workspace' && selectedObject !== -1 && activePage()?.marks[selectedObject]) {
+  if (refined && tool === 'link' && mode === 'workspace' && !busy && inlineText.hidden && selectedObject !== -1 && activePage()?.marks[selectedObject]) {
     linkFor(selectedObject);
     return;
   }
+  if (refined && tool === 'link' && mode === 'workspace' && (busy || !inlineText.hidden)) { openLinkWhenTextLands(); return; }
   quickText = false;
   if (pendingSymbol && !(tool === 'text' && editTool !== 'text')) { pendingSymbol = ''; showSymbol(); }
   if (pagePen) pagePen.cancel();
@@ -2277,6 +2300,7 @@ const objectEditor = createObjectEditor({
   getState: () => ({ page: activePage(), view: viewport, index: selectedObject, tool: editTool,
     isSelected: index => objectPicks.has(currentObjectKey(index)),
     select: index => {
+      if (index !== -1 && refined) clearPick();
       selectedObject = index;
       const key = currentObjectKey(index);
       objectPicks = key ? new Set([key]) : new Set();
@@ -2448,6 +2472,8 @@ async function renderEditor(jump = false) {
   syncObjectList();
   objectEditor.render();
   snapTargetsFor(page); // Stage 1.47a: read the page's lines early, ready for alignment guides
+  picturesFor(page); runsFor(page); // Stage 1.47b: find the page's pictures and text early
+  if (picked) showPick();
   updateTextTargets();
   if (continuousEditor && (jump || changedPage && !documentScroll.scrollTop)) jumpContinuousPage(page.id);
 }
@@ -2705,7 +2731,7 @@ function openInline({ left, top, width = 0, height = 0, value = '', title = 'App
 paper.onclick = event => {
   if (suppressClick) { suppressClick = false; return; }
   if (editTool === 'existing-text') return;
-  if (!armed) { objectEditor.select(-1); return; }
+  if (!armed) { objectEditor.select(-1); if (refined) pickPictureAt(event); return; }
   if (!viewport || !inlineText.hidden) return;
   const rect = paper.getBoundingClientRect();
   const left = (event.clientX - rect.left) / rect.width;
@@ -2926,6 +2952,7 @@ if (refined) {
     const target = event.target;
     if (!(target instanceof Element) || inlineText.contains(target)
       || target.closest('.inline-text-format, .palette, dialog, .fill-panel')) return;
+    if (refined && target.closest('[data-edit-tool="link"]')) openLinkWhenTextLands();
     // A click on the page only applies the text; it does not also start a new text box.
     if (target.closest('.document-scroll') && !target.closest('.fill-fields')) {
       event.preventDefault();
@@ -3076,6 +3103,9 @@ async function addMark(page, mark) {
   const marks = [...current.marks, mark];
   change(pages.map(item => item === current ? { ...current, marks } : item));
   selectedObject = marks.length - 1;
+  // Stage 1.47a: only the newest object is ticked in the Objects list.
+  objectPickAnchor = currentObjectKey(selectedObject);
+  objectPicks = objectPickAnchor ? new Set([objectPickAnchor]) : new Set();
   chooseEditTool('select');
   if (mark.type === 'blur') $('editor-hint').replaceChildren(refined ? 'Blur added. Adjust the strength in the bar above the page.' : 'Blur added. Adjust the strength in Properties.', blurWarning());
   else $('editor-hint').textContent = refined ? 'Added. Drag it, use the handles, or change its look in the bar above the page.'
@@ -3693,6 +3723,282 @@ function openLinkDialog(index, isNew) {
   document.body.append(dialog);
   dialog.showModal();
   (form.elements[link.kind] || form.elements.url).focus();
+}
+
+// ---- Stage 1.47b: pick up the pictures (and point out the text) already in the PDF -------------------------
+// Point at a picture of the page: a teal outline. Click it: a small bar offers Move & resize, Replace,
+// Save image, Copy and Delete. Moving, replacing or deleting covers the original and takes it out of the saved
+// file. Text already in the PDF gets a dashed outline with a reminder that a double-click edits it.
+const pictureCache = new Map();
+const runsReady = new Map();
+function pageKey(page) { return page.source ? page.source.number + ':' + page.index : ''; }
+function picturesFor(page) {
+  if (!refined || !page?.source) return null;
+  const key = pageKey(page);
+  if (!pictureCache.has(key)) {
+    const entry = { list: null };
+    pictureCache.set(key, entry);
+    (async () => {
+      const sheet = await page.source.pdf.getPage(page.index + 1);
+      entry.sheet = sheet;
+      entry.list = await readImages(sheet);
+    })().catch(() => { entry.list = []; });
+  }
+  const entry = pictureCache.get(key);
+  const removed = page.marks.filter(mark => mark.removeImage).map(mark => mark.removeImage);
+  return entry.list ? { sheet: entry.sheet, list: entry.list.filter(item => !removed.some(r =>
+    Math.abs(r.left - item.left) < 1 && Math.abs(r.bottom - item.bottom) < 1 && Math.abs(r.right - item.right) < 1 && Math.abs(r.top - item.top) < 1)) } : null;
+}
+function runsFor(page) {
+  if (!page?.source) return null;
+  const key = pageKey(page) + ':' + page.rotation;
+  if (!runsReady.has(key)) { runsReady.set(key, null); pageRuns(page).then(runs => runsReady.set(key, runs || []), () => runsReady.set(key, [])); }
+  return runsReady.get(key);
+}
+const pickLayer = document.createElement('div');
+pickLayer.className = 'pdf-pick-layer';
+pickLayer.setAttribute('aria-hidden', 'true');
+textLayer.after(pickLayer);
+const hoverBox = document.createElement('div');
+hoverBox.className = 'pdf-pick-hover';
+hoverBox.hidden = true;
+const hoverTag = document.createElement('span');
+hoverTag.className = 'pdf-pick-tag';
+hoverBox.append(hoverTag);
+const pickedBox = document.createElement('div');
+pickedBox.className = 'pdf-pick-selected';
+pickedBox.hidden = true;
+const pickedTag = document.createElement('span');
+pickedTag.className = 'pdf-pick-tag solid';
+pickedTag.textContent = 'Picture from the PDF';
+pickedBox.append(pickedTag);
+const pickBar = document.createElement('div');
+pickBar.className = 'pdf-pick-bar';
+pickBar.hidden = true;
+pickLayer.append(hoverBox, pickedBox);
+paperFrame.append(pickBar);
+let picked = null; // { pageId, item }
+const PICK_ACTIONS = [
+  ['move', 'Move & resize', '<path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/>'],
+  ['replace', 'Replace', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 16 4-4 3 3 2-2 3 3"/><circle cx="9" cy="9" r="1.5"/>'],
+  ['save', 'Save image', '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'],
+  ['copy', 'Copy', '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'],
+  ['delete', 'Delete', '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>']
+];
+for (const [name, label, path] of PICK_ACTIONS) {
+  const action = document.createElement('button');
+  action.type = 'button';
+  action.dataset.pick = name;
+  action.dataset.tip = label;
+  action.setAttribute('aria-label', label);
+  action.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
+  if (name === 'delete') action.classList.add('danger');
+  action.onclick = event => { event.stopPropagation(); void pictureAction(name); };
+  pickBar.append(action);
+}
+const replacePicker = document.createElement('input');
+replacePicker.type = 'file';
+replacePicker.accept = 'image/png,image/jpeg';
+replacePicker.hidden = true;
+paperFrame.append(replacePicker);
+/** Screen box (in pixels inside the page) of a box given in page space. */
+function screenBox(item) {
+  const k = paper.clientWidth / viewport.width;
+  const corners = [[item.left, item.bottom], [item.right, item.bottom], [item.left, item.top], [item.right, item.top]]
+    .map(([x, y]) => viewport.convertToViewportPoint(x, y));
+  const xs = corners.map(c => c[0] * k), ys = corners.map(c => c[1] * k);
+  return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
+}
+function placeBox(node, box) {
+  Object.assign(node.style, { left: box.left + 'px', top: box.top + 'px', width: (box.right - box.left) + 'px', height: (box.bottom - box.top) + 'px' });
+}
+function pointOnPage(event) {
+  const rect = paper.getBoundingClientRect();
+  const x = event.clientX - rect.left, y = event.clientY - rect.top;
+  return { x, y, pdf: viewport.convertToPdfPoint(x * viewport.width / rect.width, y * viewport.height / rect.height) };
+}
+function pictureAt(page, [px, py]) {
+  const found = picturesFor(page);
+  if (!found) return null;
+  const hits = found.list.filter(item => px >= item.left && px <= item.right && py >= item.bottom && py <= item.top);
+  hits.sort((a, b) => (a.right - a.left) * (a.top - a.bottom) - (b.right - b.left) * (b.top - b.bottom));
+  return hits[0] ? { item: hits[0], sheet: found.sheet } : null;
+}
+function canPick() {
+  return refined && mode === 'workspace' && !busy && !armed && editTool === 'select' && viewport && inlineText.hidden && !document.querySelector('dialog[open]');
+}
+function clearPick() {
+  picked = null;
+  pickedBox.hidden = true;
+  pickBar.hidden = true;
+}
+function showPick() {
+  const page = activePage();
+  if (!picked || !page || page.id !== picked.pageId || !viewport) { clearPick(); return; }
+  const box = screenBox(picked.item);
+  placeBox(pickedBox, box);
+  pickedBox.hidden = false;
+  pickBar.hidden = false;
+  const width = pickBar.offsetWidth || 200;
+  const left = Math.min(Math.max(0, box.right + 10), paper.clientWidth - width);
+  const below = left < box.right && box.right + 10 + width > paper.clientWidth;
+  Object.assign(pickBar.style, below
+    ? { left: Math.max(0, Math.min(box.left, paper.clientWidth - width)) + 'px', top: (box.top > 48 ? box.top - 44 : box.bottom + 8) + 'px' }
+    : { left: left + 'px', top: Math.max(0, (box.top + box.bottom) / 2 - 18) + 'px' });
+}
+paper.addEventListener('pointermove', event => {
+  if (!canPick() || sketch) { hoverBox.hidden = true; return; }
+  const page = activePage();
+  if (!page) return;
+  const at = pointOnPage(event);
+  const picture = pictureAt(page, at.pdf);
+  if (picture && !(picked && picked.item === picture.item)) {
+    placeBox(hoverBox, screenBox(picture.item));
+    hoverBox.className = 'pdf-pick-hover picture';
+    hoverTag.textContent = 'Picture from the PDF · click to pick it';
+    hoverBox.hidden = false;
+    paper.style.cursor = 'pointer';
+    return;
+  }
+  paper.style.cursor = '';
+  const runs = runsFor(page);
+  const run = !picture && runs?.find(item => {
+    const box = runBox(item, viewport, 1);
+    const k = viewport.width / paper.clientWidth;
+    return at.x * k >= box.left && at.x * k <= box.right && at.y * k >= box.top && at.y * k <= box.bottom;
+  });
+  if (run && !page.marks.some(mark => mark.from === run.key)) {
+    const k = paper.clientWidth / viewport.width;
+    const box = runBox(run, viewport, 1);
+    placeBox(hoverBox, { left: box.left * k, top: box.top * k, right: box.right * k, bottom: box.bottom * k });
+    hoverBox.className = 'pdf-pick-hover text';
+    hoverTag.textContent = 'Text from the PDF · double-click to edit';
+    hoverBox.hidden = false;
+    return;
+  }
+  hoverBox.hidden = true;
+});
+paper.addEventListener('pointerleave', () => { hoverBox.hidden = true; paper.style.cursor = ''; });
+function pickPictureAt(event) {
+  if (!canPick()) { clearPick(); return; }
+  const page = activePage();
+  const picture = page && pictureAt(page, pointOnPage(event).pdf);
+  if (!picture) { clearPick(); return; }
+  picked = { pageId: page.id, item: picture.item, sheet: picture.sheet };
+  hoverBox.hidden = true;
+  showPick();
+  $('editor-hint').textContent = 'Picture picked. Move it, replace it, save it, copy it or delete it with the small bar. Double-click to move it straight away.';
+}
+// A double-click on a picture picks it up to move and resize at once (before the text double-click runs).
+paper.addEventListener('dblclick', event => {
+  if (!canPick()) return;
+  const page = activePage();
+  const picture = page && pictureAt(page, pointOnPage(event).pdf);
+  if (!picture) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  picked = { pageId: page.id, item: picture.item, sheet: picture.sheet };
+  void pictureAction('move');
+}, true);
+document.addEventListener('keydown', event => {
+  if (!picked || event.defaultPrevented || event.target.closest('input, textarea, select, [contenteditable], dialog')) return;
+  if (event.key === 'Escape') { clearPick(); return; }
+  if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); void pictureAction('delete'); }
+});
+/** The page-space box as an editor mark position: bottom-left corner as seen on screen, size in points. */
+function markPlace(page, item) {
+  const corners = [[item.left, item.bottom], [item.right, item.bottom], [item.left, item.top], [item.right, item.top]]
+    .map(([x, y]) => viewport.convertToViewportPoint(x, y));
+  const xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
+  const [x, y] = viewport.convertToPdfPoint(Math.min(...xs), Math.max(...ys));
+  return { x, y, width: (Math.max(...xs) - Math.min(...xs)) / viewport.scale, height: (Math.max(...ys) - Math.min(...ys)) / viewport.scale };
+}
+/** Background colour just outside the picture, to cover the original while editing. */
+function backgroundAround(item) {
+  const box = screenBox(item);
+  const k = paper.width / paper.clientWidth;
+  const g = paper.getContext('2d', { willReadFrequently: true });
+  const samples = [];
+  const take = (x, y) => {
+    const px = Math.round(x * k), py = Math.round(y * k);
+    if (px < 0 || py < 0 || px >= paper.width || py >= paper.height) return;
+    const [r, gg, b] = g.getImageData(px, py, 1, 1).data;
+    samples.push([r, gg, b]);
+  };
+  for (let i = 0; i <= 12; i++) {
+    const fx = box.left + (box.right - box.left) * i / 12, fy = box.top + (box.bottom - box.top) * i / 12;
+    take(fx, box.top - 3); take(fx, box.bottom + 3); take(box.left - 3, fy); take(box.right + 3, fy);
+  }
+  if (!samples.length) return [1, 1, 1];
+  const mid = channel => samples.map(sample => sample[channel]).sort((a, b) => a - b)[Math.floor(samples.length / 2)] / 255;
+  return [mid(0), mid(1), mid(2)];
+}
+async function pictureAction(name) {
+  if (!picked || busy) return;
+  const page = activePage();
+  if (!page || page.id !== picked.pageId) { clearPick(); return; }
+  const { item, sheet } = picked;
+  if (name === 'save') {
+    try {
+      const blob = await imagePng(sheet, item.objId);
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'picture-page-' + (pages.indexOf(page) + 1) + '.png';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+      $('editor-hint').textContent = 'Picture saved as a PNG file. The PDF is unchanged.';
+    } catch (error) { $('editor-hint').textContent = error.message; }
+    return;
+  }
+  if (name === 'replace') {
+    replacePicker.value = '';
+    replacePicker.onchange = () => { const file = replacePicker.files[0]; if (file) void liftPicture(page, item, sheet, { replacement: file }); };
+    replacePicker.click();
+    return;
+  }
+  if (name === 'copy') { await liftPicture(page, item, sheet, { keepOriginal: true }); return; }
+  if (name === 'delete') { await liftPicture(page, item, sheet, { deleteOnly: true }); return; }
+  await liftPicture(page, item, sheet, {});
+}
+async function liftPicture(page, item, sheet, { replacement, keepOriginal, deleteOnly }) {
+  await task(async () => {
+    const current = pages.find(other => other.id === page.id);
+    if (!current) return;
+    const place = markPlace(current, item);
+    const marks = [...current.marks];
+    if (!keepOriginal) marks.push({
+      type: 'whiteout', x: place.x, y: place.y, width: place.width, size: place.height, rotation: current.rotation,
+      color: backgroundAround(item), label: 'Removed picture', from: 'picture:' + item.objId,
+      removeImage: { left: item.left, bottom: item.bottom, right: item.right, top: item.top }
+    });
+    if (!deleteOnly) {
+      const info = await readImage(replacement || await imagePng(sheet, item.objId));
+      const shift = keepOriginal ? 12 : 0;
+      const radians = current.rotation * Math.PI / 180;
+      const mark = { type: 'image', kind: 'image', label: replacement ? 'Picture' : 'Picture from the PDF', rotation: current.rotation, color: [0, 0, 0],
+        ...info, size: place.width, x: place.x + shift * (Math.cos(radians) + Math.sin(radians)), y: place.y + shift * (Math.sin(radians) - Math.cos(radians)) };
+      // A lifted picture keeps exactly its shape on the page; a replacement keeps its own shape, centred in the old box.
+      if (!replacement) mark.ratio = place.height / place.width;
+      else if (mark.ratio * place.width > place.height) {
+        mark.size = place.height / mark.ratio;
+        mark.x += (place.width - mark.size) / 2 * Math.cos(radians);
+        mark.y += (place.width - mark.size) / 2 * Math.sin(radians);
+      }
+      marks.push(mark);
+    }
+    change(pages.map(other => other === current ? { ...current, marks } : other));
+    selectedObject = deleteOnly ? -1 : marks.length - 1;
+    objectPickAnchor = deleteOnly ? undefined : currentObjectKey(selectedObject);
+    objectPicks = objectPickAnchor ? new Set([objectPickAnchor]) : new Set();
+    clearPick();
+    await render();
+    $('editor-hint').textContent = deleteOnly ? 'Picture deleted. It is taken out of the saved PDF. Use Undo to bring it back.'
+      : keepOriginal ? 'Copy added. Drag it into place.'
+      : replacement ? 'Picture replaced. The old one is taken out of the saved PDF.'
+      : 'Picture picked up. Drag it or use the handles; the original is taken out of the saved PDF.';
+  });
 }
 
 // Stage 1.46: repeat an object (a logo, header, footer, initials) in the same place on other pages.
