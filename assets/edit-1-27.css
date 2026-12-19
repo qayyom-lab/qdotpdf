@@ -510,4 +510,5 @@ html[data-theme="dark"] .pdf-pick-tag { background: #1d2a2f; color: #82e1d8; bor
 html[data-theme="dark"] .pdf-pick-tag.solid { background: #20aaa3; color: #fff; }
 
 /* Stage 1.47b: the cover left by a deleted or moved PDF picture shows no dashed outline (still selectable from Objects). */
-.edit-object.whiteout.removed-picture:not(.object-selected) { outline: none; }
+.edit-object.whiteout.removed-picture:not(.object-selected) { outline: none; box-shadow: 0 0 0 1.5px currentColor; }
+/* Screen only: the cover reaches 1.5px past the picture so its anti-aliased edge never peeks out. */
