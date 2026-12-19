@@ -104,9 +104,7 @@ function buildSetup() {
     h('p', { class: 'cp-label', text: 'Orientation' }), seg('orientation', [['portrait', 'Portrait'], ['landscape', 'Landscape']], 'Orientation'),
     h('p', { class: 'cp-label', text: 'Margins' }), seg('margins', [['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide']], 'Margins'),
     h('p', { class: 'cp-custom-note', hidden: true, text: 'Custom margins (set on the rulers).' }),
-    toggle('pageNumbers', 'Page numbers'), toggle('watermark', 'Watermark text'), h('div', { class: 'cp-wm-row', hidden: true }, wmText),
-    h('div', { class: 'cp-later' }, h('span', { text: 'Header and footer' }), h('em', { text: 'later' })),
-    h('div', { class: 'cp-later' }, h('span', { text: 'Tables' }), h('em', { text: 'later' })));
+    toggle('pageNumbers', 'Page numbers'), toggle('watermark', 'Watermark text'), h('div', { class: 'cp-wm-row', hidden: true }, wmText));
 }
 function syncSetup() {
   const s = editor.settings;
