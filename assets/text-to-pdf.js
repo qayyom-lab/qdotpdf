@@ -1,0 +1,90 @@
+// Stage 1.47c: Text to PDF. Paste or open a .txt/.md file, light formatting above the box, Convert to PDF.
+// "More tools" opens the same text in Create PDF (full editor). Both use doc-engine.js.
+import { createDocEditor, fileToHtml, icon, h } from './doc-editor.js?v=stage-1-47c';
+import { makePdf, cleanHtml, textToHtml } from './doc-engine.js?v=stage-1-47c';
+import { showDone, safeName } from './doc-finish.js?v=stage-1-47c';
+import { beginStageProgress, stageYield } from './stage-progress.js?v=141';
+
+const root = document.getElementById('finish');
+const HANDOFF = 'qdotpdf-create-handoff';
+root.querySelector('#drop')?.remove();
+root.querySelector('.tool-start-guide')?.remove();
+
+const toolbarMount = h('div', { class: 't2p-toolbar' });
+const box = h('div', { class: 't2p-box' });
+const status = h('p', { class: 't2p-status', role: 'status', 'aria-live': 'polite' });
+const pick = h('input', { type: 'file', id: 'pick', class: 't2p-hidden-pick', accept: '.txt,.md,.markdown,text/plain,text/markdown', 'aria-label': 'Open a text file', tabindex: '-1' });
+let fileName = '';
+const more = h('a', { class: 't2p-more', href: 'create-pdf.html?from=text', title: 'Open this text in the full Create PDF editor', onclick: e => { e.preventDefault(); toCreate(); } },
+  h('span', { text: 'More tools' }), icon('more'));
+const editor = createDocEditor({ mount: box, toolbarMount, mode: 'light', extraTools: [more], onFile: file => loadFile(file), onChange: () => { status.textContent = ''; markEmpty(); } });
+const paste = h('button', { type: 'button', class: 'btn btn-secondary', text: 'Paste', onclick: pasteClipboard });
+const open = h('button', { type: 'button', class: 'btn btn-secondary', text: 'Open a .txt or .md file', onclick: () => pick.click() });
+box.append(h('div', { class: 't2p-actions' }, paste, open));
+const convert = h('button', { type: 'button', class: 'btn btn-primary finish-run', text: 'Convert to PDF', onclick: run });
+const card = h('section', { class: 't2p-card', 'aria-label': 'Text to PDF' }, toolbarMount, box,
+  h('div', { class: 't2p-foot' }, h('p', { text: '"More tools" opens the full Create PDF editor with your text already in it: headings, colours, pictures, page numbers and more.' }), convert), status, pick);
+const done = h('section', { id: 'finish-done', hidden: true });
+root.append(card, done);
+document.body.classList.add('t2p-ready');
+
+function markEmpty() { editor.paper.classList.toggle('doc-empty', editor.isEmpty()); }
+markEmpty();
+
+async function loadFile(file) {
+  if (!/\.(txt|md|markdown|text|csv|log)$/i.test(file.name) && !/^text\//.test(file.type)) { fail('Choose a .txt or .md file. For Word or other documents, copy the text and paste it here.'); return; }
+  if (file.size > 8e6) { fail('This text file is very large. Split it into smaller files.'); return; }
+  editor.setHtml(await fileToHtml(file));
+  fileName = file.name.replace(/\.[^.]+$/, '');
+  markEmpty();
+  setStatus('Opened ' + file.name + '. Format it here, or press Convert to PDF.');
+}
+pick.addEventListener('change', () => { if (pick.files[0]) loadFile(pick.files[0]); pick.value = ''; });
+
+async function pasteClipboard() {
+  try {
+    if (navigator.clipboard?.read) {
+      const items = await navigator.clipboard.read();
+      for (const item of items) {
+        if (item.types.includes('text/html')) { const html = await (await item.getType('text/html')).text(); insert(cleanHtml(html)); return; }
+        if (item.types.includes('text/plain')) { const text = await (await item.getType('text/plain')).text(); insert(textToHtml(text)); return; }
+      }
+    }
+    const text = await navigator.clipboard.readText();
+    if (text) { insert(textToHtml(text)); return; }
+    setStatus('The clipboard is empty.');
+  } catch {
+    editor.focus();
+    setStatus('Your browser asks you to paste yourself: press Ctrl+V (or ⌘V on a Mac) in the box.');
+  }
+}
+function insert(html) {
+  if (editor.isEmpty()) editor.setHtml(html); else editor.insertHtml(html);
+  markEmpty();
+}
+
+function toCreate() {
+  try { localStorage.setItem(HANDOFF, JSON.stringify({ html: editor.isEmpty() ? '' : editor.getHtml(), settings: editor.settings, name: fileName || '' })); } catch {}
+  location.href = 'create-pdf.html?from=text';
+}
+
+const fail = text => { status.textContent = text; status.classList.add('error'); };
+const setStatus = text => { status.textContent = text; status.classList.remove('error'); };
+
+async function run() {
+  if (editor.isEmpty()) { fail('Type, paste or open some text first.'); editor.focus(); return; }
+  convert.disabled = true;
+  const job = beginStageProgress('Creating your PDF…', { cancelAction: () => {} });
+  try {
+    await stageYield();
+    const result = await makePdf(editor.getHtml(), editor.settings, { title: fileName || 'Text to PDF' });
+    job.end();
+    card.hidden = true;
+    setStatus('');
+    await showDone(done, { ...result, name: safeName(fileName, 'text'), backLabel: '← Back to Text to PDF', back: () => { card.hidden = false; editor.focus(); },
+      startOver: () => { if (!editor.isEmpty() && !confirm('Clear this text and start over?')) { card.hidden = false; return; } editor.setHtml(''); fileName = ''; card.hidden = false; markEmpty(); } });
+  } catch (error) {
+    job.end();
+    fail(error.message || 'Something went wrong.');
+  } finally { convert.disabled = false; }
+}

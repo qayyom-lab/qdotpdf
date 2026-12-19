@@ -25,7 +25,8 @@
     protect: 'protect',
     unlock: 'unlock',
     resize: 'resize',
-    textpdf: 'textToPdf'
+    textpdf: 'textToPdf',
+    createpdf: 'createPdf'
   };
   const iconKey = mode === 'finish' ? finishIcons[finish] : modeIcons[mode];
   const heading = document.querySelector('main > h1');
@@ -86,7 +87,7 @@
     numbers: 'Add Page Numbers to PDF', watermark: 'Watermark PDF',
     protect: 'Protect PDF', unlock: 'Unlock PDF',
     images: 'Conversion', jpg: 'Conversion', png: 'Conversion',
-    text: 'Conversion', webp: 'Conversion', textpdf: 'Conversion'
+    text: 'Conversion', webp: 'Conversion', textpdf: 'Text to PDF', createpdf: 'Create PDF'
   };
   const setLabel = (node, label) => {
     if (node && node.textContent.trim() !== label) node.textContent = label;

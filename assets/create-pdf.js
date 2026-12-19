@@ -1,0 +1,241 @@
+// Stage 1.47c: Create PDF. Start from a blank page or a simple template, write and format on a real page
+// (rulers, page setup, pages rail), then Finish & Download. Kept on this device as you type.
+import { createDocEditor, icon, h } from './doc-editor.js?v=stage-1-47c';
+import { makePdf, pageBox, PAGE_LABELS, DEFAULT_SETTINGS } from './doc-engine.js?v=stage-1-47c';
+import { showDone, drawThumbs, pdfjs, safeName } from './doc-finish.js?v=stage-1-47c';
+import { beginStageProgress, stageYield } from './stage-progress.js?v=141';
+
+const SAVE_KEY = 'qdotpdf-create-doc';
+const HANDOFF = 'qdotpdf-create-handoff';
+const RULERS_KEY = 'qdotpdf-create-rulers';
+const root = document.getElementById('finish');
+root.querySelector('#drop')?.remove();
+root.querySelector('.tool-start-guide')?.remove();
+
+const today = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const TEMPLATES = [
+  { id: 'blank', name: 'Blank page', note: 'A4, normal margins', html: '<p><br></p>' },
+  { id: 'letter', name: 'Letter', note: 'Address, date, sign-off', font: 'Tinos', fontSize: 12, html:
+    `<p style="text-align:right"><b>Your Company Name</b><br>Street, City<br>Phone · email@example.com</p><p style="text-align:right">${today}</p><p>Recipient Name<br>Company<br>Street, City</p><p><b>Subject: Your subject here</b></p><p>Dear Recipient Name,</p><p>Write the first paragraph of your letter here. Say why you are writing in one or two sentences.</p><p>Add the details in the next paragraph. Keep it short and clear, and use a list if there are several points.</p><p>Thank you for your time. Please contact me if you have any questions.</p><p>Kind regards,</p><p><br></p><p><b>Your Name</b><br>Your title</p>` },
+  { id: 'memo', name: 'Memo', note: 'To, From, Subject', html:
+    `<h1 style="color:#0b4f5c">Memo</h1><p><b>To:</b> All staff<br><b>From:</b> Your name<br><b>Date:</b> ${today}<br><b>Subject:</b> Your subject</p><hr class="doc-line"><p>Start with the main message in one or two sentences.</p><h3>Details</h3><ul><li>First point</li><li>Second point</li><li>Third point</li></ul><p>Please reply by <b>the date</b> if you have any questions.</p>` },
+  { id: 'notice', name: 'Notice', note: 'Big title, short text', fontSize: 14, html:
+    `<h1 style="text-align:center;color:#0b4f5c;font-size:40pt">NOTICE</h1><p style="text-align:center"><span style="background-color:#c62828;color:#ffffff;font-size:18pt"><b>&nbsp;Important information&nbsp;</b></span></p><p><br></p><p style="text-align:center;font-size:18pt">Write the notice here in a few short lines so it can be read from a distance.</p><p><br></p><p style="text-align:center"><b>Date:</b> ${today}<br><b>Contact:</b> name, phone</p>` },
+  { id: 'prices', name: 'Price list', note: 'Items and prices', html:
+    `<h1 style="color:#0b4f5c">Price list</h1><p>Prices valid from ${today}. All prices include VAT.</p><h2>Category one</h2><ul><li>Item name: <b>AED 25.00</b></li><li>Item name: <b>AED 40.00</b></li><li>Item name: <b>AED 55.00</b></li></ul><h2>Category two</h2><ul><li>Item name: <b>AED 15.00</b></li><li>Item name: <b>AED 30.00</b></li></ul><hr class="doc-line"><p style="font-size:9pt;color:#4b5563">Prices may change without notice. Contact us for bulk orders.</p>` },
+  { id: 'meeting', name: 'Meeting notes', note: 'Date, people, actions', html:
+    `<h1 style="color:#0b4f5c">Meeting notes</h1><p><b>Date:</b> ${today}<br><b>Attendees:</b> Names<br><b>Topic:</b> Meeting topic</p><h2>Agenda</h2><ol><li>First topic</li><li>Second topic</li><li>Any other business</li></ol><h2>Notes</h2><p>Write what was discussed and decided.</p><h2>Actions</h2><ul><li>☐ Action · <i>owner</i> · due date</li><li>☐ Action · <i>owner</i> · due date</li></ul>` }
+];
+
+// ------------------------------------------------------------ start screen
+const saved = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { return null; } })();
+const start = h('section', { class: 'cp-start', 'aria-label': 'Start a document' });
+function renderStart() {
+  const last = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { return null; } })();
+  const cards = TEMPLATES.map(t => h('button', { type: 'button', class: 'cp-template' + (t.id === 'blank' ? ' blank' : ''), 'data-template': t.id, onclick: () => openDoc(t) },
+    h('span', { class: 'cp-thumb cp-thumb-' + t.id, 'aria-hidden': 'true' }, t.id === 'blank' ? h('b', { text: '+' }) : [h('i'), h('i'), h('i'), h('i'), h('i'), h('i')]),
+    h('strong', { text: t.name }), h('small', { text: t.note })));
+  start.replaceChildren(...[
+    last?.html ? h('div', { class: 'cp-continue' }, h('div', {}, h('strong', { text: 'Continue where you left off' }),
+      h('span', { text: (last.name || 'Untitled document') + ' · saved on this device ' + when(last.saved) })),
+    h('div', { class: 'cp-continue-actions' }, h('button', { type: 'button', class: 'btn btn-secondary', text: 'Delete it', onclick: () => { if (confirm('Delete the saved document from this device?')) { localStorage.removeItem(SAVE_KEY); renderStart(); } } }),
+      h('button', { type: 'button', class: 'btn btn-primary', text: 'Continue', onclick: () => openDoc(null, last) }))) : null,
+    h('div', { class: 'cp-start-head' }, h('h2', { text: 'Start with' }), h('a', { href: 'text-to-pdf.html', text: 'Already have text? Text to PDF →' })),
+    h('div', { class: 'cp-templates' }, cards),
+    h('ul', { class: 'cp-checks' }, ['25 fonts', 'Lists, links, pictures, page breaks', 'Saved on this device as you type', 'Real, searchable text in the PDF'].map(t => h('li', { text: t })))].filter(Boolean));
+}
+const when = t => {
+  if (!t) return '';
+  const mins = Math.round((Date.now() - t) / 60000);
+  return mins < 1 ? 'just now' : mins < 60 ? mins + ' min ago' : mins < 1440 ? Math.round(mins / 60) + ' h ago' : new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+};
+const done = h('section', { id: 'finish-done', hidden: true });
+root.append(start, done);
+renderStart();
+
+// ------------------------------------------------------------ workspace
+let editor = null, work = null, docName = 'Untitled document', saveTimer = 0, thumbTimer = 0, thumbToken = 0, railPdf = null;
+const els = {};
+
+function buildWorkspace() {
+  const nameInput = h('input', { class: 'cp-name', type: 'text', value: docName, 'aria-label': 'Document name', maxlength: 80, spellcheck: 'false',
+    oninput: () => { docName = nameInput.value.trim() || 'Untitled document'; queueSave(); } });
+  const savedNote = h('span', { class: 'cp-saved', role: 'status' }, h('i'), h('span', { text: 'Saved on this device' }));
+  const finish = h('button', { type: 'button', class: 'btn btn-primary cp-finish', onclick: finishDoc }, h('span', { text: '✓ Finish & Download' }));
+  const setupToggle = h('button', { type: 'button', class: 'btn btn-secondary cp-setup-toggle', text: 'Page setup', 'aria-expanded': 'false', onclick: () => {
+    const open = !work.classList.contains('cp-setup-open'); work.classList.toggle('cp-setup-open', open); setupToggle.setAttribute('aria-expanded', String(open)); } });
+  const exit = h('button', { type: 'button', class: 'btn btn-secondary cp-exit', title: 'Close the editor. Your document stays saved on this device.', onclick: closeDoc }, h('span', { text: 'Exit' }));
+  const logo = document.querySelector('header .brand')?.cloneNode(true) || h('a', { href: '/', text: 'QdotPDF' });
+  logo.classList.add('cp-logo'); logo.querySelector('.qd-tag')?.remove();
+  const head = h('div', { class: 'cp-head' }, logo, h('span', { class: 'cp-div' }), h('span', { class: 'edit-mode-tag cp-pill', text: 'Create PDF' }), nameInput,
+    h('span', { class: 'doc-spacer' }), savedNote, setupToggle, finish, exit);
+  const toolsBar = h('div', { class: 'cp-tools' });
+  const rulersBtn = h('button', { type: 'button', class: 'doc-tool cp-rulers-btn', 'aria-pressed': 'true', title: 'Show or hide the rulers', onmousedown: e => e.preventDefault(), onclick: () => setRulers(rulersBtn.getAttribute('aria-pressed') !== 'true') },
+    h('span', { text: 'Rulers' }), icon('ruler'));
+  const rail = h('aside', { class: 'cp-pages', 'aria-label': 'Pages' }, h('h2', { text: 'Pages' }), h('div', { class: 'cp-thumbs' }));
+  const column = h('div', { class: 'cp-column' });
+  const stage = h('div', { class: 'cp-stage' }, column);
+  const setup = buildSetup();
+  const words = h('span'), pageOf = h('span');
+  const bar = h('div', { class: 'cp-status' }, h('span', { class: 'cp-local' }, h('i'), document.createTextNode('Local processing')), words, pageOf,
+    h('span', { class: 'doc-spacer' }), h('span', { class: 'cp-hint', text: 'Paste from Word or a website keeps bold, lists and links' }));
+  work = h('div', { class: 'cp-work', role: 'application', 'aria-label': 'Create PDF editor' }, head, toolsBar, h('div', { class: 'cp-main' }, rail, stage, setup), bar);
+  document.body.append(work);
+  Object.assign(els, { nameInput, savedNote, rail, stage, column, words, pageOf, rulersBtn, toolsBar });
+  return { toolsBar, column, rulersBtn };
+}
+
+function buildSetup() {
+  const seg = (key, options, label) => {
+    const group = h('div', { class: 'cp-seg', role: 'radiogroup', 'aria-label': label },
+      options.map(([v, t]) => h('button', { type: 'button', role: 'radio', 'data-v': v, text: t, onclick: () => { editor.setSettings({ [key]: v }); syncSetup(); fit(); } })));
+    group.dataset.key = key;
+    return group;
+  };
+  const toggle = (key, label, extra) => {
+    const input = h('input', { type: 'checkbox', role: 'switch', onchange: () => { editor.setSettings({ [key]: input.checked }); syncSetup(); queueThumbs(); } });
+    input.dataset.key = key;
+    return h('label', { class: 'cp-switch' }, h('span', { text: label }), input, h('i', { 'aria-hidden': 'true' }), extra || null);
+  };
+  const wmText = h('input', { type: 'text', class: 'cp-wm-text', maxlength: 40, 'aria-label': 'Watermark text', oninput: () => { editor.setSettings({ watermarkText: wmText.value }); queueThumbs(); } });
+  els.wmText = wmText;
+  return h('aside', { class: 'cp-setup', 'aria-label': 'Page setup' }, h('h2', { text: 'Page setup' }),
+    h('p', { class: 'cp-label', text: 'Page size' }), seg('size', Object.entries(PAGE_LABELS), 'Page size'),
+    h('p', { class: 'cp-label', text: 'Orientation' }), seg('orientation', [['portrait', 'Portrait'], ['landscape', 'Landscape']], 'Orientation'),
+    h('p', { class: 'cp-label', text: 'Margins' }), seg('margins', [['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide']], 'Margins'),
+    h('p', { class: 'cp-custom-note', hidden: true, text: 'Custom margins (set on the rulers).' }),
+    toggle('pageNumbers', 'Page numbers'), toggle('watermark', 'Watermark text'), h('div', { class: 'cp-wm-row', hidden: true }, wmText),
+    h('div', { class: 'cp-later' }, h('span', { text: 'Header and footer' }), h('em', { text: 'later' })),
+    h('div', { class: 'cp-later' }, h('span', { text: 'Tables' }), h('em', { text: 'later' })));
+}
+function syncSetup() {
+  const s = editor.settings;
+  work.querySelectorAll('.cp-seg').forEach(g => g.querySelectorAll('button').forEach(b => { const on = s[g.dataset.key] === b.dataset.v; b.setAttribute('aria-checked', String(on)); b.classList.toggle('on', on); }));
+  work.querySelectorAll('.cp-switch input').forEach(i => { i.checked = !!s[i.dataset.key]; });
+  work.querySelector('.cp-custom-note').hidden = s.margins !== 'custom';
+  work.querySelector('.cp-wm-row').hidden = !s.watermark;
+  els.wmText.value = s.watermarkText || '';
+}
+
+function setRulers(on) {
+  els.rulersBtn.setAttribute('aria-pressed', String(on));
+  editor.wrap.classList.toggle('cp-no-rulers', !on);
+  try { localStorage.setItem(RULERS_KEY, on ? '1' : '0'); } catch {}
+  fit();
+}
+
+function fit() {
+  if (!editor) return;
+  const [w] = pageBox(editor.settings);
+  const px = w * 96 / 72 + (editor.wrap.classList.contains('cp-no-rulers') ? 0 : 26);
+  const avail = els.stage.clientWidth - 40;
+  const z = Math.max(0.35, Math.min(1.25, avail / px, 1));
+  els.column.style.zoom = String(z);
+  editor.setZoom(z);
+  editor.rulers?.draw();
+}
+
+function openDoc(template, savedDoc) {
+  document.body.classList.add('cp-editing');
+  if (!work) buildWorkspace();
+  const base = savedDoc ? { ...DEFAULT_SETTINGS, ...savedDoc.settings } : { ...DEFAULT_SETTINGS, ...(template?.font ? { font: template.font } : {}), ...(template?.fontSize ? { fontSize: template.fontSize } : {}) };
+  docName = savedDoc?.name || (template && template.id !== 'blank' ? template.name : 'Untitled document');
+  els.nameInput.value = docName;
+  els.column.replaceChildren();
+  els.toolsBar.replaceChildren();
+  editor = createDocEditor({ mount: els.column, toolbarMount: els.toolsBar, mode: 'full', settings: base, html: savedDoc?.html || template?.html || '<p><br></p>',
+    extraTools: [els.rulersBtn], onChange: () => { queueSave(); queueThumbs(); },
+    onStatus: ({ words, page, pages }) => { els.words.textContent = words + (words === 1 ? ' word' : ' words'); els.pageOf.textContent = 'Page ' + page + ' of ' + pages; } });
+  const rulersOn = (() => { try { return localStorage.getItem(RULERS_KEY) !== '0'; } catch { return true; } })();
+  setRulers(rulersOn);
+  syncSetup();
+  requestAnimationFrame(() => { fit(); editor.focus(); els.stage.scrollTop = 0; });
+  queueSave(); queueThumbs(200);
+}
+
+function closeDoc() {
+  saveNow();
+  document.body.classList.remove('cp-editing');
+  work?.remove(); work = null; editor = null;
+  renderStart();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function queueSave() {
+  clearTimeout(saveTimer);
+  els.savedNote.classList.add('saving'); els.savedNote.lastChild.textContent = 'Saving…';
+  saveTimer = setTimeout(saveNow, 600);
+}
+function saveNow() {
+  clearTimeout(saveTimer);
+  if (!editor) return;
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ html: editor.getHtml(), settings: editor.settings, name: docName, saved: Date.now() }));
+    els.savedNote.classList.remove('saving', 'error'); els.savedNote.lastChild.textContent = 'Saved on this device';
+  } catch {
+    els.savedNote.classList.add('error'); els.savedNote.lastChild.textContent = 'Too big to keep on this device (pictures). Download before closing.';
+  }
+}
+
+function queueThumbs(delay = 1400) {
+  clearTimeout(thumbTimer);
+  thumbTimer = setTimeout(renderThumbs, delay);
+}
+async function renderThumbs() {
+  if (!editor) return;
+  const token = ++thumbToken;
+  try {
+    const { bytes } = await makePdf(editor.getHtml(), editor.settings, { title: docName });
+    if (token !== thumbToken || !editor) return;
+    const pdf = await pdfjs.getDocument({ data: bytes }).promise;
+    if (token !== thumbToken) { pdf.destroy(); return; }
+    const box = h('div', { class: 'cp-thumbs' });
+    await drawThumbs(pdf, box, 110, { onPick: goToPage });
+    if (token !== thumbToken) { pdf.destroy(); return; }
+    railPdf?.destroy().catch(() => {});
+    railPdf = pdf;
+    els.rail.querySelector('.cp-thumbs').replaceWith(box);
+  } catch (error) { console.warn('Page previews failed', error); }
+}
+function goToPage(n) {
+  const p = editor.pages[n - 1];
+  if (!p) return;
+  const z = Number(els.column.style.zoom) || 1;
+  const y = (p.start || 0) * 96 / 72 * z;
+  const paperTop = editor.paper.getBoundingClientRect().top - els.stage.getBoundingClientRect().top + els.stage.scrollTop;
+  els.stage.scrollTo({ top: Math.max(0, paperTop + y - 30), behavior: 'smooth' });
+}
+addEventListener('resize', () => { if (editor) fit(); });
+addEventListener('beforeunload', () => { if (editor) saveNow(); });
+
+async function finishDoc() {
+  if (!editor) return;
+  if (editor.isEmpty()) { editor.focus(); return; }
+  saveNow();
+  const job = beginStageProgress('Creating your PDF…', { cancelAction: () => {} });
+  try {
+    await stageYield();
+    const result = await makePdf(editor.getHtml(), editor.settings, { title: docName });
+    job.end();
+    work.hidden = true;
+    document.body.classList.remove('cp-editing');
+    start.hidden = true;
+    await showDone(done, { ...result, name: safeName(docName), backLabel: '← Back to Create PDF', back: () => { start.hidden = false; work.hidden = false; document.body.classList.add('cp-editing'); fit(); editor.focus(); } });
+  } catch (error) {
+    job.end();
+    alertBar(error.message || 'Something went wrong.');
+  }
+}
+function alertBar(text) {
+  els.savedNote.classList.add('error'); els.savedNote.lastChild.textContent = text;
+}
+
+// Text to PDF "More tools" and restored documents
+const params = new URLSearchParams(location.search);
+if (params.get('from') === 'text') {
+  let hand = null;
+  try { hand = JSON.parse(localStorage.getItem(HANDOFF) || 'null'); localStorage.removeItem(HANDOFF); } catch {}
+  if (hand) openDoc(null, { html: hand.html || '<p><br></p>', settings: { ...DEFAULT_SETTINGS, ...(hand.settings || {}), margins: 'normal' }, name: hand.name || 'Untitled document' });
+  history.replaceState(null, '', location.pathname);
+}
+void saved;
