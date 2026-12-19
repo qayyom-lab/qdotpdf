@@ -1,8 +1,8 @@
 // Stage 1.47c: Create PDF. Start from a blank page or a simple template, write and format on a real page
 // (rulers, page setup, pages rail), then Finish & Download. Kept on this device as you type.
-import { createDocEditor, icon, h } from './doc-editor.js?v=stage-1-47c3';
+import { createDocEditor, icon, h } from './doc-editor.js?v=stage-1-47c4';
 import { makePdf, pageBox, PAGE_LABELS, DEFAULT_SETTINGS } from './doc-engine.js?v=stage-1-47c';
-import { showDone, drawThumbs, pdfjs, safeName } from './doc-finish.js?v=stage-1-47c2';
+import { showDone, drawThumbs, pdfjs, safeName } from './doc-finish.js?v=stage-1-47c3';
 import { beginStageProgress, stageYield } from './stage-progress.js?v=141';
 
 const SAVE_KEY = 'qdotpdf-create-doc';

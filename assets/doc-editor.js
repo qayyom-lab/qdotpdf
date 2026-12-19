@@ -254,8 +254,29 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
   const fontSelect = selectBox('font', 'Font', DOC_FONTS.map(f => [f, fontLabel(f).replace(/ \(.*\)$/, '')]), v => setFont(v), 'doc-font');
   [...fontSelect.options].forEach(o => { o.style.fontFamily = cssFamily(o.value); });
   // One number box with up/down arrows, the same as Edit PDF's text size box.
+  // Typing a size and then clicking in the text applies the size and puts the caret where the click was.
+  let clickedAt = null;
+  document.addEventListener('pointerdown', e => {
+    clickedAt = null;
+    if (document.activeElement !== sizeInput || !inPaper(e.target)) return;
+    const p = document.caretPositionFromPoint?.(e.clientX, e.clientY);
+    if (p) { clickedAt = document.createRange(); clickedAt.setStart(p.offsetNode, p.offset); }
+    else clickedAt = document.caretRangeFromPoint?.(e.clientX, e.clientY) || null;
+    if (clickedAt && !inPaper(clickedAt.startContainer)) clickedAt = null;
+  }, true);
+  function applySizeBox() {
+    const stay = document.activeElement === sizeInput, caret = clickedAt;
+    clickedAt = null;
+    setSize(sizeInput.value);
+    if (stay) sizeInput.focus({ preventScroll: true });
+    else if (caret) setTimeout(() => {
+      if (!inPaper(caret.startContainer)) return;
+      paper.focus({ preventScroll: true });
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(caret);
+    });
+  }
   const sizeInput = h('input', { class: 'doc-size-input', type: 'number', min: 6, max: 96, step: 'any', 'aria-label': 'Font size', title: 'Font size',
-    onchange: () => { setSize(sizeInput.value); sizeInput.focus({ preventScroll: true }); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); setSize(sizeInput.value); } } });
+    onchange: () => applySizeBox(), onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); setSize(sizeInput.value); } } });
   const sizeBox = h('span', { class: 'doc-size' }, sizeInput);
   const palette = (name, label, colours, apply) => {
     const pop = h('div', { class: 'doc-pop doc-swatches', role: 'menu', hidden: true },
