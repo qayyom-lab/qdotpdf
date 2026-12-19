@@ -27,7 +27,7 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   }
   const restore = (...nodes) => nodes.forEach(node => slots.get(node).after(node));
   const shell = element('section', 'edit-shell');
-  shell.setAttribute('aria-label', 'Edit PDF workspace');
+  shell.setAttribute('aria-label', 'Editor workspace');
   shell.hidden = true;
   $('work').prepend(shell);
   const titleBar = element('div', 'edit-titlebar');
@@ -39,7 +39,9 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   // and Exit goes back to Fill PDF Forms.
   const fill = refined && new URLSearchParams(location.search).has('fill');
   const fileText = element('span', 'edit-filename-text');
-  if (fill) filename.append(element('span', 'edit-mode-tag', 'Fill PDF Forms'));
+  // Stage 1.47a: every editor screen names its tool left of the file name (Edit PDF, Sign PDF, Fill PDF Forms).
+  const toolName = fill ? 'Fill PDF Forms' : /(?:^|\/)sign-pdf\.html$/.test(location.pathname) ? 'Sign PDF' : 'Edit PDF';
+  if (refined) filename.append(element('span', 'edit-mode-tag', toolName));
   filename.append(fileText);
   const end = element('div', 'edit-title-actions');
   const exit = element('a', 'edit-exit');

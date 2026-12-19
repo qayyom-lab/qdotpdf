@@ -459,3 +459,25 @@ select.fill-field { padding: 0; appearance: auto; }
 .fill-lock { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; font-size: .8rem; color: var(--ink-2, #5d6b6b); line-height: 1.4; cursor: pointer; }
 .fill-lock[hidden] { display: none; }
 .fill-lock input { margin-top: 2px; accent-color: var(--accent, #0c8584); }
+/* Stage 1.47a: smart alignment guides (orange lines while dragging) and even-gap marks. */
+#alignment-guides .snap-guide { position: absolute; pointer-events: none; }
+#alignment-guides .snap-guide.v { width: 0; margin-left: -.5px; border-left: 1px solid #F08A1C; }
+#alignment-guides .snap-guide.h { height: 0; margin-top: -.5px; border-top: 1px solid #F08A1C; }
+#alignment-guides .snap-guide.gap-x { height: 0; border-top: 1px dashed #F08A1C; }
+#alignment-guides .snap-guide.gap-y { width: 0; border-left: 1px dashed #F08A1C; }
+#alignment-guides .snap-guide.gap-x::before, #alignment-guides .snap-guide.gap-x::after,
+#alignment-guides .snap-guide.gap-y::before, #alignment-guides .snap-guide.gap-y::after { content: ''; position: absolute; background: #F08A1C; }
+#alignment-guides .snap-guide.gap-x::before, #alignment-guides .snap-guide.gap-x::after { top: -5px; width: 1px; height: 9px; }
+#alignment-guides .snap-guide.gap-x::before { left: 0; } #alignment-guides .snap-guide.gap-x::after { right: 0; }
+#alignment-guides .snap-guide.gap-y::before, #alignment-guides .snap-guide.gap-y::after { left: -5px; height: 1px; width: 9px; }
+#alignment-guides .snap-guide.gap-y::before { top: 0; } #alignment-guides .snap-guide.gap-y::after { bottom: 0; }
+/* Stage 1.47a: page rulers, shown with the Rulers button next to Gridlines. */
+.edit-ruler, .edit-ruler-corner { position: absolute; z-index: 5; pointer-events: none; background: #eef3f4; color: #5b6b73; --ruler-page: #fbfcfc; }
+.edit-ruler-top { border-bottom: 1px solid var(--line-2, #cfd8dc); box-sizing: border-box; }
+.edit-ruler-side { border-right: 1px solid var(--line-2, #cfd8dc); box-sizing: border-box; }
+.edit-ruler-corner { z-index: 6; display: grid; place-items: center; font: 600 9px/1 Inter, system-ui, sans-serif; border: solid var(--line-2, #cfd8dc); border-width: 0 1px 1px 0; box-sizing: border-box; }
+.edit-ruler[hidden], .edit-ruler-corner[hidden] { display: none; }
+body[data-rulers] .document-scroll { border-top: 20px solid transparent; border-left: 20px solid transparent; }
+html[data-theme="dark"] .edit-ruler, html[data-theme="dark"] .edit-ruler-corner,
+body.dark .edit-ruler, body.dark .edit-ruler-corner { background: #1d2a2f; color: #a9b8bd; --ruler-page: #26363c; }
+body[data-edit-refined] .edit-options .grid-options .rulers-toggle { margin-left: -6px; }

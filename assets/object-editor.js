@@ -205,28 +205,137 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       element.style.setProperty('--baseline-shift', baselineShift(previewFont(mark), bold ? '700' : '400', italic ? 'italic' : 'normal') + 'em');
     }
   }
-  function showGuides(x, y) {
-    guides.hidden = x === undefined && y === undefined;
+  // Stage 1.47a: smart alignment guides (PowerPoint style). While an object is dragged, its left edge, centre and
+  // right edge (and top, middle and bottom) snap to the page edges and centre, the text margins of the page,
+  // other objects, and the text and drawn lines already in the PDF. Even gaps between objects are matched too.
+  // Thin orange lines show what it lines up with; holding Alt moves it freely.
+  const SNAP = 6; // pixels on screen
+  function showGuides(x, y, extra = []) {
+    guides.replaceChildren();
+    guides.hidden = x === undefined && y === undefined && !extra.length;
     guides.style.setProperty('--guide-x', x === undefined ? '-10px' : x + 'px');
     guides.style.setProperty('--guide-y', y === undefined ? '-10px' : y + 'px');
+    for (const item of extra) {
+      const line = document.createElement('div');
+      line.className = 'snap-guide ' + item.kind;
+      if (item.kind === 'v') Object.assign(line.style, { left: item.at + 'px', top: item.from + 'px', height: Math.max(1, item.to - item.from) + 'px' });
+      else if (item.kind === 'h') Object.assign(line.style, { top: item.at + 'px', left: item.from + 'px', width: Math.max(1, item.to - item.from) + 'px' });
+      else if (item.kind === 'gap-x') Object.assign(line.style, { top: item.at + 'px', left: item.from + 'px', width: Math.max(1, item.to - item.from) + 'px' });
+      else Object.assign(line.style, { left: item.at + 'px', top: item.from + 'px', height: Math.max(1, item.to - item.from) + 'px' });
+      guides.append(line);
+    }
   }
-  function snap(mark, marks, index, useGrid) {
+  /** The upright screen box of an object, or null when it is turned (turned objects snap by their anchor only). */
+  function boxOf(mark) {
+    const g = geometry(mark);
+    if (Math.abs(normalize(g.angle)) > 0.5) return null;
+    const line = isLine(mark);
+    const tall = line ? Math.max(g.height, 12) : g.height;
+    const lift = mark.type === 'text' ? mark.size * g.scale * 0.95 : line ? tall / 2 : g.height;
+    const top = g.y - lift;
+    return { left: g.x, top, right: g.x + g.width, bottom: top + tall };
+  }
+  function snapTargets(marks, index) {
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    const xs = [], ys = [], boxes = [];
+    // A small handicap makes text-box edges lose a tie to page lines, objects and baselines.
+    const add = (list, at, from, to, handicap = 0) => list.push({ at, from, to, handicap });
+    add(xs, 0, 0, height); add(xs, width / 2, 0, height); add(xs, width, 0, height);
+    add(ys, 0, 0, width); add(ys, height / 2, 0, width); add(ys, height, 0, width);
+    marks.forEach((item, i) => {
+      if (i === index) return;
+      const box = boxOf(item);
+      if (!box) { const [x, y] = screen(item.x, item.y); add(xs, x, y - 4, y + 4); add(ys, y, x - 4, x + 4); return; }
+      boxes.push(box);
+      for (const x of [box.left, (box.left + box.right) / 2, box.right]) add(xs, x, box.top, box.bottom);
+      for (const y of [box.top, (box.top + box.bottom) / 2, box.bottom]) add(ys, y, box.left, box.right);
+    });
+    const page = getState().snapTargets?.();
+    if (page && page.width) {
+      const k = width / page.width;
+      let marginLeft = Infinity, marginRight = -Infinity;
+      for (const text of page.texts) {
+        const left = text.left * k, right = text.right * k, top = text.top * k, bottom = text.bottom * k;
+        marginLeft = Math.min(marginLeft, left); marginRight = Math.max(marginRight, right);
+        add(xs, left, top, bottom); add(xs, right, top, bottom, 1);
+        if (text.base !== undefined) add(ys, text.base * k, left, right);
+        add(ys, top, left, right, 2); add(ys, bottom, left, right, 2);
+      }
+      if (marginLeft < marginRight) { add(xs, marginLeft, 0, height); add(xs, marginRight, 0, height); }
+      for (const line of page.across) add(ys, line.y * k, line.from * k, line.to * k);
+      for (const line of page.down) add(xs, line.x * k, line.from * k, line.to * k);
+      for (const line of page.across) { add(xs, line.from * k, line.y * k - 3, line.y * k + 3); add(xs, line.to * k, line.y * k - 3, line.y * k + 3); }
+    }
+    return { xs, ys, boxes };
+  }
+  /** Best move along one axis: the smallest shift (within SNAP) that puts an edge or centre on a target. */
+  function bestShift(edges, targets) {
+    let best = null;
+    for (const edge of edges) for (const target of targets) {
+      const shift = target.at - edge;
+      const cost = Math.abs(shift) + target.handicap;
+      if (Math.abs(shift) <= SNAP && (!best || cost < best.cost - 0.01)) best = { shift, at: target.at, cost };
+    }
+    if (!best) return null;
+    best.hits = targets.filter(target => Math.abs(target.at - best.at) < 0.5);
+    return best;
+  }
+  /** Even spacing: the object sits between two neighbours with equal gaps, or one gap further along a row. */
+  function gapShift(box, boxes, horizontal) {
+    const [lo, hi, a, b] = horizontal ? ['left', 'right', 'top', 'bottom'] : ['top', 'bottom', 'left', 'right'];
+    const overlapping = boxes.filter(other => other[b] > box[a] && other[a] < box[b]);
+    const before = overlapping.filter(other => other[hi] <= box[lo] + SNAP).sort((p, q) => q[hi] - p[hi]);
+    const after = overlapping.filter(other => other[lo] >= box[hi] - SNAP).sort((p, q) => p[lo] - q[lo]);
+    const options = [];
+    if (before[0] && after[0]) {
+      const free = after[0][lo] - before[0][hi] - (box[hi] - box[lo]);
+      if (free > 0) options.push({ shift: before[0][hi] + free / 2 - box[lo], gap: free / 2, pairs: [[before[0][hi], before[0][hi] + free / 2], [after[0][lo] - free / 2, after[0][lo]]] });
+    }
+    if (before[0] && before[1] && before[1][hi] < before[0][lo]) {
+      const gap = before[0][lo] - before[1][hi];
+      options.push({ shift: before[0][hi] + gap - box[lo], gap, pairs: [[before[1][hi], before[0][lo]], [before[0][hi], before[0][hi] + gap]] });
+    }
+    if (after[0] && after[1] && after[0][hi] < after[1][lo]) {
+      const gap = after[1][lo] - after[0][hi];
+      options.push({ shift: after[0][lo] - gap - box[hi], gap, pairs: [[after[0][lo] - gap, after[0][lo]], [after[0][hi], after[1][lo]]] });
+    }
+    const best = options.filter(option => Math.abs(option.shift) <= SNAP).sort((p, q) => Math.abs(p.shift) - Math.abs(q.shift))[0];
+    if (!best) return null;
+    best.across = (Math.max(box[a], ...overlapping.map(other => other[a])) + Math.min(box[b], ...overlapping.map(other => other[b]))) / 2;
+    return best;
+  }
+  function snap(mark, marks, index, useGrid, free) {
     if (useGrid) {
       const step = getState().gridStep || 5;
       mark.x = Math.round(mark.x / step) * step;
       mark.y = Math.round(mark.y / step) * step;
     }
+    if (free) { showGuides(); return mark; }
     const point = screen(mark.x, mark.y);
-    const references = [[canvas.clientWidth / 2, canvas.clientHeight / 2],
-      ...marks.filter((_, i) => i !== index).map(item => screen(item.x, item.y))];
-    const nearest = (axis) => references.map(ref => ref[axis])
-      .reduce((best, value) => Math.abs(value - point[axis]) < Math.abs(best - point[axis]) ? value : best, Infinity);
-    const aligned = [0, 1].map(axis => {
-      const value = nearest(axis);
-      return Math.abs(value - point[axis]) <= 5 ? value : undefined;
-    });
-    showGuides(...aligned);
-    [mark.x, mark.y] = documentPoint(aligned[0] ?? point[0], aligned[1] ?? point[1]);
+    const box = boxOf(mark);
+    const { xs, ys, boxes } = snapTargets(marks, index);
+    const edges = box ? [[box.left, (box.left + box.right) / 2, box.right], [box.top, (box.top + box.bottom) / 2, box.bottom]]
+      : [[point[0]], [point[1]]];
+    let sx = bestShift(edges[0], xs), sy = bestShift(edges[1], ys);
+    let gx = null, gy = null;
+    if (box) {
+      gx = gapShift(box, boxes, true); gy = gapShift(box, boxes, false);
+      // Even gaps win when closer; when both land on the same spot, both are shown.
+      const pick = (line, gap) => !gap ? [line, null] : !line ? [null, gap] : Math.abs(gap.shift - line.shift) < 0.5 ? [line, gap]
+        : Math.abs(gap.shift) < Math.abs(line.shift) ? [null, gap] : [line, null];
+      [sx, gx] = pick(sx, gx);
+      [sy, gy] = pick(sy, gy);
+    }
+    const dx = sx?.shift ?? gx?.shift ?? 0, dy = sy?.shift ?? gy?.shift ?? 0;
+    const extra = [];
+    const moved = box && { left: box.left + dx, right: box.right + dx, top: box.top + dy, bottom: box.bottom + dy };
+    const span = (hits, lo, hi) => [Math.min(lo, ...hits.map(hit => hit.from)) - 8, Math.max(hi, ...hits.map(hit => hit.to)) + 8];
+    if (sx) { const [from, to] = span(sx.hits, moved ? moved.top : point[1] + dy, moved ? moved.bottom : point[1] + dy); extra.push({ kind: 'v', at: sx.at, from, to }); }
+    if (sy) { const [from, to] = span(sy.hits, moved ? moved.left : point[0] + dx, moved ? moved.right : point[0] + dx); extra.push({ kind: 'h', at: sy.at, from, to }); }
+    if (gx) for (const [from, to] of gx.pairs) extra.push({ kind: 'gap-x', at: gx.across + dy, from, to });
+    if (gy) for (const [from, to] of gy.pairs) extra.push({ kind: 'gap-y', at: gy.across + dx, from, to });
+    showGuides(undefined, undefined, extra);
+    [mark.x, mark.y] = documentPoint(point[0] + dx, point[1] + dy);
     return mark;
   }
   function select(index) {
@@ -349,7 +458,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     const mark = { ...g.mark };
     if (g.kind === 'move') {
       [mark.x, mark.y] = documentPoint(g.x + dx, g.y + dy);
-      snap(mark, page.marks, g.index, useGrid && !event.altKey);
+      snap(mark, page.marks, g.index, useGrid && !event.altKey, event.altKey);
     } else if (g.kind === 'resize') {
       // Lines keep their existing length-only handle.
       const { angle, width, scale } = g.bounds;

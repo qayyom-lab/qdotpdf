@@ -1,14 +1,15 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-46d';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-47a';
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-44b';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=3';
-import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-46e';
+import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-47a';
+import { createRulers } from './edit-rulers.js?v=stage-1-47a';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44c';
 import { readLineFromPage } from './line-reader.js?v=stage-1-44';
-import { drawMark } from './mark-draw.js?v=stage-1-46d';
+import { drawMark } from './mark-draw.js?v=stage-1-47a';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-37';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-23b';
@@ -16,7 +17,7 @@ import { removeTextInRegions, textRemains } from './text-removal.js';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-46g';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-47a';
 import { createRichEntry } from './rich-entry.js?v=stage-1-46';
 import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-44';
 import { icon } from './icons.js?v=stage-1-46e';
@@ -2135,6 +2136,9 @@ gridlinesLabel.className = 'gridlines-label';
 gridlinesLabel.textContent = 'Gridlines';
 document.querySelector('.grid-options').append(gridlinesLabel, gridlines);
 syncGridlines();
+// Stage 1.47a: page rulers (Edit PDF, Sign PDF, Fill PDF Forms).
+if (refined) createRulers({ host: document.querySelector('.grid-options'), scrollBox: paper.closest('.document-scroll'), paper,
+  layer: $('object-layer'), getView: () => viewport, isOpen: () => mode === 'workspace' && !$('editor').hidden && !$('work').hidden });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || $('work').hidden || event.defaultPrevented) return;
   if (editTool === 'select' && selectedObject === -1) return;
@@ -2281,6 +2285,7 @@ const objectEditor = createObjectEditor({
     // Stage 1.37: with Sign, Stamp, Image or Add Text on, objects already on the page can still be moved and resized.
     }, repeat: pages.length > 1 ? index => openRepeat(index) : undefined,
     linkFor: refined ? index => linkFor(index) : undefined,
+    snapTargets: () => snapTargetsFor(activePage()),
     placing: armed && !(refined && ['signature', 'stamp', 'image', 'text'].includes(editTool)), useGrid: $('snap-grid').checked, gridStep: Number($('grid-size').value) || 20 }),
   commit(marks, index, keepProperties) {
     if (busy || mode !== 'workspace') return;
@@ -2436,6 +2441,7 @@ async function renderEditor(jump = false) {
   workLayout.tool(editTool, selectedObject !== -1);
   syncObjectList();
   objectEditor.render();
+  snapTargetsFor(page); // Stage 1.47a: read the page's lines early, ready for alignment guides
   updateTextTargets();
   if (continuousEditor && (jump || changedPage && !documentScroll.scrollTop)) jumpContinuousPage(page.id);
 }
@@ -3129,6 +3135,32 @@ async function pageLines(page) {
   return lineCache.get(key);
 }
 const cellPad = box => Math.min(4, Math.max(1.5, (box.right - box.left) * 0.04));
+// Stage 1.47a: what a dragged object can line up with on the page: its text lines (edges and baselines) and
+// drawn lines (signature lines, table rules), in page points at scale 1. Read once per page, in the background.
+const snapCache = new Map();
+function snapTargetsFor(page) {
+  if (!page?.source) return null;
+  const key = page.source.number + ':' + page.index + ':' + page.rotation;
+  if (!snapCache.has(key)) {
+    const entry = { ready: false };
+    snapCache.set(key, entry);
+    (async () => {
+      const view = await baseView(page);
+      const [runs, lines] = await Promise.all([pageRuns(page).catch(() => []), pageLines(page)]);
+      entry.texts = (runs || []).filter(run => run.text && run.width > 1).map(run => {
+        const box = runBox(run, view, 0);
+        const upright = Math.abs(((run.rotation || 0) % 360 + 360) % 360) < 0.5 && !page.rotation;
+        return { ...box, base: upright ? view.convertToViewportPoint(run.x, run.y)[1] : undefined };
+      });
+      entry.across = lines?.across || [];
+      entry.down = lines?.down || [];
+      entry.width = view.width;
+      entry.ready = true;
+    })().catch(() => { entry.texts = []; entry.across = []; entry.down = []; });
+  }
+  const entry = snapCache.get(key);
+  return entry.ready ? entry : null;
+}
 async function openFillText(left, top, rect, point) {
   const page = activePage();
   if (!page || !inlineText.hidden) return;
@@ -4058,7 +4090,8 @@ function showResults() {
     if (toolChoice.value === 'split') { await sendToSplit(output); return; }
     if (toolChoice.value.endsWith('.html')) { await sendToTool(output, toolChoice.value); return; }
     // Stage 1.37: from any other tool, Edit PDF opens on its own page (only that page has the current editor).
-    if (toolChoice.value === 'workspace' && !refined) { await sendToTool(output, 'edit-pdf.html'); return; }
+    // Stage 1.47a: Sign PDF shares this editor, but "Edit PDF" still opens the Edit PDF page.
+    if (toolChoice.value === 'workspace' && (!refined || /(?:^|\/)sign-pdf\.html$/.test(location.pathname))) { await sendToTool(output, 'edit-pdf.html'); return; }
     const { incoming, name } = await loadFiles([output], 0);
     setMode(toolChoice.value);
     pages = incoming;
