@@ -40,7 +40,8 @@
     ocr: svg(`<path d="M7 17V8h9m16 0h9v9m0 14v9h-9m-16 0H7v-9" stroke="${line}" stroke-width="2.7"/><path d="m14 32 8-17 8 17m-13-6h10m8-9v15" stroke="${orange}" stroke-width="2.4"/>`),
     metadata: svg(`${page(9,5,27,36,line)}<path d="M16 17h12m-12 6h10m-10 6h5" stroke="${line}" stroke-width="2.1"/><circle cx="32" cy="33" r="7" fill="#fff3dc" stroke="${orange}" stroke-width="2.4"/><path d="M32 33v4m0-7v.3" stroke="${orange}" stroke-width="2.4"/>`),
     redact: svg(`${page(9,5,27,36,line)}<path d="M15 17h14m-14 12h11m-11 5h7" stroke="${line}" stroke-width="2.2"/><path d="M14 23h20" stroke="${orange}" stroke-width="4.3"/>`),
-    textToPdf: svg(`<path d="M7 8h17l6 6v28H7q-2 0-2-2V10q0-2 2-2Z" stroke="${line}" stroke-width="2.6"/><path d="M24 8v7h6" stroke="${orange}" stroke-width="2.2"/><path d="M12 21h13M12 26h16M12 31h11" stroke="${line}" stroke-width="2.1"/><path d="M17 5v-2m-4 2h8" stroke="${orange}" stroke-width="2.2"/>`)
+    textToPdf: svg(`<path d="M7 8h17l6 6v28H7q-2 0-2-2V10q0-2 2-2Z" stroke="${line}" stroke-width="2.6"/><path d="M24 8v7h6" stroke="${orange}" stroke-width="2.2"/><path d="M12 21h13M12 26h16M12 31h11" stroke="${line}" stroke-width="2.1"/><path d="M17 5v-2m-4 2h8" stroke="${orange}" stroke-width="2.2"/>`),
+    createPdf: svg(`<path d="M7 8h17l6 6v12M18 42H7q-2 0-2-2V10q0-2 2-2Z" stroke="${line}" stroke-width="2.6"/><path d="M24 8v7h6" stroke="${line}" stroke-width="2.2"/><path d="M11 20h9M11 25h13M11 30h7" stroke="${line}" stroke-width="2.1"/><path d="m24 40 13-13 4 4-13 13h-4z" stroke="${orange}" stroke-width="2.4"/><path d="m34 30 4 4" stroke="${orange}" stroke-width="2.2"/>`)
   };
   window.qdotHomeIcon = (key) => icons[key] || '';
   document.querySelectorAll('[data-home-icon]').forEach((node) => {

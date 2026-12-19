@@ -459,3 +459,56 @@ select.fill-field { padding: 0; appearance: auto; }
 .fill-lock { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; font-size: .8rem; color: var(--ink-2, #5d6b6b); line-height: 1.4; cursor: pointer; }
 .fill-lock[hidden] { display: none; }
 .fill-lock input { margin-top: 2px; accent-color: var(--accent, #0c8584); }
+/* Stage 1.47a: smart alignment guides (orange lines while dragging) and even-gap marks. */
+#alignment-guides .snap-guide { position: absolute; pointer-events: none; }
+#alignment-guides .snap-guide.v { width: 0; margin-left: -.5px; border-left: 1px solid #F08A1C; }
+#alignment-guides .snap-guide.h { height: 0; margin-top: -.5px; border-top: 1px solid #F08A1C; }
+#alignment-guides .snap-guide.gap-x { height: 0; border-top: 1px dashed #F08A1C; }
+#alignment-guides .snap-guide.gap-y { width: 0; border-left: 1px dashed #F08A1C; }
+#alignment-guides .snap-guide.gap-x::before, #alignment-guides .snap-guide.gap-x::after,
+#alignment-guides .snap-guide.gap-y::before, #alignment-guides .snap-guide.gap-y::after { content: ''; position: absolute; background: #F08A1C; }
+#alignment-guides .snap-guide.gap-x::before, #alignment-guides .snap-guide.gap-x::after { top: -5px; width: 1px; height: 9px; }
+#alignment-guides .snap-guide.gap-x::before { left: 0; } #alignment-guides .snap-guide.gap-x::after { right: 0; }
+#alignment-guides .snap-guide.gap-y::before, #alignment-guides .snap-guide.gap-y::after { left: -5px; height: 1px; width: 9px; }
+#alignment-guides .snap-guide.gap-y::before { top: 0; } #alignment-guides .snap-guide.gap-y::after { bottom: 0; }
+/* Stage 1.47a: page rulers, shown with the Rulers button next to Gridlines. */
+.edit-ruler, .edit-ruler-corner { position: absolute; z-index: 5; pointer-events: none; background: #eef3f4; color: #5b6b73; --ruler-page: #fbfcfc; }
+.edit-ruler-top { border-bottom: 1px solid var(--line-2, #cfd8dc); box-sizing: border-box; }
+.edit-ruler-side { border-right: 1px solid var(--line-2, #cfd8dc); box-sizing: border-box; }
+.edit-ruler-corner { z-index: 6; display: grid; place-items: center; font: 600 9px/1 Inter, system-ui, sans-serif; border: solid var(--line-2, #cfd8dc); border-width: 0 1px 1px 0; box-sizing: border-box; }
+.edit-ruler[hidden], .edit-ruler-corner[hidden] { display: none; }
+body[data-rulers] .document-scroll { border-top: 20px solid transparent; border-left: 20px solid transparent; }
+html[data-theme="dark"] .edit-ruler, html[data-theme="dark"] .edit-ruler-corner,
+body.dark .edit-ruler, body.dark .edit-ruler-corner { background: #1d2a2f; color: #a9b8bd; --ruler-page: #26363c; }
+body[data-edit-refined] .edit-options .grid-options .rulers-toggle { margin-left: -6px; }
+/* Stage 1.47a: link window in two even columns; page list; link address in Properties. */
+.link-dialog .link-rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 10px 12px; }
+.link-dialog form .link-rows label.link-choice { margin: 0; white-space: nowrap; }
+.link-dialog .link-rows input[type='text'] { width: 100%; box-sizing: border-box; }
+.link-dialog .link-page { display: flex; align-items: center; gap: 8px; }
+.link-dialog .link-page select { min-width: 6em; padding: 5px 8px; border: 1px solid var(--line-input, #c9d3d3); border-radius: 6px; background: var(--surface, #fff); color: inherit; }
+.prop-group .link-target { margin: 2px 0 8px; font-size: .86rem; overflow-wrap: anywhere; }
+.prop-group .link-change { min-height: 32px; padding: 0 12px; border-radius: 8px; }
+/* Stage 1.47b: pictures and text already in the PDF. */
+.pdf-pick-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.pdf-pick-hover, .pdf-pick-selected { position: absolute; box-sizing: border-box; border-radius: 3px; pointer-events: none; }
+.pdf-pick-hover[hidden], .pdf-pick-selected[hidden], .pdf-pick-bar[hidden] { display: none; }
+.pdf-pick-hover.picture { border: 1.5px dashed #0c8584; background: repeating-linear-gradient(135deg, rgba(12,133,132,.12) 0 6px, rgba(12,133,132,.03) 6px 12px); }
+.pdf-pick-hover.text { border: 1px dashed rgba(12,133,132,.75); background: rgba(12,133,132,.05); }
+.pdf-pick-selected { outline: 2px solid #0c8584; outline-offset: 2px; background: rgba(12,133,132,.08); }
+.pdf-pick-tag { position: absolute; left: -1px; bottom: calc(100% + 4px); white-space: nowrap; padding: 2px 7px; border-radius: 5px;
+  font: 600 11px/1.4 Inter, system-ui, sans-serif; color: #0c8584; background: #fff; border: 1px solid #0c8584; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+.pdf-pick-tag.solid { color: #fff; background: #0c8584; }
+.pdf-pick-hover.text .pdf-pick-tag { bottom: auto; top: calc(100% + 3px); }
+.pdf-pick-bar { position: absolute; z-index: 7; display: flex; gap: 2px; padding: 4px; background: var(--surface, #fff); border: 1px solid var(--line-2, #d5dee2);
+  border-radius: 10px; box-shadow: 0 6px 20px rgba(15,40,50,.16); }
+.pdf-pick-bar button { width: 34px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--ink, #1f2d33); cursor: pointer; box-shadow: none; }
+.pdf-pick-bar button:hover, .pdf-pick-bar button:focus-visible { background: var(--accent-soft, #e5f6f4); color: var(--accent-ink, #087c79); }
+.pdf-pick-bar button.danger { color: #c92a2a; }
+.pdf-pick-bar button.danger:hover { background: #fdecec; color: #b42318; }
+html[data-theme="dark"] .pdf-pick-tag { background: #1d2a2f; color: #82e1d8; border-color: #20aaa3; }
+html[data-theme="dark"] .pdf-pick-tag.solid { background: #20aaa3; color: #fff; }
+
+/* Stage 1.47b: the cover left by a deleted or moved PDF picture shows no dashed outline (still selectable from Objects). */
+.edit-object.whiteout.removed-picture:not(.object-selected) { outline: none; box-shadow: 0 0 0 1.5px currentColor; }
+/* Screen only: the cover reaches 1.5px past the picture so its anti-aliased edge never peeks out. */

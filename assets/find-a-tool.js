@@ -50,7 +50,8 @@
     'pdf-to-png': 'convert PDF to PNG',
     'pdf-to-webp': 'convert PDF to WebP',
     'pdf-to-text': 'convert PDF to text',
-    'text-to-pdf': 'convert text to PDF'
+    'text-to-pdf': 'convert text to PDF txt markdown md notepad plain text paste text',
+    'create-pdf': 'create new PDF write document letter memo notice price list meeting notes blank page type make PDF from scratch editor'
   };
   const norm = (value) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const ignored = new Set(['a', 'an', 'the', 'my', 'how', 'can', 'i', 'do', 'with', 'from', 'in', 'on']);

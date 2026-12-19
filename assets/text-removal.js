@@ -309,3 +309,71 @@ export async function textRemains(pdfPage, regions) {
     });
   });
 }
+
+/**
+ * Stage 1.47b: takes pictures out of a page. Each region is the picture's box in page space
+ * ({ left, bottom, right, top }); a picture drawn on the page itself (not inside a form) whose box matches
+ * is removed from the content stream, so it is gone from the saved file, not just covered.
+ */
+export function removeImagesInRegions({ doc, page, regions }, PDFLib) {
+  const contents = page.node.Contents();
+  const parts = contents instanceof PDFLib.PDFArray ? contents.asArray().map(ref => page.node.context.lookup(ref)) : contents ? [contents] : [];
+  if (!parts.length || !regions.length) return { removed: 0 };
+  const chunks = parts.map(stream => stream instanceof PDFLib.PDFRawStream
+    ? PDFLib.decodePDFRawStream(stream).decode() : stream.getUnencodedContents());
+  const src = chunks.map(toLatin1).join('\n');
+  const resources = inherited(page.node, 'Resources', PDFLib);
+  const xobjects = resources instanceof PDFLib.PDFDict ? resources.lookup(PDFLib.PDFName.of('XObject')) : undefined;
+  const isImage = name => {
+    if (!(xobjects instanceof PDFLib.PDFDict)) return false;
+    const item = xobjects.lookup(PDFLib.PDFName.of(name));
+    const dict = item instanceof PDFLib.PDFStream ? item.dict : item;
+    const subtype = dict instanceof PDFLib.PDFDict ? dict.lookup(PDFLib.PDFName.of('Subtype')) : undefined;
+    return subtype instanceof PDFLib.PDFName && subtype.toString() === '/Image';
+  };
+  const near = (a, b) => Math.abs(a - b) <= 1.2;
+  let ctm = IDENTITY;
+  const saved = [];
+  const edits = [];
+  const left = new Set(regions.map((_, i) => i));
+  for (const { op, operands, start, end } of operations(src)) {
+    if (op === 'q') saved.push(ctm);
+    else if (op === 'Q') { if (saved.length) ctm = saved.pop(); }
+    else if (op === 'cm') {
+      const values = operands.filter(item => item.t === 'num').map(item => item.v);
+      if (values.length === 6) ctm = mul(values, ctm);
+    } else if (op === 'Do' && operands[0]?.t === 'name' && isImage(operands[0].v)) {
+      const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => point(ctm, x, y));
+      const xs = corners.map(c => c[0]), ys = corners.map(c => c[1]);
+      const box = { left: Math.min(...xs), right: Math.max(...xs), bottom: Math.min(...ys), top: Math.max(...ys) };
+      for (const i of left) {
+        const r = regions[i];
+        if (near(box.left, r.left) && near(box.right, r.right) && near(box.bottom, r.bottom) && near(box.top, r.top)) {
+          edits.push({ start: operands[0].start, end });
+          left.delete(i);
+          break;
+        }
+      }
+    }
+  }
+  if (!edits.length) return { removed: 0 };
+  let output = '';
+  let at = 0;
+  for (const edit of edits.sort((a, b) => a.start - b.start)) { output += src.slice(at, edit.start); at = edit.end; }
+  output += src.slice(at);
+  const stream = doc.context.flateStream(fromLatin1(output));
+  page.node.set(PDFLib.PDFName.of('Contents'), doc.context.register(stream));
+  // A picture this page no longer draws leaves its resources, so its data is not kept in the saved file. The
+  // resource lists are copied first: other pages may share them (a logo on every page).
+  const used = new Set();
+  for (const { op, operands } of operations(output)) if (op === 'Do' && operands[0]?.t === 'name') used.add(operands[0].v);
+  const unused = xobjects instanceof PDFLib.PDFDict ? xobjects.keys().map(key => key.toString().slice(1)).filter(name => isImage(name) && !used.has(name)) : [];
+  if (unused.length && resources instanceof PDFLib.PDFDict) {
+    const ownResources = resources.clone(doc.context);
+    const ownXObjects = xobjects.clone(doc.context);
+    for (const name of unused) ownXObjects.delete(PDFLib.PDFName.of(name));
+    ownResources.set(PDFLib.PDFName.of('XObject'), ownXObjects);
+    page.node.set(PDFLib.PDFName.of('Resources'), ownResources);
+  }
+  return { removed: edits.length };
+}
