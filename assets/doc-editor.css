@@ -165,7 +165,7 @@ body.cp-editing{overflow:hidden}
 .cp-column .doc-paper{box-shadow:0 1px 3px rgba(16,43,61,.12),0 10px 30px rgba(16,43,61,.08)}
 .cp-column .doc-paper-wrap{padding:0 0 0 24px}
 .cp-column .cp-no-rulers.doc-paper-wrap{padding:0}
-.cp-no-rulers .doc-hruler,.cp-no-rulers .doc-vruler,.cp-no-rulers .doc-ruler-unit{display:none}
+.cp-no-rulers .doc-hruler.doc-hruler,.cp-no-rulers .doc-vruler,.cp-no-rulers .doc-ruler-unit{display:none}
 .cp-setup{overflow:auto;padding:16px 18px;border-left:1px solid var(--line,#dbe3e6);background:var(--surface,#fff)}
 .cp-label{margin:14px 0 6px;font-size:14px;opacity:.8}
 .cp-seg{display:flex;border:1px solid var(--line,#dbe3e6);border-radius:10px;overflow:hidden}
