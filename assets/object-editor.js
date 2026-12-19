@@ -611,6 +611,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       item.classList.toggle('object-selected', i === index);
       item.classList.toggle('object-multiselected', i !== index && !!getState().isSelected?.(i));
       item.classList.toggle('object-locked', Boolean(mark.locked));
+      item.classList.toggle('removed-picture', Boolean(mark.removeImage));
       item.tabIndex = 0;
       item.setAttribute('role', 'button');
       item.setAttribute('aria-pressed', String(i === index || !!getState().isSelected?.(i)));

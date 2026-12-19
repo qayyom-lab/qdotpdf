@@ -508,3 +508,6 @@ body[data-edit-refined] .edit-options .grid-options .rulers-toggle { margin-left
 .pdf-pick-bar button.danger:hover { background: #fdecec; color: #b42318; }
 html[data-theme="dark"] .pdf-pick-tag { background: #1d2a2f; color: #82e1d8; border-color: #20aaa3; }
 html[data-theme="dark"] .pdf-pick-tag.solid { background: #20aaa3; color: #fff; }
+
+/* Stage 1.47b: the cover left by a deleted or moved PDF picture shows no dashed outline (still selectable from Objects). */
+.edit-object.whiteout.removed-picture:not(.object-selected) { outline: none; }
