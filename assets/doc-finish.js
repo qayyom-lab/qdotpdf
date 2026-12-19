@@ -1,7 +1,7 @@
 // Stage 1.47c: the finished-PDF view shared by Text to PDF and Create PDF (same look as the other tools).
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { openJobResult, closeJobResult } from './job-result.js';
-import { h } from './doc-editor.js?v=stage-1-47c';
+import { h } from './doc-editor.js?v=stage-1-47c3';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
 export { pdfjs };

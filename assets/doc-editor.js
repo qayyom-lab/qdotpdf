@@ -50,7 +50,6 @@ export const h = (tag, attrs = {}, ...kids) => {
 
 const COLOURS = ['#111827', '#4b5563', '#9ca3af', '#c62828', '#e65100', '#f08a1c', '#2e7d32', '#087f7b', '#1565c0', '#0b4f5c', '#6a1b9a', '#ad1457'];
 const HIGHLIGHTS = ['#fff59d', '#ffe0b2', '#c8e6c9', '#b2ebf2', '#bbdefb', '#f8bbd0', 'transparent'];
-const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72];
 const SPACINGS = [['1', 'Single'], ['1.15', '1.15'], ['1.4', 'Normal (1.4)'], ['1.5', '1.5'], ['2', 'Double']];
 const UNIT_KEY = 'qdotpdf-create-unit';
 const UNITS = { mm: 72 / 25.4, cm: 72 / 2.54, in: 72, pt: 1 };
@@ -201,6 +200,7 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     commit();
     document.execCommand('styleWithCSS', false, css);
     document.execCommand(cmd, false, value);
+    { const sel = getSelection(); if (sel.rangeCount && inPaper(sel.anchorNode)) savedRange = sel.getRangeAt(0).cloneRange(); }
     changed();
     commit();
     syncToolbar();
@@ -220,11 +220,12 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     pt = Math.max(6, Math.min(96, Number(pt) || 11));
     if (collapsed()) { setSettings({ fontSize: pt }); return; }
     exec('fontSize', '7', true);
-    paper.querySelectorAll('span[style*="xxx-large"], font[size="7"]').forEach(el => {
+    paper.querySelectorAll('[style*="xxx-large"], font[size="7"]').forEach(el => {
       if (el.tagName === 'FONT') { const s = h('span'); s.innerHTML = el.innerHTML; el.replaceWith(s); s.style.fontSize = pt + 'pt'; }
       else el.style.fontSize = pt + 'pt';
     });
     changed(); commit();
+    sizeInput.value = pt;
   }
   function setBlock(tag) { exec('formatBlock', '<' + tag + '>'); }
   function setSpacing(value) {
@@ -252,17 +253,10 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
   };
   const fontSelect = selectBox('font', 'Font', DOC_FONTS.map(f => [f, fontLabel(f).replace(/ \(.*\)$/, '')]), v => setFont(v), 'doc-font');
   [...fontSelect.options].forEach(o => { o.style.fontFamily = cssFamily(o.value); });
-  const sizeInput = h('input', { class: 'doc-size-input', type: 'number', min: 6, max: 96, step: 0.5, 'aria-label': 'Font size', title: 'Font size', list: 'doc-size-list',
-    onchange: () => setSize(sizeInput.value), onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); setSize(sizeInput.value); } } });
-  const sizeList = h('datalist', { id: 'doc-size-list' }, SIZES.map(s => h('option', { value: s })));
-  const sizeBox = full
-    ? h('span', { class: 'doc-size' }, h('button', { type: 'button', class: 'doc-step', text: '−', 'aria-label': 'Smaller text', title: 'Smaller text', onmousedown: e => e.preventDefault(), onclick: () => setSize(stepSize(-1)) }), sizeInput,
-      h('button', { type: 'button', class: 'doc-step', text: '+', 'aria-label': 'Bigger text', title: 'Bigger text', onmousedown: e => e.preventDefault(), onclick: () => setSize(stepSize(1)) }), sizeList)
-    : h('span', { class: 'doc-size' }, sizeInput, sizeList);
-  const stepSize = dir => {
-    const now = Number(sizeInput.value) || 11;
-    return dir > 0 ? SIZES.find(s => s > now) ?? now + 4 : [...SIZES].reverse().find(s => s < now) ?? Math.max(6, now - 1);
-  };
+  // One number box with up/down arrows, the same as Edit PDF's text size box.
+  const sizeInput = h('input', { class: 'doc-size-input', type: 'number', min: 6, max: 96, step: 'any', 'aria-label': 'Font size', title: 'Font size',
+    onchange: () => { setSize(sizeInput.value); sizeInput.focus({ preventScroll: true }); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); setSize(sizeInput.value); } } });
+  const sizeBox = h('span', { class: 'doc-size' }, sizeInput);
   const palette = (name, label, colours, apply) => {
     const pop = h('div', { class: 'doc-pop doc-swatches', role: 'menu', hidden: true },
       colours.map(c => h('button', { type: 'button', class: 'doc-swatch' + (c === 'transparent' ? ' none' : ''), style: `--c:${c}`, title: c === 'transparent' ? 'No highlight' : c, 'aria-label': c === 'transparent' ? 'No highlight' : 'Colour ' + c,
