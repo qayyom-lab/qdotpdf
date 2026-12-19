@@ -42,7 +42,7 @@ function renderStart() {
       h('button', { type: 'button', class: 'btn btn-primary', text: 'Continue', onclick: () => openDoc(null, last) }))) : null,
     h('div', { class: 'cp-start-head' }, h('h2', { text: 'Start with' }), h('a', { href: 'text-to-pdf.html', text: 'Already have text? Text to PDF →' })),
     h('div', { class: 'cp-templates' }, cards),
-    h('ul', { class: 'cp-checks' }, ['25 fonts', 'Lists, links, pictures, page breaks', 'Saved on this device as you type', 'Real, searchable text in the PDF'].map(t => h('li', { text: t })))].filter(Boolean));
+    h('ul', { class: 'cp-checks' }, ['22 fonts', 'Lists, links, pictures, page breaks', 'Saved on this device as you type', 'Real, searchable text in the PDF'].map(t => h('li', { text: t })))].filter(Boolean));
 }
 const when = t => {
   if (!t) return '';
