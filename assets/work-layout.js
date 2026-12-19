@@ -68,9 +68,10 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   const toolButtons = new Map();
   const groups = [
     [['text', 'Add Text'], ['existing-text', 'Edit Text']],
-    [['image', 'Image'], ['signature', 'Sign'], ['stamp', 'Stamp']],
+    // Stage 1.47a: Link sits with Image, Sign and Stamp (it was the last of the shape icons).
+    [['image', 'Image'], ['signature', 'Sign'], ['stamp', 'Stamp'], ...(refined ? [['link', 'Link']] : [])],
     [['highlight', 'Highlight'], ['whiteout', 'Whiteout'], ...(document.body.hasAttribute('data-edit-blur') ? [['blur', 'Blur']] : [])],
-    [['rectangle', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['arrow', 'Arrow'], ...(refined ? [['link', 'Link']] : [])]
+    [['rectangle', 'Rectangle'], ['ellipse', 'Ellipse'], ['line', 'Line'], ['arrow', 'Arrow']]
   ];
   for (const [groupIndex, group] of groups.entries()) {
     const wrap = element('div', 'tool-group' + (refined && groupIndex === groups.length - 1 ? ' icon-only' : ''));

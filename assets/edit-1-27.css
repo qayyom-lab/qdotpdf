@@ -481,3 +481,11 @@ body[data-rulers] .document-scroll { border-top: 20px solid transparent; border-
 html[data-theme="dark"] .edit-ruler, html[data-theme="dark"] .edit-ruler-corner,
 body.dark .edit-ruler, body.dark .edit-ruler-corner { background: #1d2a2f; color: #a9b8bd; --ruler-page: #26363c; }
 body[data-edit-refined] .edit-options .grid-options .rulers-toggle { margin-left: -6px; }
+/* Stage 1.47a: link window in two even columns; page list; link address in Properties. */
+.link-dialog .link-rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 10px 12px; }
+.link-dialog form .link-rows label.link-choice { margin: 0; white-space: nowrap; }
+.link-dialog .link-rows input[type='text'] { width: 100%; box-sizing: border-box; }
+.link-dialog .link-page { display: flex; align-items: center; gap: 8px; }
+.link-dialog .link-page select { min-width: 6em; padding: 5px 8px; border: 1px solid var(--line-input, #c9d3d3); border-radius: 6px; background: var(--surface, #fff); color: inherit; }
+.prop-group .link-target { margin: 2px 0 8px; font-size: .86rem; overflow-wrap: anywhere; }
+.prop-group .link-change { min-height: 32px; padding: 0 12px; border-radius: 8px; }

@@ -1,15 +1,15 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-47a';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-47a2';
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-44b';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=3';
-import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-47a';
-import { createRulers } from './edit-rulers.js?v=stage-1-47a';
+import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-47a2';
+import { createRulers } from './edit-rulers.js?v=stage-1-47a2';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44c';
 import { readLineFromPage } from './line-reader.js?v=stage-1-44';
-import { drawMark } from './mark-draw.js?v=stage-1-47a';
+import { drawMark } from './mark-draw.js?v=stage-1-47a2';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-37';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-23b';
@@ -17,7 +17,7 @@ import { removeTextInRegions, textRemains } from './text-removal.js';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-47a';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-47a2';
 import { createRichEntry } from './rich-entry.js?v=stage-1-46';
 import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-44';
 import { icon } from './icons.js?v=stage-1-46e';
@@ -1947,6 +1947,11 @@ const selectHint = () => refined
   : 'Select an object to edit it, or choose a tool above.';
 let quickText = false;
 function chooseEditTool(tool) {
+  // Stage 1.47a: with an object already selected, the toolbar Link opens the link window for it straight away.
+  if (refined && tool === 'link' && mode === 'workspace' && selectedObject !== -1 && activePage()?.marks[selectedObject]) {
+    linkFor(selectedObject);
+    return;
+  }
   quickText = false;
   if (pendingSymbol && !(tool === 'text' && editTool !== 'text')) { pendingSymbol = ''; showSymbol(); }
   if (pagePen) pagePen.cancel();
@@ -2286,6 +2291,7 @@ const objectEditor = createObjectEditor({
     }, repeat: pages.length > 1 ? index => openRepeat(index) : undefined,
     linkFor: refined ? index => linkFor(index) : undefined,
     snapTargets: () => snapTargetsFor(activePage()),
+    pageLabel: id => { const at = pages.findIndex(item => item.id === id); return at < 0 ? '' : 'page ' + (at + 1); },
     placing: armed && !(refined && ['signature', 'stamp', 'image', 'text'].includes(editTool)), useGrid: $('snap-grid').checked, gridStep: Number($('grid-size').value) || 20 }),
   commit(marks, index, keepProperties) {
     if (busy || mode !== 'workspace') return;
@@ -3593,7 +3599,13 @@ function linkFor(index) {
   // Cover the selected object with a new link area of the same size.
   const item = $('object-layer').children[index];
   if (!item) return;
-  const box = item.getBoundingClientRect(), sheet = paper.getBoundingClientRect();
+  // Stage 1.47a: the link takes the exact size of the text, picture or shape (not its outer frame).
+  const sheet = paper.getBoundingClientRect();
+  const outer = item.getBoundingClientRect();
+  const inner = item.querySelector('.object-text-content, img, canvas, svg')?.getBoundingClientRect();
+  const box = inner && inner.width > 2 && inner.height > 2 ? {
+    left: Math.max(outer.left, inner.left), top: Math.max(outer.top, inner.top),
+    right: Math.min(outer.right, inner.right), bottom: Math.min(outer.bottom, inner.bottom) } : outer;
   const link = dragShape('link', [box.left - sheet.left, box.top - sheet.top], [box.right - sheet.left, box.bottom - sheet.top], page);
   void task(() => addMark(page, link));
 }
@@ -3611,9 +3623,13 @@ function openLinkDialog(index, isNew) {
   const esc = text => String(text ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   form.innerHTML = '<h2 id="link-title">' + (isNew ? 'Add a link' : 'Change link') + '</h2>'
     + '<p>Clicking this area in the PDF will:</p><fieldset><legend>Open</legend>'
-    + '<label><input type="radio" name="kind" value="url"> A web page <input type="text" name="url" inputmode="url" placeholder="e.g. qdotpdf.com" aria-label="Web address"></label>'
-    + '<label><input type="radio" name="kind" value="email"> An email to <input type="text" name="email" inputmode="email" placeholder="name@example.com" aria-label="Email address"></label>'
-    + '<label><input type="radio" name="kind" value="page"> Page <input type="number" name="page" min="1" max="' + pages.length + '" aria-label="Page number"> of this PDF</label>'
+    // Stage 1.47a: the three choices line up in two columns; the page is picked from a list of this PDF's pages.
+    + '<div class="link-rows">'
+    + '<label class="link-choice"><input type="radio" name="kind" value="url"> A web page</label><input type="text" name="url" inputmode="url" placeholder="e.g. qdotpdf.com" aria-label="Web address">'
+    + '<label class="link-choice"><input type="radio" name="kind" value="email"> An email to</label><input type="text" name="email" inputmode="email" placeholder="name@example.com" aria-label="Email address">'
+    + '<label class="link-choice"><input type="radio" name="kind" value="page"> Page</label><span class="link-page"><select name="page" aria-label="Page number">'
+    + pages.map((_, i) => '<option value="' + (i + 1) + '">' + (i + 1) + '</option>').join('') + '</select> of ' + pages.length + '</span>'
+    + '</div>'
     + '</fieldset><p class="repeat-note">The link area is invisible in the saved PDF. Readers see a hand pointer over it.</p>'
     + '<small class="repeat-error" role="alert"></small>'
     + '<div class="repeat-buttons">' + (isNew ? '' : '<button type="button" class="repeat-remove">Remove link</button>')
@@ -3623,7 +3639,7 @@ function openLinkDialog(index, isNew) {
   form.elements.email.value = link.email || '';
   form.elements.page.value = String(pageNumber);
   form.querySelector('input[value="' + link.kind + '"]').checked = true;
-  for (const name of ['url', 'email', 'page']) form.elements[name].addEventListener('focus', () => { form.querySelector('input[value="' + name + '"]').checked = true; });
+  for (const name of ['url', 'email', 'page']) for (const type of ['focus', 'change']) form.elements[name].addEventListener(type, () => { form.querySelector('input[value="' + name + '"]').checked = true; });
   let saved = false;
   const dropNew = () => {
     if (!isNew || saved) return;

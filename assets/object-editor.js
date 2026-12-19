@@ -839,6 +839,18 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       input.dataset.textField = '';
       if (mark.type === 'text') editHint(section);
     }
+    // Stage 1.47a: a link shows where it goes, with a button to change it.
+    if (mark.type === 'link' && getState().linkFor) {
+      group('Link');
+      const where = document.createElement('p');
+      where.className = 'link-target';
+      const to = mark.link;
+      where.textContent = !to ? 'No address yet.' : to.kind === 'email' ? 'Email: ' + to.email
+        : to.kind === 'page' ? 'Goes to ' + (getState().pageLabel?.(to.pageId) || 'a page of this PDF') : 'Opens: ' + to.url;
+      const change = control(to ? 'Change link' : 'Add the address', () => getState().linkFor(index));
+      change.className = 'link-change';
+      section.append(where, change);
+    }
     if (mark.type === 'image') {
       group('Content');
       field('Replace image', 'file', '', input => input.files[0] && readImage(input.files[0]), { accept: 'image/png,image/jpeg' });
