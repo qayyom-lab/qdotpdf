@@ -1,6 +1,6 @@
 // Stage 1.44: small icons on secondary buttons, the same on every tool.
 // It only adds an icon in front of the existing label; handlers, ids and labels stay as they are.
-import { icon } from './icons.js?v=stage-1-37';
+import { icon } from './icons.js?v=stage-1-48';
 
 const svg = body => '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
 const KEYBOARD = svg('<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7.5 14h9"/>');

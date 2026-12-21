@@ -1,6 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { openJobResult, closeJobResult } from './job-result.js';
-import { pageGallery } from './finish-refinements.js?v=stage-1-44d';
+import { pageGallery } from './finish-refinements.js?v=stage-1-48';
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
 import { inspectForm, exportForm, flattenForm } from './fill-forms-model.js?v=stage-1-46f';
 import { sendToTool } from './continue-handoff.js?v=3';
@@ -179,7 +179,7 @@ async function load(file) {
     statusTo('Choose a PDF file.', true);
     return;
   }
-  if (file.size > 80 * 1024 * 1024) { statusTo('Choose a PDF under 80 MiB.', true); return; }
+  if (file.size > 80 * 1024 * 1024) { statusTo('Choose a PDF under 80 MB.', true); return; }
   busy = true;
   statusTo('Opening form…');
   try {

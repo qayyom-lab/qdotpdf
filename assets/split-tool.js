@@ -16,7 +16,7 @@ async function openForRender(bytes, job) {
 }
 
 // The small "Exit" icon comes from the shared icon set; the page still works if that file is missing.
-import('./icons.js').then(({ icon }) => { for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = icon(node.dataset.icon, Number(node.dataset.size) || 18); }).catch(() => {});
+import('./icons.js?v=stage-1-48').then(({ icon }) => { for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = icon(node.dataset.icon, Number(node.dataset.size) || 18); }).catch(() => {});
 const SCISSORS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>';
 const PDF_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="M8.5 15.5h7M8.5 12.5h4"/></svg>';
 const MODE_ICONS = {

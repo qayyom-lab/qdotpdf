@@ -59,6 +59,9 @@
       };
       const halt = () => { stop = true; clearTimeout(timer); input.setAttribute('placeholder', base); };
       input.addEventListener('focus', halt);
+      // Stage 1.48: also stop at once if "reduce motion" is switched on while the page is open.
+      const rm = matchMedia('(prefers-reduced-motion: reduce)');
+      if (rm.addEventListener) rm.addEventListener('change', e => { if (e.matches) halt(); });
       timer = setTimeout(tick, 1200);
     }
   }

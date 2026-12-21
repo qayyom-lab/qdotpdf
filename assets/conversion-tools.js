@@ -3,7 +3,7 @@ import { beginStageProgress, stageYield, checkStageCancel } from './stage-progre
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
 import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { isFileDrag, emphasizeDrop, paintPdfPage, lazyPaint, showConversionPreview, rangeText } from './conversion-refinements.js?v=stage-1-19';
+import { isFileDrag, emphasizeDrop, paintPdfPage, lazyPaint, showConversionPreview, rangeText } from './conversion-refinements.js?v=stage-1-48';
 
 const vendor = new URL('./vendor/', import.meta.url);
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;

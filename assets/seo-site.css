@@ -96,3 +96,14 @@ html{scroll-padding-top:84px}
 .qd-nav .qd-nav-guides svg{flex:none}
 :root[data-theme=dark] .qd-nav .qd-nav-guides{color:#4fd0cc}
 :root[data-theme=dark] .qd-nav .qd-nav-guides::before{border-left-color:#35505c}
+/* Stage 1.48: guide contents box, full breadcrumb, dates in the guides list */
+.guide-crumbs span[aria-current]{opacity:.9}
+.guide-toc{margin:18px 0 22px;padding:14px 18px 12px;border:1px solid var(--line,#d6e3e1);border-left:4px solid var(--accent,#0c8584);border-radius:12px;background:var(--surface,#fff)}
+.guide-toc-title{margin:0 0 6px;font-weight:700;font-size:.95rem}
+.guide-toc ol{margin:0;padding-left:1.3em;columns:2;column-gap:28px}
+.guide-toc li{margin:0;padding:3px 0;break-inside:avoid}
+.guide-toc a{color:var(--accent-ink,#087c79);text-decoration:none}
+.guide-toc a:hover{text-decoration:underline}
+@media(max-width:620px){.guide-toc ol{columns:1}}
+.guide-main h2[id]{scroll-margin-top:90px}
+.guide-list time{font-size:.85rem;opacity:.65}

@@ -1,8 +1,8 @@
-import { icon } from './icons.js?v=stage-1-46';
+import { icon } from './icons.js?v=stage-1-48';
 import { blurWarning, DEFAULT_BLUR, paintBlur } from './edit-blur.js?v=stage-1-23b';
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
-import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js?v=stage-1-44b';
-import { followBox, hasSpans, retext, segments } from './rich-text.js?v=stage-1-44';
+import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js?v=stage-1-48';
+import { followBox, hasSpans, retext, segments } from './rich-text.js?v=stage-1-48';
 
 // Stage 1.23: the editor toolbar listens for this and uses the same style for the next object.
 // Stage 1.33: text formatting is remembered as a whole, so the next text matches this one.

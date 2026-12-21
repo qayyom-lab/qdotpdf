@@ -3,7 +3,7 @@
 // the page (a PDF without fields), each named after the words next to it. Typing in the list or on the page
 // shows in both places at once. Outlines on the page (on screen only, never in the PDF) show which box is
 // being filled, which one the mouse is over in the list, and which boxes are still empty.
-import { icon } from './icons.js?v=stage-1-46e';
+import { icon } from './icons.js?v=stage-1-48';
 
 const SHOW_KEY = 'qdotpdf-fill-show-boxes';
 const el = (tag, className, text) => {

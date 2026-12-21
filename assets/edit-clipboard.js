@@ -5,7 +5,7 @@ const isRaster = type => /^image\//i.test(type) && !/svg/i.test(type);
 const escapeHtml = text => text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 export async function clipboardImage(blob) {
-  if (blob.size > 40 * 1024 ** 2) throw Error('This clipboard image is over 40 MiB. Save a smaller image, then use Image.');
+  if (blob.size > 40 * 1024 ** 2) throw Error('This clipboard image is over 40 MB. Save a smaller image, then use Image.');
   if (/^image\/(png|jpe?g)$/i.test(blob.type)) return blob;
   let bitmap, url, image, canvas;
   try {

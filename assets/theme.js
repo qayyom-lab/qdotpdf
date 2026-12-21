@@ -1,5 +1,5 @@
 import './stage-progress.js?v=141';
-import { icon } from './icons.js';
+import { icon } from './icons.js?v=stage-1-48';
 import { clearSession } from './session.js';
 for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = icon(node.dataset.icon, Number(node.dataset.size) || 24);
 

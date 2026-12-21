@@ -16,7 +16,7 @@
   const live = LIVE_HOSTS.includes(location.hostname);
 
   const file = (location.pathname.split('/').pop() || 'index.html').replace(/\.html$/, '') || 'index';
-  const STATIC_PAGES = ['index', 'about', 'contact', 'privacy', 'terms', 'guides'];
+  const STATIC_PAGES = ['index', 'about', 'contact', 'privacy', 'terms', 'guides', '404'];
   const isToolPage = !STATIC_PAGES.includes(file) && !file.startsWith('how-to-');
   const toolName = isToolPage ? file : null;
   const cleanLocation = location.origin + location.pathname;
@@ -145,46 +145,61 @@
     return nativeClick.apply(this, arguments);
   };
 
-  // Cookie notice (Stage 1.33: Allow and Don't allow side by side; details under "More details"). Stage 1.44: on phones it is a slim bar along the bottom edge.
-  const CSS = '.qd-consent{position:fixed;left:16px;bottom:16px;z-index:1300;width:380px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:18px 20px 12px;border:1px solid var(--line,#dbe5e9);border-left:5px solid var(--brand-pop,#e58b1e);border-radius:16px;background:var(--surface,#fff);color:var(--ink,#102b3d);box-shadow:0 12px 34px var(--shadow,#102b3d2e);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}'
-    + '.qd-consent h2{margin:0 0 6px;font-size:15.5px;font-weight:700;color:var(--ink,#102b3d)}.qd-consent p{margin:0 0 14px;color:var(--ink,#102b3d)}.qd-consent a{color:var(--accent-ink,#087c79);text-decoration:underline;text-underline-offset:2px}'
-    + '.qd-consent .qd-manage{display:block;margin:8px auto 0;padding:6px 8px;border:0;background:none;color:var(--accent-ink,#087c79);font:600 13.5px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}.qd-consent .qd-manage:hover{text-decoration:underline}'
-    + '.qd-consent .qd-prefs{margin:12px 0 4px;padding-top:12px;border-top:1px solid var(--line,#dbe5e9)}.qd-consent .qd-prefs[hidden]{display:none}.qd-consent .qd-prefs p{margin:0 0 12px;font-size:13.5px}'
-    + '.qd-consent .qd-pref-actions{display:flex;gap:10px;justify-content:center;margin:0 0 2px}.qd-consent .qd-pref-actions button{flex:1 1 0;min-width:0;max-width:150px;height:32px;padding:0 10px;white-space:nowrap;border-radius:10px;font:700 13.5px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}'
-    + '.qd-consent .qd-allow{border:0;background:var(--accent,#0c8584);color:var(--on-brand,#fff)}.qd-consent .qd-allow:hover{background:var(--accent-hover,#075f63)}.qd-consent .qd-decline{border:1.5px solid var(--accent,#0c8584);background:transparent;color:var(--ink,#102b3d)}.qd-consent .qd-decline:hover{background:var(--hover,#eaf3f4)}'
+  // Cookie notice. Stage 1.48: Qayyom's chosen card (narrow, no heading, no emoji), "Got it" filled
+  // + "No thanks" outlined on one row, "More details" link on the right. Analytics stays off until
+  // "Got it". On phones it is a bar along the bottom edge with the same row. When reopened from
+  // "Cookie settings" it says which choice is saved now.
+  const CSS = '.qd-consent{position:fixed;left:16px;bottom:16px;z-index:1300;width:330px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:14px 16px 12px;border:1px solid var(--line,#dbe5e9);border-left:5px solid var(--brand-pop,#e58b1e);border-radius:14px;background:var(--surface,#fff);color:var(--ink,#102b3d);box-shadow:0 12px 34px var(--shadow,#102b3d2e);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}'
+    + '.qd-consent p{margin:0 0 12px;color:var(--ink,#102b3d)}.qd-consent a{color:var(--accent-ink,#087c79);text-decoration:underline;text-underline-offset:2px}'
+    + '.qd-consent .qd-now{margin:-4px 0 10px;font-size:12.5px;font-weight:600;color:var(--muted,#51697a)}.qd-consent .qd-now[hidden]{display:none}'
+    + '.qd-consent .qd-row{display:flex;align-items:center;gap:8px}.qd-consent .qd-row button{height:30px;padding:0 12px;white-space:nowrap;border-radius:8px;font:700 13px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}'
+    + '.qd-consent .qd-allow{border:1.5px solid var(--accent,#0c8584);background:var(--accent,#0c8584);color:var(--on-brand,#fff)}.qd-consent .qd-allow:hover{background:var(--accent-hover,#075f63);border-color:var(--accent-hover,#075f63)}.qd-consent .qd-decline{border:1.5px solid var(--accent,#0c8584);background:transparent;color:var(--ink,#102b3d)}.qd-consent .qd-decline:hover{background:var(--hover,#eaf3f4)}'
+    + '.qd-consent .qd-row .qd-manage{margin-left:auto;height:auto;padding:4px 2px;border:0;background:none;color:var(--accent-ink,#087c79);font:600 13px system-ui,-apple-system,"Segoe UI",sans-serif}.qd-consent .qd-manage:hover{text-decoration:underline}'
+    + '.qd-consent .qd-on{box-shadow:0 0 0 2px var(--surface,#fff),0 0 0 4px var(--brand-pop,#e58b1e)}'
+    + '.qd-consent .qd-prefs{margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line,#dbe5e9)}.qd-consent .qd-prefs[hidden]{display:none}.qd-consent .qd-prefs p{margin:0;font-size:13px}'
     + '.qd-consent button:focus-visible{outline:3px solid var(--brand-pop,#e58b1e);outline-offset:2px}'
-    + '@media(pointer:coarse){.qd-consent .qd-pref-actions button{height:40px}}@media(max-width:520px){.qd-consent{left:0;right:0;bottom:0;width:auto;max-width:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));border:0;border-top:3px solid var(--brand-pop,#e58b1e);border-radius:14px 14px 0 0;font-size:13px;line-height:1.4;box-shadow:0 -6px 22px var(--shadow,#102b3d2e)}.qd-consent h2{display:none}.qd-consent p{flex:1 1 100%;margin:0}.qd-consent .qd-pref-actions{flex:1 1 auto;justify-content:flex-start;margin:0}.qd-consent .qd-pref-actions button{height:36px;max-width:130px}.qd-consent .qd-manage{margin:0;padding:6px 2px;font-size:12.5px}.qd-consent .qd-prefs{flex:1 1 100%;margin:2px 0 0;padding-top:8px}.qd-consent .qd-prefs p{margin:0;font-size:12.5px}html.qd-consent-open body{padding-bottom:120px}}@media print{.qd-consent{display:none}}';
+    + '@media(pointer:coarse){.qd-consent .qd-row button{height:38px}}@media(max-width:520px){.qd-consent{left:0;right:0;bottom:0;width:auto;max-width:none;padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));border:0;border-top:3px solid var(--brand-pop,#e58b1e);border-radius:14px 14px 0 0;font-size:13px;line-height:1.4;box-shadow:0 -6px 22px var(--shadow,#102b3d2e)}.qd-consent p{margin:0 0 8px}.qd-consent .qd-prefs p{margin:0;font-size:12.5px}html.qd-consent-open body{padding-bottom:120px}}@media print{.qd-consent{display:none}}';
 
   let banner = null;
-  function showBanner() {
-    if (banner) { banner.querySelector('.qd-allow').focus(); return; }
+  function showBanner(fromSettings) {
     if (!document.getElementById('qd-consent-css')) {
       const style = document.createElement('style');
       style.id = 'qd-consent-css';
       style.textContent = CSS;
       document.head.appendChild(style);
     }
-    banner = document.createElement('section');
-    banner.className = 'qd-consent';
-    banner.setAttribute('role', 'region');
-    banner.setAttribute('aria-label', 'Cookie notice');
-    banner.innerHTML = '<h2>Help us improve QdotPDF</h2>'
-      + '<p>Your files never leave your device. We use Google Analytics only to see which tools are used most. '
-      + '<a href="privacy.html#cookies">Privacy Policy</a></p>'
-      + '<div class="qd-pref-actions"><button type="button" class="qd-allow">Allow</button><button type="button" class="qd-decline">Don\'t allow</button></div>'
-      + '<div class="qd-prefs" id="qd-consent-details" hidden><p>Google Analytics only measures which tools are used, never your files or their contents. You can change your choice anytime via <a href="privacy.html#cookies" data-cookie-settings>Cookie settings</a> at the bottom of every page.</p></div>'
-      + '<button type="button" class="qd-manage" aria-expanded="false" aria-controls="qd-consent-details">More details</button>';
-    banner.querySelector('.qd-allow').addEventListener('click', () => choose('granted'));
-    banner.querySelector('.qd-decline').addEventListener('click', () => choose('denied'));
-    const manage = banner.querySelector('.qd-manage'), prefs = banner.querySelector('.qd-prefs');
-    manage.addEventListener('click', () => {
-      const open = prefs.hidden;
-      prefs.hidden = !open;
-      manage.setAttribute('aria-expanded', String(open));
-      manage.textContent = open ? 'Hide details' : 'More details';
-    });
-    document.body.appendChild(banner);
-    document.documentElement.classList.add('qd-consent-open');
+    if (!banner) {
+      banner = document.createElement('section');
+      banner.className = 'qd-consent';
+      banner.setAttribute('role', 'region');
+      banner.setAttribute('aria-label', 'Cookie notice');
+      banner.innerHTML = '<p>Your files never leave your device. We\u2019d like to use one analytics cookie to see which tools people use, and that\u2019s all.</p>'
+        + '<p class="qd-now" hidden></p>'
+        + '<div class="qd-row"><button type="button" class="qd-allow">Got it</button><button type="button" class="qd-decline">No thanks</button>'
+        + '<button type="button" class="qd-manage" aria-expanded="false" aria-controls="qd-consent-details">More details</button></div>'
+        + '<div class="qd-prefs" id="qd-consent-details" hidden><p>The cookie is Google Analytics. It only counts which tools are opened and used, never your files, their names or what is in them. Nothing is measured until you press Got it, and you can turn it off anytime in <a href="/privacy.html#cookies" data-cookie-settings>Cookie settings</a> at the bottom of every page. <a href="/privacy.html#cookies">Privacy Policy</a></p></div>';
+      banner.querySelector('.qd-allow').addEventListener('click', () => choose('granted'));
+      banner.querySelector('.qd-decline').addEventListener('click', () => choose('denied'));
+      const manage = banner.querySelector('.qd-manage'), prefs = banner.querySelector('.qd-prefs');
+      manage.addEventListener('click', () => {
+        const open = prefs.hidden;
+        prefs.hidden = !open;
+        manage.setAttribute('aria-expanded', String(open));
+        manage.textContent = open ? 'Hide details' : 'More details';
+      });
+      document.body.appendChild(banner);
+      document.documentElement.classList.add('qd-consent-open');
+    }
+    // Show the saved choice (Cookie settings), so people can see what is on now.
+    const saved = readChoice(), now = banner.querySelector('.qd-now');
+    const yes = banner.querySelector('.qd-allow'), no = banner.querySelector('.qd-decline');
+    yes.classList.toggle('qd-on', saved === 'granted'); no.classList.toggle('qd-on', saved === 'denied');
+    yes.setAttribute('aria-pressed', String(saved === 'granted')); no.setAttribute('aria-pressed', String(saved === 'denied'));
+    if (saved) {
+      now.textContent = saved === 'granted' ? 'Your choice now: analytics on (Got it).' : 'Your choice now: analytics off (No thanks).';
+      now.hidden = false;
+    } else now.hidden = true;
+    if (fromSettings) (saved === 'denied' ? no : yes).focus();
   }
   function hideBanner() { if (banner) { banner.remove(); banner = null; } document.documentElement.classList.remove('qd-consent-open'); }
 
@@ -192,14 +207,14 @@
     const nav = document.querySelector('footer nav[aria-label="About QdotPDF"]');
     if (nav && !nav.querySelector('[data-cookie-settings]')) {
       const a = document.createElement('a');
-      a.href = 'privacy.html#cookies';
+      a.href = '/privacy.html#cookies';
       a.textContent = 'Cookie settings';
       a.setAttribute('data-cookie-settings', '');
       nav.appendChild(a);
     }
     document.addEventListener('click', e => {
       const link = e.target && e.target.closest ? e.target.closest('[data-cookie-settings]') : null;
-      if (link) { e.preventDefault(); showBanner(); }
+      if (link) { e.preventDefault(); showBanner(true); }
     });
   }
 

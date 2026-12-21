@@ -1,8 +1,8 @@
 // Stage 1.47c: Create PDF. Start from a blank page or a simple template, write and format on a real page
 // (rulers, page setup, pages rail), then Finish & Download. Kept on this device as you type.
-import { createDocEditor, icon, h } from './doc-editor.js?v=stage-1-47c4';
-import { makePdf, pageBox, PAGE_LABELS, DEFAULT_SETTINGS } from './doc-engine.js?v=stage-1-47c';
-import { showDone, drawThumbs, pdfjs, safeName } from './doc-finish.js?v=stage-1-47c3';
+import { createDocEditor, icon, h } from './doc-editor.js?v=stage-1-48';
+import { makePdf, pageBox, PAGE_LABELS, DEFAULT_SETTINGS } from './doc-engine.js?v=stage-1-48';
+import { showDone, drawThumbs, pdfjs, safeName } from './doc-finish.js?v=stage-1-48';
 import { beginStageProgress, stageYield } from './stage-progress.js?v=141';
 
 const SAVE_KEY = 'qdotpdf-create-doc';
@@ -17,14 +17,18 @@ const TEMPLATES = [
   { id: 'blank', name: 'Blank page', note: 'A4, normal margins', html: '<p><br></p>' },
   { id: 'letter', name: 'Letter', note: 'Address, date, sign-off', font: 'Tinos', fontSize: 12, html:
     `<p style="text-align:right"><b>Your Company Name</b><br>Street, City<br>Phone · email@example.com</p><p style="text-align:right">${today}</p><p>Recipient Name<br>Company<br>Street, City</p><p><b>Subject: Your subject here</b></p><p>Dear Recipient Name,</p><p>Write the first paragraph of your letter here. Say why you are writing in one or two sentences.</p><p>Add the details in the next paragraph. Keep it short and clear, and use a list if there are several points.</p><p>Thank you for your time. Please contact me if you have any questions.</p><p>Kind regards,</p><p><br></p><p><b>Your Name</b><br>Your title</p>` },
+  { id: 'cover', name: 'Cover letter', note: 'For a job application', font: 'Tinos', fontSize: 12, html:
+    `<p><b style="font-size:16pt">Your Full Name</b><br>City, Country · +971 00 000 0000 · you@example.com</p><hr class="doc-line"><p>${today}</p><p>Hiring Manager<br>Company Name<br>City</p><p><b>Application for the position of Job Title</b></p><p>Dear Hiring Manager,</p><p>I am writing to apply for the Job Title role at Company Name. In one or two sentences, say where you saw the job and why it interests you.</p><p>In my current role as Your Title at Current Company, I have <b>one key achievement with a number</b>. Add a second example that matches what the job asks for.</p><p>I would welcome the chance to discuss how I can help your team. Thank you for your time and consideration.</p><p>Yours sincerely,</p><p><br></p><p><b>Your Full Name</b></p>` },
   { id: 'memo', name: 'Memo', note: 'To, From, Subject', html:
     `<h1 style="color:#0b4f5c">Memo</h1><p><b>To:</b> All staff<br><b>From:</b> Your name<br><b>Date:</b> ${today}<br><b>Subject:</b> Your subject</p><hr class="doc-line"><p>Start with the main message in one or two sentences.</p><h3>Details</h3><ul><li>First point</li><li>Second point</li><li>Third point</li></ul><p>Please reply by <b>the date</b> if you have any questions.</p>` },
   { id: 'notice', name: 'Notice', note: 'Big title, short text', fontSize: 14, html:
     `<h1 style="text-align:center;color:#0b4f5c;font-size:40pt">NOTICE</h1><p style="text-align:center"><span style="background-color:#c62828;color:#ffffff;font-size:18pt"><b>&nbsp;Important information&nbsp;</b></span></p><p><br></p><p style="text-align:center;font-size:18pt">Write the notice here in a few short lines so it can be read from a distance.</p><p><br></p><p style="text-align:center"><b>Date:</b> ${today}<br><b>Contact:</b> name, phone</p>` },
+  { id: 'receipt', name: 'Receipt', note: 'Paid items and total', html:
+    `<h1 style="color:#0b4f5c">Receipt</h1><p><b>Your Business Name</b><br>Street, City · Phone · email@example.com</p><p><b>Receipt no.:</b> 0001<br><b>Date:</b> ${today}<br><b>Received from:</b> Customer name</p><hr class="doc-line"><p><b>Items</b></p><ul><li>Item or service: 1 × AED 100.00 = <b>AED 100.00</b></li><li>Item or service: 2 × AED 25.00 = <b>AED 50.00</b></li></ul><hr class="doc-line"><p style="text-align:right">Subtotal: AED 150.00<br>VAT 5%: AED 7.50<br><b style="font-size:14pt">Total paid: AED 157.50</b></p><p><b>Paid by:</b> Cash / Card / Bank transfer</p><p><br></p><p style="text-align:center;color:#4b5563">Thank you for your business.</p>` },
   { id: 'prices', name: 'Price list', note: 'Items and prices', html:
     `<h1 style="color:#0b4f5c">Price list</h1><p>Prices valid from ${today}. All prices include VAT.</p><h2>Category one</h2><ul><li>Item name: <b>AED 25.00</b></li><li>Item name: <b>AED 40.00</b></li><li>Item name: <b>AED 55.00</b></li></ul><h2>Category two</h2><ul><li>Item name: <b>AED 15.00</b></li><li>Item name: <b>AED 30.00</b></li></ul><hr class="doc-line"><p style="font-size:9pt;color:#4b5563">Prices may change without notice. Contact us for bulk orders.</p>` },
-  { id: 'meeting', name: 'Meeting notes', note: 'Date, people, actions', html:
-    `<h1 style="color:#0b4f5c">Meeting notes</h1><p><b>Date:</b> ${today}<br><b>Attendees:</b> Names<br><b>Topic:</b> Meeting topic</p><h2>Agenda</h2><ol><li>First topic</li><li>Second topic</li><li>Any other business</li></ol><h2>Notes</h2><p>Write what was discussed and decided.</p><h2>Actions</h2><ul><li>☐ Action · <i>owner</i> · due date</li><li>☐ Action · <i>owner</i> · due date</li></ul>` }
+  { id: 'meeting', name: 'Meeting minutes', note: 'Attendees, decisions, actions', html:
+    `<h1 style="color:#0b4f5c">Minutes of meeting</h1><p><b>Meeting:</b> Name of meeting<br><b>Date and time:</b> ${today}, 10:00 to 11:00<br><b>Place:</b> Meeting room or online<br><b>Chair:</b> Name · <b>Minutes by:</b> Name</p><p><b>Present:</b> Names<br><b>Apologies:</b> Names</p><h2>1. Previous minutes</h2><p>The minutes of the last meeting were agreed.</p><h2>2. Topic</h2><p>Short summary of the discussion.</p><p><b>Decision:</b> What was agreed.</p><h2>3. Any other business</h2><p>None.</p><h2>Actions</h2><ul><li>☐ Action · <i>owner</i> · due date</li><li>☐ Action · <i>owner</i> · due date</li></ul><p><b>Next meeting:</b> date, time and place.</p>` }
 ];
 
 // ------------------------------------------------------------ start screen

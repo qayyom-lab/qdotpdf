@@ -65,12 +65,14 @@
     if (!picker || !hint || drop.querySelector('.qdot-drop-title, .merge-drop-title')) return;
     const input = picker.querySelector('input[type="file"]');
     if (!input) return;
+    // Stage 1.48: page tools work on one PDF (extra files only add pages), so they say "PDF", not "PDFs".
+    const many = input.multiple && !['workspace', 'rotate', 'extract', 'organize', 'delete', 'blank'].includes(body.dataset.mode);
     const title = document.createElement('h2');
     title.className = 'qdot-drop-title';
     title.textContent = finish === 'images' ? 'Drop your images here'
       : finish === 'textpdf' ? 'Drop your text file here'
-      : input.multiple ? 'Drop your PDFs here' : 'Drop your PDF here';
-    hint.textContent = input.multiple
+      : many ? 'Drop your PDFs here' : 'Drop your PDF here';
+    hint.textContent = many
       ? 'or click below to select files from your device'
       : 'or click below to select a file from your device';
     drop.insertBefore(title, picker);

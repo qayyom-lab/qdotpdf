@@ -25,9 +25,12 @@
 .qs-foot .qs-foot-link{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:underline;background:none;border:0;padding:0;font:inherit;cursor:pointer;white-space:nowrap}
 .qs-foot .qs-foot-link svg{width:16px;height:16px}
 .qs-foot .qs-mini{display:inline-flex;gap:6px;margin-left:0}
-.qs-foot .qs-mini a,.qs-foot .qs-mini button{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:rgba(127,127,127,.1);border:0;padding:0;cursor:pointer;filter:grayscale(1);opacity:.8}
+.qs-foot .qs-mini a,.qs-foot .qs-mini button{width:34px;height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:rgba(127,127,127,.16);border:0;padding:0;cursor:pointer;filter:grayscale(1) brightness(.75);opacity:1}
 .qs-foot .qs-mini a:hover,.qs-foot .qs-mini button:hover{filter:none;opacity:1}
-.qs-foot .qs-mini svg{width:16px;height:16px}
+.qs-foot .qs-mini svg{width:19px;height:19px}
+/* Stage 1.48: short words before the icons */
+.qs-foot .qs-foot-say{font-size:13px;font-weight:600;color:var(--ink-2,#4b5963);margin-right:4px}
+:root[data-theme=dark] .qs-foot .qs-mini a,:root[data-theme=dark] .qs-foot .qs-mini button{filter:grayscale(1) brightness(1.25);background:rgba(255,255,255,.1)}
 .qs-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#102b3d;color:#fff;padding:9px 16px;border-radius:999px;font-size:14px;font-weight:600;z-index:9999;box-shadow:0 6px 20px rgba(0,0,0,.2)}
 .qs-pill-wrap{position:relative;flex:none;margin-left:10px;display:inline-flex}
 .qs-pill-wrap.qs-pill-solo{margin-left:auto}
