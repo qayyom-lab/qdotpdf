@@ -4,8 +4,11 @@ import { fontLabel } from './font-catalog.js?v=stage-1-48';
 
 const NS = 'http://www.w3.org/2000/svg';
 const ICON = {
-  undo: '<path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 0 12h-3" transform="translate(0 -5)"/>',
-  redo: '<path d="m15 7 5 5-5 5"/><path d="M20 12H10a6 6 0 0 0 0 12h3" transform="translate(0 -5)"/>',
+  undo: '<path d="M9 7L4.5 11.5 9 16"/><path d="M5 11.5h8.5a5 5 0 010 10"/>',
+  redo: '<path d="M15 7l4.5 4.5L15 16"/><path d="M19 11.5h-8.5a5 5 0 000 10"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  exit: '<path d="M10 4H5v16h5"/><path d="M9 12h11M16.5 8.5L20 12l-3.5 3.5"/>',
+  'start-over': '<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M12 11v6M9 14h6"/>',
   bold: '<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z" stroke-width="2.4"/>',
   italic: '<path d="M14 5h-4M14 19h-4M13.5 5l-3 14"/>',
   underline: '<path d="M7 4v7a5 5 0 0 0 10 0V4M5 20h14"/>',

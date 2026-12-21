@@ -78,14 +78,15 @@ function buildWorkspace() {
   const nameInput = h('input', { class: 'cp-name', type: 'text', value: docName, 'aria-label': 'Document name', maxlength: 80, spellcheck: 'false',
     oninput: () => { docName = nameInput.value.trim() || 'Untitled document'; queueSave(); } });
   const savedNote = h('span', { class: 'cp-saved', role: 'status' }, h('i'), h('span', { text: 'Saved on this device' }));
-  const finish = h('button', { type: 'button', class: 'btn btn-primary cp-finish', onclick: finishDoc }, h('span', { text: '✓ Finish & Download' }));
+  const finish = h('button', { type: 'button', class: 'btn btn-primary cp-finish', onclick: finishDoc }, icon('check'), h('span', { text: 'Finish & Download' }));
   const setupToggle = h('button', { type: 'button', class: 'btn btn-secondary cp-setup-toggle', text: 'Page setup', 'aria-expanded': 'false', onclick: () => {
     const open = !work.classList.contains('cp-setup-open'); work.classList.toggle('cp-setup-open', open); setupToggle.setAttribute('aria-expanded', String(open)); } });
-  const exit = h('button', { type: 'button', class: 'btn btn-secondary cp-exit', title: 'Close the editor. Your document stays saved on this device.', onclick: closeDoc }, h('span', { text: 'Exit' }));
+  const exit = h('button', { type: 'button', class: 'btn btn-secondary cp-exit', title: 'Close the editor. Your document stays saved on this device.', onclick: closeDoc }, icon('exit'), h('span', { text: 'Exit' }));
+  const startOver = h('button', { type: 'button', class: 'cp-startover', title: 'Delete this document and start a new one', onmousedown: e => e.preventDefault(), onclick: startOverDoc }, icon('start-over'), h('span', { text: 'Start Over' }));
   const logo = document.querySelector('header .brand')?.cloneNode(true) || h('a', { href: '/', text: 'QdotPDF' });
   logo.classList.add('cp-logo'); logo.querySelector('.qd-tag')?.remove();
   const head = h('div', { class: 'cp-head' }, logo, h('span', { class: 'cp-div' }), h('span', { class: 'edit-mode-tag cp-pill', text: 'Create PDF' }), nameInput,
-    h('span', { class: 'doc-spacer' }), savedNote, setupToggle, finish, exit);
+    h('span', { class: 'doc-spacer' }), savedNote, setupToggle, startOver, finish, exit);
   const toolsBar = h('div', { class: 'cp-tools' });
   const rulersBtn = h('button', { type: 'button', class: 'doc-tool cp-rulers-btn', 'aria-pressed': 'true', title: 'Show or hide the rulers', onmousedown: e => e.preventDefault(), onclick: () => setRulers(rulersBtn.getAttribute('aria-pressed') !== 'true') },
     h('span', { text: 'Rulers' }), icon('ruler'));
@@ -98,7 +99,7 @@ function buildWorkspace() {
     h('span', { class: 'doc-spacer' }), h('span', { class: 'cp-hint', text: 'Paste from Word or a website keeps bold, lists and links' }));
   work = h('div', { class: 'cp-work', role: 'application', 'aria-label': 'Create PDF editor' }, head, toolsBar, h('div', { class: 'cp-main' }, rail, stage, setup), bar);
   document.body.append(work);
-  Object.assign(els, { nameInput, savedNote, rail, stage, column, words, pageOf, rulersBtn, toolsBar });
+  Object.assign(els, { nameInput, savedNote, rail, stage, column, words, pageOf, rulersBtn, toolsBar, startOver });
   return { toolsBar, column, rulersBtn };
 }
 
@@ -170,6 +171,16 @@ function openDoc(template, savedDoc) {
 
 function closeDoc() {
   saveNow();
+  document.body.classList.remove('cp-editing');
+  work?.remove(); work = null; editor = null;
+  renderStart();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function startOverDoc() {
+  if (!confirm('Start a new document? The one you are working on will be deleted from this device.')) return;
+  clearTimeout(saveTimer);
+  try { localStorage.removeItem(SAVE_KEY); } catch {}
   document.body.classList.remove('cp-editing');
   work?.remove(); work = null; editor = null;
   renderStart();
