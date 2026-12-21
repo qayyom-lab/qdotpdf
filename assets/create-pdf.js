@@ -81,7 +81,7 @@ function buildWorkspace() {
   const finish = h('button', { type: 'button', class: 'btn btn-primary cp-finish', onclick: finishDoc }, icon('check'), h('span', { text: 'Finish & Download' }));
   const setupToggle = h('button', { type: 'button', class: 'btn btn-secondary cp-setup-toggle', text: 'Page setup', 'aria-expanded': 'false', onclick: () => {
     const open = !work.classList.contains('cp-setup-open'); work.classList.toggle('cp-setup-open', open); setupToggle.setAttribute('aria-expanded', String(open)); } });
-  const exit = h('button', { type: 'button', class: 'btn btn-secondary cp-exit', title: 'Close the editor. Your document stays saved on this device.', onclick: closeDoc }, icon('exit'), h('span', { text: 'Exit' }));
+  const exit = h('button', { type: 'button', class: 'btn btn-secondary cp-exit', title: 'Close the editor. Your document stays saved on this device.', onclick: () => askExit(closeDoc) }, icon('exit'), h('span', { text: 'Exit' }));
   const startOver = h('button', { type: 'button', class: 'cp-startover', title: 'Delete this document and start a new one', onmousedown: e => e.preventDefault(), onclick: startOverDoc }, icon('start-over'), h('span', { text: 'Start Over' }));
   const logo = document.querySelector('header .brand')?.cloneNode(true) || h('a', { href: '/', text: 'QdotPDF' });
   logo.classList.add('cp-logo'); logo.querySelector('.qd-tag')?.remove();
@@ -176,6 +176,32 @@ function closeDoc() {
   renderStart();
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
+
+// Exit guard: the document is always kept on this device, but say so and offer the PDF before leaving.
+let exitBox = null;
+function askExit(leave) {
+  if (!editor) { leave(); return; }
+  saveNow();
+  if (!exitBox) {
+    exitBox = h('dialog', { class: 'cp-exit-box', 'aria-labelledby': 'cp-exit-title' });
+    document.body.append(exitBox);
+  }
+  const go = h('button', { type: 'button', class: 'btn btn-secondary', text: 'Exit', onclick: () => { exitBox.close(); leave(); } });
+  const pdf = h('button', { type: 'button', class: 'btn btn-primary', text: 'Download PDF first', onclick: () => { exitBox.close(); finishDoc(); } });
+  const stay = h('button', { type: 'button', class: 'btn btn-secondary', text: 'Stay', onclick: () => exitBox.close() });
+  exitBox.replaceChildren(h('h2', { id: 'cp-exit-title', text: 'Leave the editor?' }),
+    h('p', { text: `“${docName}” is saved on this device, so you can continue it later from Create PDF. It has not been downloaded as a PDF yet.` }),
+    h('div', { class: 'cp-exit-actions' }, pdf, go, stay));
+  exitBox.showModal();
+  stay.focus();
+}
+// Links that leave the page (logo, header links) get the same guard while the editor is open.
+document.addEventListener('click', e => {
+  const a = e.target.closest?.('a[href]');
+  if (!a || !editor || !work?.contains(a) || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.target === '_blank') return;
+  e.preventDefault();
+  askExit(() => { saveNow(); location.assign(a.href); });
+});
 
 function startOverDoc() {
   if (!confirm('Start a new document? The one you are working on will be deleted from this device.')) return;

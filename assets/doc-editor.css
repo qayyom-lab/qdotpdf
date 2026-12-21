@@ -193,6 +193,12 @@ body.cp-editing{overflow:hidden}
 @media (max-width:720px){.cp-startover span{display:none}.cp-startover{padding:0 9px}}
 .cp-startover{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--line-2,#cfd8dc);background:var(--surface,#fff);color:var(--ink,#1f2a30);font-family:inherit;font-size:13.5px;font-weight:600;line-height:1;cursor:pointer;white-space:nowrap}
 .cp-startover svg{width:16px;height:16px}
+.cp-exit-box{max-width:min(440px,calc(100vw - 32px));border:1px solid var(--line,#dbe3e6);border-radius:14px;padding:22px 22px 18px;background:var(--surface,#fff);color:var(--ink,#1f2a30);box-shadow:0 20px 50px rgba(15,35,45,.25)}
+.cp-exit-box::backdrop{background:rgba(16,43,61,.45)}
+.cp-exit-box h2{margin:0 0 8px;font-size:19px}
+.cp-exit-box p{margin:0 0 18px;font-size:14.5px;line-height:1.5;opacity:.85}
+.cp-exit-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.cp-exit-actions .btn{min-height:36px;padding:0 14px;font-size:14px}
 .cp-startover:hover{background:var(--hover,#eef4f4);border-color:#8cc9c4}
 .cp-setup-toggle{display:none}
 .cp-tools{padding:6px 12px;background:var(--surface,#fff);border-bottom:1px solid var(--line,#dbe3e6)}
