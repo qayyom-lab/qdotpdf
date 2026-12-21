@@ -1,5 +1,5 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { pageGallery } from './finish-refinements.js?v=stage-1-44d';
+import { pageGallery } from './finish-refinements.js?v=stage-1-48';
 import { openJobResult, closeJobResult } from './job-result.js';
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readMetadata, writeMetadata } from './pdf-metadata-model.js?v=stage-1-19';
@@ -124,7 +124,7 @@ function workspace() {
 async function load(file) {
   if (!file || busy) return;
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { say('Choose a PDF file.', true); return; }
-  if (file.size > 80 * 1024 * 1024) { say('Choose a PDF under 80 MiB.', true); return; }
+  if (file.size > 80 * 1024 * 1024) { say('Choose a PDF under 80 MB.', true); return; }
   busy = true; say('Reading document properties…');
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());

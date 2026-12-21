@@ -1,11 +1,11 @@
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
 // Page numbers, watermark, compress, protect and unlock. One simple page each: choose a PDF, set options, download.
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
-import { pageGallery } from './finish-refinements.js?v=stage-1-44d';
+import { pageGallery } from './finish-refinements.js?v=stage-1-48';
 import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { icon } from './icons.js';
-import { FONT_FAMILIES, fontNameFor, embedPdfFont } from './font-catalog.js?v=stage-1-44b';
+import { icon } from './icons.js?v=stage-1-48';
+import { FONT_FAMILIES, fontNameFor, embedPdfFont } from './font-catalog.js?v=stage-1-48';
 import { protectDocument, unlockDocument, isEncrypted, PERMISSIONS } from './pdf-crypto.js';
 
 const vendor = new URL('./vendor/', import.meta.url);
@@ -243,7 +243,7 @@ const state = { file: null, bytes: null, pages: 0, openPassword: '' };
 let resultUrl;
 function build() {
   const pick = h('input', { type: 'file', id: 'pick', accept: '.pdf,application/pdf', disabled: true });
-  const drop = h('div', { id: 'drop' }, h('label', { class: 'pick' }, 'Choose PDF files', pick), h('p', { text: 'or drop PDF files here' }));
+  const drop = h('div', { id: 'drop' }, h('label', { class: 'pick' }, 'Choose PDF', pick), h('p', { text: 'or drop your PDF here' }));
   const info = h('div', { class: 'finish-file', hidden: true });
   const sourceStrip = h('div', { class: 'finish-gallery finish-input-gallery' });
   const sourceStatus = h('p', { text: '' });

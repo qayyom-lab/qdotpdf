@@ -31,6 +31,24 @@
     const file = (location.pathname.split('/').pop() || '').replace(/[^a-z0-9.-]/gi, '');
     return file && file !== 'index.html' ? SITE + file : SITE;
   };
+  // Stage 1.48: Edge visitors get the Edge add-ons link; everyone else keeps the Chrome Web Store.
+  const CHROME_EXT = 'https://chromewebstore.google.com/detail/khocebllejnejpnfncaofpbekfhhpffi';
+  const EDGE_EXT = 'https://microsoftedge.microsoft.com/addons/detail/qdotpdf-free-pdf-editor-/dcbljjblnodefdaieiekbkcgdednlmgb';
+  const isEdge = (() => {
+    const brands = navigator.userAgentData && navigator.userAgentData.brands;
+    if (brands && brands.some(b => /Microsoft Edge/i.test(b.brand))) return true;
+    return /\bEdg(e|A|iOS)?\//.test(navigator.userAgent || '');
+  })();
+  const EXT = isEdge ? { href: EDGE_EXT, label: 'Get the Edge extension' } : { href: CHROME_EXT, label: 'Get the Chrome extension' };
+  const fixExtLinks = () => {
+    if (!isEdge) return;
+    document.querySelectorAll('a.sf-ext').forEach(a => {
+      a.href = EDGE_EXT;
+      const img = a.querySelector('img');
+      a.textContent = EXT.label;
+      if (img) a.prepend(img);
+    });
+  };
   const pageTitle = () => (document.title || 'QdotPDF').trim();
 
   const shareLink = (kind, url, text) => {
@@ -153,6 +171,7 @@
     // Stage 1.35: icons only, without the "Share QdotPDF" words.
     const mini = el('span', { class: 'qs-mini', role: 'group', 'aria-label': 'Share QdotPDF' });
     buttons('mini', () => SITE, text).forEach(b => mini.appendChild(b));
+    wrap.appendChild(el('span', { class: 'qs-foot-say' }, 'Tell a friend:'));
     wrap.appendChild(mini);
     brand.appendChild(wrap);
   };
@@ -186,7 +205,7 @@
       toast(matchMedia('(pointer: coarse)').matches ? 'Use your browser menu (⋮ or Share) and choose Add bookmark.' : 'Press ' + (mac ? '⌘ + D' : 'Ctrl + D') + ' to bookmark QdotPDF.');
     });
     menu.appendChild(bm);
-    const ext = el('a', { class: 'qs-menu-item qs-menu-ext', role: 'menuitem', href: 'https://chromewebstore.google.com/detail/khocebllejnejpnfncaofpbekfhhpffi', target: '_blank', rel: 'noopener' }, '<img src="assets/brand/qdotpdf-mark-2x.png" alt="" width="22" height="22"><span class="qs-label">Get the Chrome extension</span>');
+    const ext = el('a', { class: 'qs-menu-item qs-menu-ext', role: 'menuitem', href: EXT.href, target: '_blank', rel: 'noopener' }, '<img src="/assets/brand/qdotpdf-mark-2x.png" alt="" width="22" height="22"><span class="qs-label">' + EXT.label + '</span>');
     menu.appendChild(ext);
     menu.appendChild(el('div', { class: 'qs-menu-note' }, 'Shares this page\'s link only, never your files.'));
     const close = () => { menu.hidden = true; pill.setAttribute('aria-expanded', 'false'); pill.classList.remove('qs-on'); };
@@ -210,6 +229,7 @@
   };
 
   const start = () => {
+    fixExtLinks();
     addHeaderPill();
     addFooter();
     addGuide();

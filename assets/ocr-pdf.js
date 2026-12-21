@@ -1,6 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { openJobResult, closeJobResult } from './job-result.js';
-import { pageGallery } from './finish-refinements.js';
+import { pageGallery } from './finish-refinements.js?v=stage-1-48';
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
 
 const vendor = new URL('./vendor/', import.meta.url);
@@ -140,7 +140,7 @@ async function load(file) {
     const largeNote = $('ocr-large-note');
     largeNote.hidden = view.numPages < WARN_PAGES && file.size <= WARN_BYTES;
     largeNote.textContent = largeNote.hidden ? '' : 'Large PDF: ' + view.numPages + (view.numPages === 1 ? ' page, ' : ' pages, ') + (file.size / (1024 * 1024)).toFixed(1) +
-      ' MiB. OCR can take several minutes and use more memory, especially on phones. If needed, cancel to download completed pages, or split the original before trying again.';
+      ' MB. OCR can take several minutes and use more memory, especially on phones. If needed, cancel to download completed pages, or split the original before trying again.';
     drop.hidden = guide.hidden = true; workspace.hidden = false;
     document.body.classList.add('has-files');
     say('');

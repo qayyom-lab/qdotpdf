@@ -1,5 +1,5 @@
 // Image, signature and stamp panel: upload, draw, type, recent history (kept only in this browser).
-import { icon } from './icons.js?v=stage-1-37';
+import { icon } from './icons.js?v=stage-1-48';
 import { attachPen } from './pen-stroke.js?v=stage-1-37';
 
 const KEY = 'qpdf-recent-v1';

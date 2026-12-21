@@ -50,3 +50,5 @@
 .home-main .trust-strip .ext-pill{order:9;margin:8px auto 0;font-size:13px}
 .home-main .trust-strip > i:nth-of-type(3){display:none}
 }
+/* Stage 1.48: keep "All tools ↓" whole on very wide screens (it sat exactly on the clipped edge) */
+.tool-group-heading .see-all-tools{flex-shrink:0;padding:2px 4px 2px 2px;line-height:1.4}

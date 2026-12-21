@@ -229,7 +229,7 @@ function startOver() {
 }
 async function load(inputFile) {
   if (!inputFile || job || loading) return;
-  if (!inputFile.size || inputFile.size >= maxInput) { message('Choose a PDF smaller than 80 MiB.', true); return; }
+  if (!inputFile.size || inputFile.size >= maxInput) { message('Choose a PDF smaller than 80 MB.', true); return; }
   loading = true;
   work.inert = true;
   message('Opening PDF…');
