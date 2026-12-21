@@ -435,13 +435,21 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
   // Picture size bar
   const imgBar = h('div', { class: 'doc-img-bar', hidden: true, role: 'toolbar', 'aria-label': 'Picture size' },
     ...[25, 50, 75, 100].map(n => h('button', { type: 'button', text: n + '%', title: `Picture ${n}% of the text width`, onmousedown: e => e.preventDefault(), onclick: () => sizeImage(n) })),
+    h('i'),
+    ...[['left', 'Left'], ['center', 'Centre'], ['right', 'Right']].map(([v, t]) => h('button', { type: 'button', text: t, 'data-align': v, title: `Line the picture up on the ${t.toLowerCase()} (moves the whole line)`, onmousedown: e => e.preventDefault(), onclick: () => alignImage(v) })),
+    h('i'),
     h('button', { type: 'button', class: 'danger', text: 'Remove', onmousedown: e => e.preventDefault(), onclick: () => { commit(); picked?.remove(); pickImage(null); changed(); commit(); } }));
-  wrap.append(imgBar);
+  // Corner handle: drag to make the picture bigger or smaller.
+  const imgGrip = h('span', { class: 'doc-img-grip', hidden: true, title: 'Drag to resize the picture', 'aria-hidden': 'true' });
+  // Where a dragged picture will land.
+  const dropMark = h('span', { class: 'doc-img-dropmark', hidden: true, 'aria-hidden': 'true' });
+  wrap.append(imgBar, imgGrip, dropMark);
   let picked = null;
   function pickImage(img) {
     paper.querySelectorAll('img.doc-img-picked').forEach(i => i.classList.remove('doc-img-picked'));
     picked = img;
     imgBar.hidden = !img;
+    imgGrip.hidden = !img;
     if (!img) return;
     img.classList.add('doc-img-picked');
     placeImgBar();
@@ -452,9 +460,89 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     const z = state.zoom || 1;
     imgBar.style.left = (r.left - w.left) / z + 'px';
     imgBar.style.top = Math.max(0, (r.top - w.top) / z - 40) + 'px';
+    imgGrip.style.left = (r.right - w.left) / z - 7 + 'px';
+    imgGrip.style.top = (r.bottom - w.top) / z - 7 + 'px';
+    const block = picked.closest('p, h1, h2, h3, li, td, th, blockquote');
+    const align = block ? getComputedStyle(block).textAlign : 'left';
+    imgBar.querySelectorAll('[data-align]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.align === align || (b.dataset.align === 'left' && /^(start|left|justify)$/.test(align)))));
   }
+  function alignImage(v) {
+    const block = picked?.closest('p, h1, h2, h3, li, td, th, blockquote');
+    if (!block) return;
+    commit(); block.style.textAlign = v === 'left' ? '' : v; if (!block.getAttribute('style')) block.removeAttribute('style');
+    changed(); commit(); placeImgBar();
+  }
+  // Drag a picture to another place in the text, or its corner to resize it.
+  let imgDrag = null;
+  const caretAt = (x, y) => {
+    const p = document.caretPositionFromPoint?.(x, y);
+    let r = null;
+    if (p) { r = document.createRange(); r.setStart(p.offsetNode, p.offset); }
+    else r = document.caretRangeFromPoint?.(x, y) || null;
+    return r && inPaper(r.startContainer) ? r : null;
+  };
+  paper.addEventListener('dragstart', e => { if (e.target.tagName === 'IMG') e.preventDefault(); });
+  paper.addEventListener('pointerdown', e => {
+    if (e.target.tagName !== 'IMG' || e.button !== 0 || !inPaper(e.target)) return;
+    e.preventDefault();
+    imgDrag = { img: e.target, x: e.clientX, y: e.clientY, moving: false, id: e.pointerId };
+  });
+  imgGrip.addEventListener('pointerdown', e => {
+    if (!picked || e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const box = picked.parentElement.getBoundingClientRect(), r = picked.getBoundingClientRect();
+    const cs = getComputedStyle(picked.parentElement);
+    const inner = box.width - (parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)) * (box.width / picked.parentElement.offsetWidth || 1);
+    imgDrag = { grip: true, img: picked, x: e.clientX, w: r.width, inner: inner || box.width };
+    imgGrip.setPointerCapture(e.pointerId);
+    commit();
+  });
+  const imgMove = e => {
+    if (!imgDrag) return;
+    if (imgDrag.grip) {
+      const pct = Math.max(5, Math.min(100, (imgDrag.w + e.clientX - imgDrag.x) / imgDrag.inner * 100));
+      imgDrag.img.style.width = Math.round(pct) + '%';
+      placeImgBar();
+      return;
+    }
+    if (!imgDrag.moving && Math.hypot(e.clientX - imgDrag.x, e.clientY - imgDrag.y) < 6) return;
+    if (!imgDrag.moving) { imgDrag.moving = true; imgDrag.img.classList.add('doc-img-moving'); paper.setPointerCapture?.(imgDrag.id); pickImage(null); }
+    imgDrag.img.style.pointerEvents = 'none';
+    const r = caretAt(e.clientX, e.clientY);
+    imgDrag.img.style.pointerEvents = '';
+    imgDrag.to = r && !imgDrag.img.contains(r.startContainer) ? r : null;
+    const rect = imgDrag.to?.getClientRects()[0] || imgDrag.to?.startContainer.parentElement?.getBoundingClientRect?.();
+    dropMark.hidden = !rect;
+    if (rect) {
+      const w = wrap.getBoundingClientRect(), z = state.zoom || 1;
+      Object.assign(dropMark.style, { left: (rect.left - w.left) / z - 1 + 'px', top: (rect.top - w.top) / z + 'px', height: Math.max(14, rect.height) / z + 'px' });
+    }
+  };
+  const imgUp = () => {
+    if (!imgDrag) return;
+    const d = imgDrag; imgDrag = null;
+    dropMark.hidden = true;
+    if (d.grip) { changed(); commit(); placeImgBar(); return; }
+    if (!d.moving) return; // a plain click picks the picture (click handler)
+    d.img.classList.remove('doc-img-moving');
+    if (d.to) {
+      commit();
+      const from = d.img.parentElement;
+      d.to.insertNode(d.img);
+      if (from && from !== paper && !from.textContent.trim() && !from.querySelector('img, br')) from.append(h('br'));
+      changed(); commit();
+    }
+    pickImage(d.img);
+    skipClick = true; setTimeout(() => { skipClick = false; });
+  };
+  let skipClick = false;
+  paper.addEventListener('pointermove', imgMove);
+  imgGrip.addEventListener('pointermove', imgMove);
+  paper.addEventListener('pointerup', imgUp);
+  imgGrip.addEventListener('pointerup', imgUp);
+  paper.addEventListener('pointercancel', imgUp);
   function sizeImage(n) { if (!picked) return; commit(); picked.style.width = n + '%'; changed(); commit(); placeImgBar(); }
-  paper.addEventListener('click', e => pickImage(e.target.tagName === 'IMG' ? e.target : null));
+  paper.addEventListener('click', e => { if (!skipClick) pickImage(e.target.tagName === 'IMG' ? e.target : null); });
   paper.addEventListener('keydown', e => { if (picked && /^(Delete|Backspace)$/.test(e.key)) { e.preventDefault(); commit(); picked.remove(); pickImage(null); changed(); commit(); } else if (picked) pickImage(null); }, true);
 
   // ------------------------------------------------------------ tables

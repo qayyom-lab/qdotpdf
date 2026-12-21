@@ -272,7 +272,9 @@ async function finishDoc() {
     work.hidden = true;
     document.body.classList.remove('cp-editing');
     start.hidden = true;
-    await showDone(done, { ...result, name: safeName(docName), backLabel: '← Back to Create PDF', back: () => { start.hidden = false; work.hidden = false; document.body.classList.add('cp-editing'); fit(); editor.focus(); } });
+    await showDone(done, { ...result, name: safeName(docName), backLabel: '← Back to Create PDF', back: () => { start.hidden = false; work.hidden = false; document.body.classList.add('cp-editing'); fit(); editor.focus(); },
+      // Start over: back to the templates. The document stays saved, so the Continue card can still open it.
+      startOver: () => { saveNow(); work?.remove(); work = null; editor = null; start.hidden = false; renderStart(); window.scrollTo({ top: 0, behavior: 'instant' }); } });
   } catch (error) {
     job.end();
     alertBar(error.message || 'Something went wrong.');

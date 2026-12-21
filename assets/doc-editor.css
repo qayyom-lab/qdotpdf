@@ -112,6 +112,13 @@
 .doc-img-bar button{border:0;background:transparent;color:#fff;font:600 12px/1 system-ui,sans-serif;padding:7px 9px;border-radius:7px;cursor:pointer}
 .doc-img-bar button:hover{background:rgba(255,255,255,.14)}
 .doc-img-bar .danger{color:#ffb4a8}
+.doc-img-bar i{width:1px;align-self:stretch;margin:4px 3px;background:rgba(255,255,255,.2)}
+.doc-img-bar button[aria-pressed=true]{background:rgba(127,212,204,.25);color:#bff0ea}
+.doc-paper.doc-paper img{cursor:grab;-webkit-user-drag:none;user-select:none}
+.doc-paper.doc-paper img.doc-img-moving{opacity:.45;cursor:grabbing}
+.doc-img-grip{position:absolute;z-index:31;width:14px;height:14px;border:2px solid #fff;border-radius:3px;background:#f08a1c;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:nwse-resize;touch-action:none}
+.doc-img-grip[hidden],.doc-img-dropmark[hidden]{display:none}
+.doc-img-dropmark{position:absolute;z-index:31;width:2px;background:#f08a1c;pointer-events:none;box-shadow:0 0 0 1px rgba(240,138,28,.3)}
 
 /* Text to PDF: light box */
 .t2p-card{background:var(--surface,#fff);border:1px solid var(--line,#dbe3e6);border-radius:18px;padding:22px;box-shadow:var(--shadow-soft,0 8px 24px rgba(15,35,45,.06));text-align:left}
