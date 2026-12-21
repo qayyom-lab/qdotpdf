@@ -66,7 +66,7 @@
 .doc-table-bar button:hover{background:rgba(255,255,255,.14)}
 .doc-table-bar button[aria-pressed=true]{background:rgba(127,212,204,.25);color:#bff0ea}
 .doc-table-bar .danger{color:#ffb4a8}
-.doc-table-move{position:absolute;z-index:31;width:18px;height:18px;padding:1px;border:1px solid #087f7b;border-radius:4px;background:#fff;color:#087f7b;cursor:move;display:flex;align-items:center;justify-content:center;touch-action:none}
+.doc-table-move{position:absolute;z-index:31;width:18px;height:18px;padding:1px;border:1px solid #087f7b;border-radius:4px;background:#fff;color:#087f7b;cursor:ew-resize;display:flex;align-items:center;justify-content:center;touch-action:none}
 .doc-table-move[hidden]{display:none}
 .doc-table-move svg{width:14px;height:14px}
 .doc-table-move:hover{background:#e2f2f1}

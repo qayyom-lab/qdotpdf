@@ -515,7 +515,7 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     // Move handle at the table's top-left corner: drag the whole table left or right.
     const mover = h('button', { type: 'button', class: 'doc-table-move', hidden: true, title: 'Drag to move the table left or right', 'aria-label': 'Move table',
       onmousedown: e => e.preventDefault() });
-    mover.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></svg>';
+    mover.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12h17M7 8.5 3.5 12 7 15.5M17 8.5l3.5 3.5-3.5 3.5"/></svg>';
     wrap.append(bar, mover);
     mover.addEventListener('pointerdown', e => {
       const t = current?.closest('table');
