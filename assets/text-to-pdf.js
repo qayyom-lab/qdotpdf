@@ -1,8 +1,8 @@
 // Stage 1.47c: Text to PDF. Paste or open a .txt/.md file, light formatting above the box, Convert to PDF.
 // "More tools" opens the same text in Create PDF (full editor). Both use doc-engine.js.
-import { createDocEditor, fileToHtml, icon, h } from './doc-editor.js?v=stage-1-48';
-import { makePdf, cleanHtml, textToHtml } from './doc-engine.js?v=stage-1-48';
-import { showDone, safeName } from './doc-finish.js?v=stage-1-48';
+import { createDocEditor, fileToHtml, icon, h } from './doc-editor.js?v=stage-1-49';
+import { makePdf, cleanHtml, textToHtml } from './doc-engine.js?v=stage-1-49';
+import { showDone, safeName } from './doc-finish.js?v=stage-1-49';
 import { beginStageProgress, stageYield } from './stage-progress.js?v=141';
 
 const root = document.getElementById('finish');

@@ -1,5 +1,5 @@
 // Stage 1.47c: the page editor shared by Text to PDF (light toolbar) and Create PDF (full toolbar).
-import { DOC_FONTS, PAGE_LABELS, MARGIN_PRESETS, DEFAULT_SETTINGS, pageBox, stylePaper, cssFamily, cleanHtml, textToHtml, markdownToHtml, layoutPages, countWords } from './doc-engine.js?v=stage-1-48';
+import { DOC_FONTS, PAGE_LABELS, MARGIN_PRESETS, DEFAULT_SETTINGS, pageBox, stylePaper, cssFamily, cleanHtml, textToHtml, markdownToHtml, layoutPages, countWords } from './doc-engine.js?v=stage-1-49';
 import { fontLabel } from './font-catalog.js?v=stage-1-48';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -25,6 +25,7 @@ const ICON = {
   image: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-5 4 4 2.5-2.5L20 18"/>',
   pagebreak: '<path d="M6 3v5h12V3M6 21v-5h12v5M3 12h2.5M8 12h3M13 12h3M18.5 12H21"/>',
   line: '<path d="M4 12h16"/>',
+  table: '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 4.5v15M15 4.5v15"/>',
   ruler: '<rect x="2.5" y="8" width="19" height="8" rx="1.5"/><path d="M6 8v3M9.5 8v4.5M13 8v3M16.5 8v4.5"/>',
   more: '<path d="M5 19h4l10-10-4-4L5 15z"/>'
 };
@@ -327,6 +328,23 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     exec('insertHTML', `<img src="${url}" alt="" style="width:${full ? 50 : 40}%">`);
   }
 
+  // Tables (Stage 1.49)
+  const GRID = 8;
+  const gridSize = h('div', { class: 'doc-table-size', text: 'Pick the size' });
+  const gridCells = [];
+  const grid = h('div', { class: 'doc-table-grid' });
+  for (let r = 1; r <= GRID; r++) for (let c = 1; c <= GRID; c++) {
+    const b = h('button', { type: 'button', 'aria-label': `${r} rows by ${c} columns`, onmousedown: e => e.preventDefault(),
+      onmouseenter: () => markGrid(r, c), onfocus: () => markGrid(r, c), onclick: () => { tablePop.hidden = true; insertTable(r, c); } });
+    b.dataset.r = r; b.dataset.c = c; gridCells.push(b); grid.append(b);
+  }
+  function markGrid(r, c) {
+    for (const b of gridCells) b.classList.toggle('on', b.dataset.r <= r && b.dataset.c <= c);
+    gridSize.textContent = r && c ? `${r} × ${c} table` : 'Pick the size';
+  }
+  const tablePop = h('div', { class: 'doc-pop doc-table-pop', role: 'dialog', 'aria-label': 'Table size', hidden: true }, grid, gridSize);
+  const tbl = tableTools();
+
   const items = [];
   if (full) items.push(btn('undo', 'Undo (Ctrl+Z)', undo), btn('redo', 'Redo (Ctrl+Y)', redo), sep(),
     selectBox('block', 'Paragraph style', [['p', 'Normal text'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3']], setBlock, 'doc-block'));
@@ -345,7 +363,8 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
   if (full) items.push(btn('outdent', 'Decrease indent', () => exec('outdent')), btn('indent', 'Increase indent', () => exec('indent')),
     h('span', { class: 'doc-pop-wrap' }, btn('spacing', 'Line spacing', () => { closePops(spacingPop); spacingPop.hidden = !spacingPop.hidden; }), spacingPop), sep(),
     h('span', { class: 'doc-pop-wrap' }, btn('link', 'Add a link (Ctrl+K)', openLink), linkPop), btn('image', 'Add a picture', () => imagePick.click()),
-    btn('pagebreak', 'Page break', () => exec('insertHTML', '<hr class="doc-break"><p><br></p>')), btn('line', 'Horizontal line', () => exec('insertHTML', '<hr class="doc-line"><p><br></p>')), imagePick);
+    btn('pagebreak', 'Page break', () => exec('insertHTML', '<hr class="doc-break"><p><br></p>')), btn('line', 'Horizontal line', () => exec('insertHTML', '<hr class="doc-line"><p><br></p>')),
+    h('span', { class: 'doc-pop-wrap' }, btn('table', 'Insert a table', () => { closePops(tablePop); tablePop.hidden = !tablePop.hidden; markGrid(0, 0); }), tablePop), imagePick);
   items.push(h('span', { class: 'doc-spacer' }), ...extraTools);
   const toolbar = h('div', { class: 'doc-toolbar' + (full ? ' full' : ' light'), role: 'toolbar', 'aria-label': 'Formatting' }, items);
   (toolbarMount || mount).prepend(toolbar);
@@ -379,6 +398,7 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     if (mod && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
     else if (mod && e.key.toLowerCase() === 'k' && full) { e.preventDefault(); openLink(); }
+    else if (e.key === 'Tab' && tbl.cellAtCaret()) { e.preventDefault(); tbl.tab(e.shiftKey); }
     else if (e.key === 'Tab') {
       e.preventDefault();
       const inList = getSelection().anchorNode?.parentElement?.closest?.('li');
@@ -433,6 +453,183 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
   function sizeImage(n) { if (!picked) return; commit(); picked.style.width = n + '%'; changed(); commit(); placeImgBar(); }
   paper.addEventListener('click', e => pickImage(e.target.tagName === 'IMG' ? e.target : null));
   paper.addEventListener('keydown', e => { if (picked && /^(Delete|Backspace)$/.test(e.key)) { e.preventDefault(); commit(); picked.remove(); pickImage(null); changed(); commit(); } else if (picked) pickImage(null); }, true);
+
+  // ------------------------------------------------------------ tables
+  function insertTable(rows, cols) {
+    restoreRange(); commit();
+    const sel = getSelection();
+    let node = sel.rangeCount ? sel.getRangeAt(0).startContainer : null;
+    if (!inPaper(node)) node = paper.lastChild;
+    // The table goes after the top-level block holding the caret (never inside another table).
+    let block = node && (node.nodeType === 1 ? node : node.parentElement);
+    while (block && block.parentElement !== paper && block !== paper) block = block.parentElement;
+    const table = h('table', { class: 'doc-table doc-head' });
+    const colgroup = h('colgroup');
+    for (let c = 0; c < cols; c++) colgroup.append(h('col', { style: `width:${(100 / cols).toFixed(3)}%` }));
+    const body = h('tbody');
+    for (let r = 0; r < rows; r++) { const tr = h('tr'); for (let c = 0; c < cols; c++) tr.append(h('td', {}, h('br'))); body.append(tr); }
+    table.append(colgroup, body);
+    const after = h('p', {}, h('br'));
+    if (!block || block === paper) paper.append(table, after);
+    else if (/^P$/.test(block.tagName) && !block.textContent.trim() && !block.querySelector('img')) block.replaceWith(table, after);
+    else block.after(table, after);
+    tbl.place(table.rows[0].cells[0]);
+    changed(); commit();
+  }
+  function tableTools() {
+    const bar = h('div', { class: 'doc-table-bar', hidden: true, role: 'toolbar', 'aria-label': 'Table' });
+    const b = (text, title, fn, cls) => h('button', { type: 'button', text, title, class: cls || null, onmousedown: e => e.preventDefault(), onclick: () => run(fn) });
+    const headBtn = b('Header', 'Shade the first row as a header', t => t.classList.toggle('doc-head'));
+    headBtn.setAttribute('aria-pressed', 'true');
+    const BORDERS = [['', 'All borders'], ['outer', 'Outside only'], ['none', 'No borders']];
+    const borderBtn = b('All borders', 'Change the borders', t => {
+      const now = t.dataset.borders || '';
+      const next = BORDERS[(BORDERS.findIndex(x => x[0] === now) + 1) % BORDERS.length][0];
+      if (next) t.dataset.borders = next; else delete t.dataset.borders;
+    });
+    bar.append(
+      b('+ Row above', 'Add a row above', (t, cell) => addRow(cell, false)), b('+ Row below', 'Add a row below', (t, cell) => addRow(cell, true)),
+      b('+ Column left', 'Add a column on the left', (t, cell) => addCol(t, cell, false)), b('+ Column right', 'Add a column on the right', (t, cell) => addCol(t, cell, true)), h('i'),
+      b('Delete row', 'Delete this row', (t, cell) => delRow(t, cell)), b('Delete column', 'Delete this column', (t, cell) => delCol(t, cell)), h('i'),
+      borderBtn, headBtn, h('i'),
+      b('Delete table', 'Delete the whole table', t => { const next = t.nextElementSibling; t.remove(); place(next || paper.lastElementChild); }, 'danger'));
+    wrap.append(bar);
+    let current = null;
+    const cellOf = n => { const el = n && (n.nodeType === 1 ? n : n.parentElement); const c = el?.closest?.('td, th'); return c && inPaper(c) && c.closest('table.doc-table') ? c : null; };
+    const cellAtCaret = () => { const sel = getSelection(); return sel.rangeCount ? cellOf(sel.anchorNode) : null; };
+    function run(fn) {
+      const cell = current && current.isConnected ? current : cellOf(savedRange?.startContainer);
+      if (!cell) return;
+      commit();
+      fn(cell.closest('table'), cell);
+      changed(); commit();
+      update();
+    }
+    function place(target) {
+      if (!target) return;
+      paper.focus({ preventScroll: true });
+      const r = document.createRange(); r.selectNodeContents(target); r.collapse(true);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      savedRange = r.cloneRange();
+    }
+    function ensureCols(t) {
+      const n = Math.max(...[...t.rows].map(r => r.cells.length));
+      let cg = t.querySelector(':scope > colgroup');
+      const cols = cg ? [...cg.children] : [];
+      if (cols.length === n && cols.every(c => /%$/.test(c.style.width))) return cols;
+      // Take today's widths from the first row.
+      const first = [...t.rows].find(r => r.cells.length === n) || t.rows[0];
+      const total = t.getBoundingClientRect().width || 1;
+      const widths = first ? [...first.cells].map(c => c.getBoundingClientRect().width / total * 100) : [];
+      cg?.remove(); cg = h('colgroup'); t.prepend(cg);
+      for (let i = 0; i < n; i++) cg.append(h('col', { style: `width:${(widths[i] || 100 / n).toFixed(3)}%` }));
+      return [...cg.children];
+    }
+    function setWidths(t, widths) {
+      const sum = widths.reduce((a, v) => a + v, 0) || 1;
+      const cg = h('colgroup');
+      widths.forEach(w => cg.append(h('col', { style: `width:${(w / sum * 100).toFixed(3)}%` })));
+      t.querySelector(':scope > colgroup')?.remove(); t.prepend(cg);
+    }
+    const widthsOf = t => ensureCols(t).map(c => parseFloat(c.style.width) || 0);
+    function addRow(cell, below) {
+      const tr = cell.parentElement, n = Math.max(...[...tr.closest('table').rows].map(r => r.cells.length));
+      const row = h('tr'); for (let i = 0; i < n; i++) row.append(h('td', {}, h('br')));
+      below ? tr.after(row) : tr.before(row);
+      place(row.cells[Math.min(cell.cellIndex, n - 1)]);
+    }
+    function addCol(t, cell, right) {
+      const w = widthsOf(t), i = cell.cellIndex, at = right ? i + 1 : i;
+      if (w.length >= 12) return;
+      const share = w[i] / 2; w[i] = share; w.splice(at, 0, share);
+      for (const r of t.rows) { const ref = r.cells[at] || null; const td = h('td', {}, h('br')); r.insertBefore(td, ref); }
+      setWidths(t, w);
+      place(cell.parentElement.cells[at]);
+    }
+    function delRow(t, cell) {
+      const tr = cell.parentElement, rows = [...t.rows];
+      if (rows.length === 1) { const next = t.nextElementSibling; t.remove(); place(next); return; }
+      const near = rows[rows.indexOf(tr) + 1] || rows[rows.indexOf(tr) - 1];
+      tr.remove();
+      place(near.cells[Math.min(cell.cellIndex, near.cells.length - 1)]);
+    }
+    function delCol(t, cell) {
+      const w = widthsOf(t), i = cell.cellIndex;
+      if (w.length <= 1) { const next = t.nextElementSibling; t.remove(); place(next); return; }
+      const tr = cell.parentElement;
+      for (const r of t.rows) r.cells[i]?.remove();
+      w.splice(i, 1); setWidths(t, w);
+      place(tr.cells[Math.min(i, tr.cells.length - 1)]);
+    }
+    function tab(back) {
+      const cell = cellAtCaret(), t = cell.closest('table');
+      const all = [...t.querySelectorAll('td, th')].filter(c => c.closest('table') === t);
+      const i = all.indexOf(cell);
+      if (!back && i === all.length - 1) { commit(); addRow(cell, true); place(t.rows[t.rows.length - 1].cells[0]); changed(); commit(); return; }
+      const next = all[back ? Math.max(0, i - 1) : i + 1];
+      const r = document.createRange(); r.selectNodeContents(next);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    }
+    function update() {
+      const cell = cellAtCaret() || (document.activeElement && bar.contains(document.activeElement) ? current : null);
+      current = cell;
+      bar.hidden = !cell;
+      if (!cell) return;
+      const t = cell.closest('table');
+      headBtn.setAttribute('aria-pressed', String(t.classList.contains('doc-head')));
+      borderBtn.textContent = (BORDERS.find(x => x[0] === (t.dataset.borders || '')) || BORDERS[0])[1];
+      const wr = wrap.getBoundingClientRect(), r = t.getBoundingClientRect(), z = state.zoom || 1;
+      const pr = paper.getBoundingClientRect();
+      const left = Math.max(pr.left, Math.min(r.left, pr.right - bar.offsetWidth * z));
+      bar.style.left = Math.max(0, (left - wr.left) / z) + 'px';
+      bar.style.top = Math.max(0, (r.top - wr.top) / z - bar.offsetHeight - 6) + 'px';
+    }
+    document.addEventListener('selectionchange', () => requestAnimationFrame(update));
+    // Drag a column edge to change its width.
+    const EDGE = 4;
+    let drag = null;
+    const edgeAt = e => {
+      const cell = e.target.closest?.('td, th');
+      if (!cell || !inPaper(cell) || !cell.closest('table.doc-table')) return null;
+      const r = cell.getBoundingClientRect();
+      if (Math.abs(e.clientX - r.right) <= EDGE && cell.nextElementSibling) return { cell, i: cell.cellIndex };
+      if (Math.abs(e.clientX - r.left) <= EDGE && cell.previousElementSibling) return { cell: cell.previousElementSibling, i: cell.cellIndex - 1 };
+      return null;
+    };
+    paper.addEventListener('pointermove', e => {
+      if (drag) return;
+      paper.classList.toggle('doc-col-resize', !!edgeAt(e));
+    });
+    paper.addEventListener('pointerdown', e => {
+      const hit = edgeAt(e);
+      if (!hit || e.button !== 0) return;
+      e.preventDefault();
+      const t = hit.cell.closest('table');
+      commit();
+      const w = widthsOf(t), total = t.getBoundingClientRect().width || 1;
+      drag = { t, i: hit.i, w, x: e.clientX, total, pair: w[hit.i] + w[hit.i + 1] };
+      paper.setPointerCapture(e.pointerId);
+      paper.classList.add('doc-col-resize');
+    });
+    paper.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const d = (e.clientX - drag.x) / drag.total * 100;
+      const a = Math.max(5, Math.min(drag.pair - 5, drag.w[drag.i] + d));
+      const w = drag.w.slice(); w[drag.i] = a; w[drag.i + 1] = drag.pair - a;
+      const cols = [...drag.t.querySelector(':scope > colgroup').children];
+      cols.forEach((c, k) => { c.style.width = w[k].toFixed(3) + '%'; });
+    });
+    const endDrag = e => {
+      if (!drag) return;
+      drag = null;
+      try { paper.releasePointerCapture(e.pointerId); } catch {}
+      paper.classList.remove('doc-col-resize');
+      changed(); commit(); update();
+    };
+    paper.addEventListener('pointerup', endDrag);
+    paper.addEventListener('pointercancel', endDrag);
+    return { cellAtCaret, tab, place, update };
+  }
 
   // ------------------------------------------------------------ settings
   function setSettings(patch, { silent = false } = {}) {

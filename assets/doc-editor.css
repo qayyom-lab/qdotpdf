@@ -40,6 +40,33 @@
 .doc-paper.doc-paper hr.doc-line{border-top:1px solid #9aa5ab}
 .doc-paper.doc-paper hr.doc-break{border-top:1.5px dashed #7fb7b3;margin:12pt 0;overflow:visible;position:relative}
 .doc-paper.doc-paper hr.doc-break::after{content:'Page break';position:absolute;left:50%;top:-8px;transform:translateX(-50%);background:#fff;color:#087f7b;font:600 10px/16px system-ui,sans-serif;padding:0 8px;letter-spacing:.04em;text-transform:uppercase}
+/* Stage 1.49: tables. Borders sit inside each cell box, so the PDF draws them exactly where the screen shows them. */
+.doc-paper.doc-paper table.doc-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;margin:0 0 8pt;font-size:inherit;line-height:inherit;color:inherit;background:transparent}
+.doc-paper.doc-paper table.doc-table :is(td,th){vertical-align:top;text-align:left;padding:3pt 5pt;border:0 solid #8f9ba1;border-right-width:1px;border-bottom-width:1px;background:transparent;font-weight:inherit;overflow-wrap:break-word;word-break:normal}
+.doc-paper.doc-paper table.doc-table tr:first-child>:is(td,th){border-top-width:1px}
+.doc-paper.doc-paper table.doc-table tr>:is(td,th):first-child{border-left-width:1px}
+.doc-paper.doc-paper table.doc-table[data-borders=outer] tr>:is(td,th):nth-child(n){border-width:0}
+.doc-paper.doc-paper table.doc-table[data-borders=outer] tr:first-child>:is(td,th){border-top-width:1px}
+.doc-paper.doc-paper table.doc-table[data-borders=outer] tr:last-child>:is(td,th){border-bottom-width:1px}
+.doc-paper.doc-paper table.doc-table[data-borders=outer] tr>:is(td,th):first-child{border-left-width:1px}
+.doc-paper.doc-paper table.doc-table[data-borders=outer] tr>:is(td,th):last-child{border-right-width:1px}
+.doc-paper.doc-paper table.doc-table[data-borders=none] tr>:is(td,th):nth-child(n){border-width:0}
+.doc-paper.doc-paper table.doc-table.doc-head tr:first-child>:is(td,th){background:#dff0ee;font-weight:700}
+.doc-paper.doc-paper table.doc-table :is(p,div){margin:0}
+.doc-paper:not(.doc-measure) table.doc-table:is([data-borders=none],[data-borders=outer]) :is(td,th){outline:1px dashed #cfd8dc;outline-offset:-1px}
+.doc-paper.doc-col-resize,.doc-paper.doc-col-resize *{cursor:col-resize!important}
+.doc-table-pop{display:flex;flex-direction:column;gap:6px;padding:10px}
+.doc-table-grid{display:grid;grid-template-columns:repeat(8,18px);gap:3px}
+.doc-table-grid button{width:18px;height:18px;padding:0;border:1px solid #c9d3d7;border-radius:3px;background:#fff;cursor:pointer}
+.doc-table-grid button.on{background:#cdebe8;border-color:#087f7b}
+.doc-table-size{font-size:13px;color:var(--ink,#1f2a30);text-align:center}
+.doc-table-bar{position:absolute;z-index:30;display:flex;flex-wrap:nowrap;gap:1px;background:#1f2a30;border-radius:10px;padding:4px;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+.doc-table-bar button{border:0;background:transparent;color:#fff;font:600 12px/1 system-ui,sans-serif;padding:7px 6px;border-radius:7px;cursor:pointer;white-space:nowrap}
+.doc-table-bar button:hover{background:rgba(255,255,255,.14)}
+.doc-table-bar button[aria-pressed=true]{background:rgba(127,212,204,.25);color:#bff0ea}
+.doc-table-bar .danger{color:#ffb4a8}
+@media (max-width:820px){.doc-table-bar{flex-wrap:wrap;max-width:calc(100vw - 24px)}}
+.doc-table-bar i{width:1px;flex:none;align-self:stretch;margin:4px 2px;background:rgba(255,255,255,.2)}
 .doc-paper.doc-drop{outline:2px dashed #087f7b;outline-offset:-6px}
 .doc-paper.doc-empty>p:first-child::before{content:attr(data-placeholder);content:'Type or paste your text here…';color:#8a959c;position:absolute;pointer-events:none}
 .doc-paper-wrap{position:relative}
@@ -120,8 +147,15 @@
 .cp-thumb-notice i:nth-child(2){height:14px;width:84%;margin:2px auto;background:#c62828}
 .cp-thumb-letter i:first-child{align-self:flex-end;width:40%}
 .cp-thumb-cover i:first-child{width:50%}.cp-thumb-cover i:nth-child(2){height:2px;background:#0b4f5c}
+.cp-thumb-invoice i:first-child,.cp-thumb-quote i:first-child{align-self:flex-end;width:42%}.cp-thumb-quote i:first-child{background:#f08a1c}
+.cp-thumb-invoice i:nth-child(3),.cp-thumb-quote i:nth-child(3){width:100%;height:10px;background:#cdebe8;margin-top:6px}
+.cp-thumb-invoice i:nth-child(4),.cp-thumb-invoice i:nth-child(5),.cp-thumb-quote i:nth-child(4),.cp-thumb-quote i:nth-child(5){width:100%;height:8px;background:linear-gradient(90deg,#dfe5e8 0 50%,transparent 50% 54%,#dfe5e8 54% 76%,transparent 76% 80%,#dfe5e8 80%)}
+.cp-thumb-invoice i:nth-child(6),.cp-thumb-quote i:nth-child(6){align-self:flex-end;width:38%;height:8px;background:#0b4f5c}
+.cp-thumb-resume i:first-child{align-self:center;width:55%;height:10px}.cp-thumb-resume i:nth-child(2){align-self:center;width:70%}.cp-thumb-resume i:nth-child(3){width:100%;height:2px;background:#0b4f5c}
+.cp-thumb-resume i:nth-child(4){width:30%;height:6px;background:#087f7b}.cp-thumb-resume i:nth-child(5){width:100%;background:linear-gradient(90deg,#dfe5e8 0 22%,transparent 22% 27%,#dfe5e8 27%)}.cp-thumb-resume i:nth-child(6){width:100%;background:linear-gradient(90deg,#dfe5e8 0 22%,transparent 22% 27%,#dfe5e8 27% 85%,transparent 85%)}
 .cp-thumb-receipt i:nth-child(4){align-self:flex-end;width:45%;height:7px;background:#0b4f5c}.cp-thumb-receipt i:nth-child(6){align-self:center;width:50%}
 .cp-checks{display:flex;justify-content:center;gap:28px;flex-wrap:wrap;list-style:none;padding:0;margin:20px 0 0;font-size:15px;opacity:.85}
+.cp-video{display:flex;justify-content:center;margin-top:18px}.cp-video .howto-watch{max-width:420px;width:100%}
 .cp-checks li::before{content:'✓ ';color:var(--accent,#087f7b);font-weight:700}
 .cp-continue{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px;margin-bottom:20px;border-radius:12px;background:var(--accent-soft,#e2f2f1);border:1px solid var(--accent-edge,#8fcfca)}
 .cp-continue strong{display:block}
