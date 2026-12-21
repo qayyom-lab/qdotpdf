@@ -4339,7 +4339,15 @@ if (document.body.hasAttribute('data-editor-clipboard')) {
 function fileStem(name) {
   return name.replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_');
 }
-function filename(index, count, prefix = tools[mode][1]) {
+// Sign PDF and Fill PDF Forms share Edit PDF's editor (mode 'workspace'), so name their downloads after the page.
+function outputPrefix() {
+  if (mode === 'workspace') {
+    if (/(?:^|\/)sign-pdf\.html$/.test(location.pathname)) return 'signed';
+    if (fillMode) return 'filled';
+  }
+  return tools[mode][1];
+}
+function filename(index, count, prefix = outputPrefix()) {
   const stem = fileStem(firstName || 'untitled');
   return (toolRefinements() ? '' : 'qdotpdf-') + prefix + '_' + stem + (count > 1 ? '-' + (index + 1) : '') + '.pdf';
 }
