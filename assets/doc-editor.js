@@ -490,13 +490,46 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
       const next = BORDERS[(BORDERS.findIndex(x => x[0] === now) + 1) % BORDERS.length][0];
       if (next) t.dataset.borders = next; else delete t.dataset.borders;
     });
+    // Table width and place on the page (Stage 1.49): width and left gap in % of the text width.
+    const boxOf = t => ({ w: parseFloat(t.style.width) || 100, ml: parseFloat(t.style.marginLeft) || 0 });
+    const setBox = (t, w, ml) => {
+      if (w >= 99.5) { t.style.removeProperty('width'); t.style.removeProperty('margin-left'); }
+      else { t.style.width = w.toFixed(2) + '%'; t.style.marginLeft = Math.max(0, ml).toFixed(2) + '%'; }
+      if (!t.getAttribute('style')) t.removeAttribute('style');
+    };
+    const placeOf = t => { const { w, ml } = boxOf(t); return w >= 99.5 ? 'Full width' : ml < 0.5 ? 'Left' : Math.abs(ml - (100 - w) / 2) < 0.5 ? 'Centre' : ml > 100 - w - 0.5 ? 'Right' : 'Custom'; };
+    const placeBtn = b('Full width', 'Make the table narrower, or move it left, centre or right', t => {
+      const now = placeOf(t), { w } = boxOf(t);
+      if (now === 'Full width') setBox(t, 60, 20);
+      else if (now === 'Centre') setBox(t, w, 100 - w);
+      else if (now === 'Right') setBox(t, w, 0);
+      else if (now === 'Left') setBox(t, 100, 0);
+      else setBox(t, w, (100 - w) / 2);
+    });
     bar.append(
       b('+ Row above', 'Add a row above', (t, cell) => addRow(cell, false)), b('+ Row below', 'Add a row below', (t, cell) => addRow(cell, true)),
       b('+ Column left', 'Add a column on the left', (t, cell) => addCol(t, cell, false)), b('+ Column right', 'Add a column on the right', (t, cell) => addCol(t, cell, true)), h('i'),
       b('Delete row', 'Delete this row', (t, cell) => delRow(t, cell)), b('Delete column', 'Delete this column', (t, cell) => delCol(t, cell)), h('i'),
-      borderBtn, headBtn, h('i'),
+      borderBtn, headBtn, placeBtn,
       b('Delete table', 'Delete the whole table', t => { const next = t.nextElementSibling; t.remove(); place(next || paper.lastElementChild); }, 'danger'));
-    wrap.append(bar);
+    // Move handle at the table's top-left corner: drag the whole table left or right.
+    const mover = h('button', { type: 'button', class: 'doc-table-move', hidden: true, title: 'Drag to move the table left or right', 'aria-label': 'Move table',
+      onmousedown: e => e.preventDefault() });
+    mover.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></svg>';
+    wrap.append(bar, mover);
+    mover.addEventListener('pointerdown', e => {
+      const t = current?.closest('table');
+      if (!t || e.button !== 0) return;
+      e.preventDefault();
+      commit();
+      let { w, ml } = boxOf(t);
+      if (w >= 99.5) { w = 60; ml = 20; setBox(t, w, ml); }
+      const full = t.getBoundingClientRect().width / (w / 100), x = e.clientX;
+      mover.setPointerCapture(e.pointerId);
+      const move = ev => { setBox(t, w, Math.max(0, Math.min(100 - w, ml + (ev.clientX - x) / full * 100))); update(); };
+      const up = () => { mover.removeEventListener('pointermove', move); mover.removeEventListener('pointerup', up); mover.removeEventListener('pointercancel', up); changed(); commit(); update(); };
+      mover.addEventListener('pointermove', move); mover.addEventListener('pointerup', up); mover.addEventListener('pointercancel', up);
+    });
     let current = null;
     const cellOf = n => { const el = n && (n.nodeType === 1 ? n : n.parentElement); const c = el?.closest?.('td, th'); return c && inPaper(c) && c.closest('table.doc-table') ? c : null; };
     const cellAtCaret = () => { const sel = getSelection(); return sel.rangeCount ? cellOf(sel.anchorNode) : null; };
@@ -577,15 +610,20 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
       const cell = cellAtCaret() || (document.activeElement && bar.contains(document.activeElement) ? current : null);
       current = cell;
       bar.hidden = !cell;
+      mover.hidden = !cell;
       if (!cell) return;
       const t = cell.closest('table');
       headBtn.setAttribute('aria-pressed', String(t.classList.contains('doc-head')));
+      placeBtn.textContent = placeOf(t);
       borderBtn.textContent = (BORDERS.find(x => x[0] === (t.dataset.borders || '')) || BORDERS[0])[1];
       const wr = wrap.getBoundingClientRect(), r = t.getBoundingClientRect(), z = state.zoom || 1;
       const pr = paper.getBoundingClientRect();
+      bar.style.maxWidth = pr.width / z + 'px';
       const left = Math.max(pr.left, Math.min(r.left, pr.right - bar.offsetWidth * z));
       bar.style.left = Math.max(0, (left - wr.left) / z) + 'px';
       bar.style.top = Math.max(0, (r.top - wr.top) / z - bar.offsetHeight - 6) + 'px';
+      mover.style.left = (r.left - wr.left) / z - 22 + 'px';
+      mover.style.top = (r.top - wr.top) / z + 'px';
     }
     document.addEventListener('selectionchange', () => requestAnimationFrame(update));
     // Drag a column edge to change its width, or a row's bottom edge to change its height.
@@ -597,6 +635,8 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
       const r = cell.getBoundingClientRect();
       if (Math.abs(e.clientX - r.right) <= EDGE && cell.nextElementSibling) return { cell, i: cell.cellIndex };
       if (Math.abs(e.clientX - r.left) <= EDGE && cell.previousElementSibling) return { cell: cell.previousElementSibling, i: cell.cellIndex - 1 };
+      if (Math.abs(e.clientX - r.right) <= EDGE) return { outer: 'r', t: cell.closest('table') };
+      if (Math.abs(e.clientX - r.left) <= EDGE) return { outer: 'l', t: cell.closest('table') };
       if (Math.abs(e.clientY - r.bottom) <= EDGE) return { row: cell.parentElement };
       const prev = cell.parentElement.previousElementSibling;
       if (Math.abs(e.clientY - r.top) <= EDGE && prev) return { row: prev };
@@ -613,6 +653,13 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
       if (!hit || e.button !== 0) return;
       e.preventDefault();
       commit();
+      if (hit.outer) {
+        const { w, ml } = boxOf(hit.t);
+        drag = { outer: hit.outer, t: hit.t, w, ml, x: e.clientX, full: hit.t.getBoundingClientRect().width / (w / 100) };
+        paper.setPointerCapture(e.pointerId);
+        paper.classList.add('doc-col-resize');
+        return;
+      }
       if (hit.row) {
         const k = paper.getBoundingClientRect().width / pageBox(state.settings)[0] || 1;
         const tr = hit.row, set = tr.style.height;
@@ -632,6 +679,13 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     });
     paper.addEventListener('pointermove', e => {
       if (!drag) return;
+      if (drag.outer) {
+        const d = (e.clientX - drag.x) / drag.full * 100;
+        if (drag.outer === 'r') setBox(drag.t, Math.max(15, Math.min(100 - drag.ml, drag.w + d)), drag.ml);
+        else { const ml = Math.max(0, Math.min(drag.ml + drag.w - 15, drag.ml + d)); setBox(drag.t, drag.w - (ml - drag.ml), ml); }
+        update();
+        return;
+      }
       if (drag.tr) {
         const pt = Math.max(drag.natural, drag.start + (e.clientY - drag.y) / drag.k);
         drag.tr.style.height = pt - drag.natural < 0.5 ? '' : Math.round(pt * 2) / 2 + 'pt';
