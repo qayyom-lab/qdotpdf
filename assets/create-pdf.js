@@ -190,7 +190,7 @@ function askExit(leave) {
   const pdf = h('button', { type: 'button', class: 'btn btn-primary', text: 'Download PDF first', onclick: () => { exitBox.close(); finishDoc(); } });
   const stay = h('button', { type: 'button', class: 'btn btn-secondary', text: 'Stay', onclick: () => exitBox.close() });
   exitBox.replaceChildren(h('h2', { id: 'cp-exit-title', text: 'Leave the editor?' }),
-    h('p', { text: `“${docName}” is saved on this device, so you can continue it later from Create PDF. It has not been downloaded as a PDF yet.` }),
+    h('p', { text: `“${docName}” is saved on this device, so you can continue it later from Create PDF. If you need the PDF now, download it first.` }),
     h('div', { class: 'cp-exit-actions' }, pdf, go, stay));
   exitBox.showModal();
   stay.focus();
