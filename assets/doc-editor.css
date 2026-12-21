@@ -55,6 +55,7 @@
 .doc-paper.doc-paper table.doc-table :is(p,div){margin:0}
 .doc-paper:not(.doc-measure) table.doc-table:is([data-borders=none],[data-borders=outer]) :is(td,th){outline:1px dashed #cfd8dc;outline-offset:-1px}
 .doc-paper.doc-col-resize,.doc-paper.doc-col-resize *{cursor:col-resize!important}
+.doc-paper.doc-row-resize,.doc-paper.doc-row-resize *{cursor:row-resize!important}
 .doc-table-pop{display:flex;flex-direction:column;gap:6px;padding:10px}
 .doc-table-grid{display:grid;grid-template-columns:repeat(8,18px);gap:3px}
 .doc-table-grid button{width:18px;height:18px;padding:0;border:1px solid #c9d3d7;border-radius:3px;background:#fff;cursor:pointer}

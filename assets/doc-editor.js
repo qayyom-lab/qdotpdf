@@ -585,7 +585,7 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
       bar.style.top = Math.max(0, (r.top - wr.top) / z - bar.offsetHeight - 6) + 'px';
     }
     document.addEventListener('selectionchange', () => requestAnimationFrame(update));
-    // Drag a column edge to change its width.
+    // Drag a column edge to change its width, or a row's bottom edge to change its height.
     const EDGE = 4;
     let drag = null;
     const edgeAt = e => {
@@ -594,18 +594,34 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
       const r = cell.getBoundingClientRect();
       if (Math.abs(e.clientX - r.right) <= EDGE && cell.nextElementSibling) return { cell, i: cell.cellIndex };
       if (Math.abs(e.clientX - r.left) <= EDGE && cell.previousElementSibling) return { cell: cell.previousElementSibling, i: cell.cellIndex - 1 };
+      if (Math.abs(e.clientY - r.bottom) <= EDGE) return { row: cell.parentElement };
+      const prev = cell.parentElement.previousElementSibling;
+      if (Math.abs(e.clientY - r.top) <= EDGE && prev) return { row: prev };
       return null;
     };
     paper.addEventListener('pointermove', e => {
       if (drag) return;
-      paper.classList.toggle('doc-col-resize', !!edgeAt(e));
+      const hit = edgeAt(e);
+      paper.classList.toggle('doc-col-resize', !!hit && !hit.row);
+      paper.classList.toggle('doc-row-resize', !!hit?.row);
     });
     paper.addEventListener('pointerdown', e => {
       const hit = edgeAt(e);
       if (!hit || e.button !== 0) return;
       e.preventDefault();
-      const t = hit.cell.closest('table');
       commit();
+      if (hit.row) {
+        const k = paper.getBoundingClientRect().width / pageBox(state.settings)[0] || 1;
+        const tr = hit.row, set = tr.style.height;
+        tr.style.height = '';
+        const natural = tr.getBoundingClientRect().height / k;
+        tr.style.height = set;
+        drag = { tr, k, natural, start: tr.getBoundingClientRect().height / k, y: e.clientY };
+        paper.setPointerCapture(e.pointerId);
+        paper.classList.add('doc-row-resize');
+        return;
+      }
+      const t = hit.cell.closest('table');
       const w = widthsOf(t), total = t.getBoundingClientRect().width || 1;
       drag = { t, i: hit.i, w, x: e.clientX, total, pair: w[hit.i] + w[hit.i + 1] };
       paper.setPointerCapture(e.pointerId);
@@ -613,6 +629,11 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     });
     paper.addEventListener('pointermove', e => {
       if (!drag) return;
+      if (drag.tr) {
+        const pt = Math.max(drag.natural, drag.start + (e.clientY - drag.y) / drag.k);
+        drag.tr.style.height = pt - drag.natural < 0.5 ? '' : Math.round(pt * 2) / 2 + 'pt';
+        return;
+      }
       const d = (e.clientX - drag.x) / drag.total * 100;
       const a = Math.max(5, Math.min(drag.pair - 5, drag.w[drag.i] + d));
       const w = drag.w.slice(); w[drag.i] = a; w[drag.i + 1] = drag.pair - a;
@@ -623,7 +644,7 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
       if (!drag) return;
       drag = null;
       try { paper.releasePointerCapture(e.pointerId); } catch {}
-      paper.classList.remove('doc-col-resize');
+      paper.classList.remove('doc-col-resize', 'doc-row-resize');
       changed(); commit(); update();
     };
     paper.addEventListener('pointerup', endDrag);
