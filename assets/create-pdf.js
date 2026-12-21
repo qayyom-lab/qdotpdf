@@ -1,8 +1,8 @@
 // Stage 1.47c: Create PDF. Start from a blank page or a simple template, write and format on a real page
 // (rulers, page setup, pages rail), then Finish & Download. Kept on this device as you type.
-import { createDocEditor, icon, h } from './doc-editor.js?v=stage-1-48';
-import { makePdf, pageBox, PAGE_LABELS, DEFAULT_SETTINGS } from './doc-engine.js?v=stage-1-48';
-import { showDone, drawThumbs, pdfjs, safeName } from './doc-finish.js?v=stage-1-48';
+import { createDocEditor, icon, h } from './doc-editor.js?v=stage-1-49';
+import { makePdf, pageBox, PAGE_LABELS, DEFAULT_SETTINGS } from './doc-engine.js?v=stage-1-49';
+import { showDone, drawThumbs, pdfjs, safeName } from './doc-finish.js?v=stage-1-49';
 import { beginStageProgress, stageYield } from './stage-progress.js?v=141';
 
 const SAVE_KEY = 'qdotpdf-create-doc';
@@ -25,6 +25,12 @@ const TEMPLATES = [
     `<h1 style="text-align:center;color:#0b4f5c;font-size:40pt">NOTICE</h1><p style="text-align:center"><span style="background-color:#c62828;color:#ffffff;font-size:18pt"><b>&nbsp;Important information&nbsp;</b></span></p><p><br></p><p style="text-align:center;font-size:18pt">Write the notice here in a few short lines so it can be read from a distance.</p><p><br></p><p style="text-align:center"><b>Date:</b> ${today}<br><b>Contact:</b> name, phone</p>` },
   { id: 'receipt', name: 'Receipt', note: 'Paid items and total', html:
     `<h1 style="color:#0b4f5c">Receipt</h1><p><b>Your Business Name</b><br>Street, City · Phone · email@example.com</p><p><b>Receipt no.:</b> 0001<br><b>Date:</b> ${today}<br><b>Received from:</b> Customer name</p><hr class="doc-line"><p><b>Items</b></p><ul><li>Item or service: 1 × AED 100.00 = <b>AED 100.00</b></li><li>Item or service: 2 × AED 25.00 = <b>AED 50.00</b></li></ul><hr class="doc-line"><p style="text-align:right">Subtotal: AED 150.00<br>VAT 5%: AED 7.50<br><b style="font-size:14pt">Total paid: AED 157.50</b></p><p><b>Paid by:</b> Cash / Card / Bank transfer</p><p><br></p><p style="text-align:center;color:#4b5563">Thank you for your business.</p>` },
+  { id: 'invoice', name: 'Invoice', note: 'Items table, VAT and total', html:
+    `<table class="doc-table" data-borders="none"><colgroup><col style="width:55%"><col style="width:45%"></colgroup><tbody><tr><td><b style="font-size:16pt;color:#0b4f5c">Your Business Name</b><br>Street, City, Country<br>Phone · email@example.com<br>TRN: 000000000000000</td><td style="text-align:right"><b style="font-size:24pt;color:#0b4f5c">INVOICE</b><br><b>Invoice no.:</b> INV-0001<br><b>Date:</b> ${today}<br><b>Due date:</b> within 30 days</td></tr></tbody></table><p><b>Bill to</b><br>Customer name<br>Company<br>Street, City</p><table class="doc-table doc-head"><colgroup><col style="width:52%"><col style="width:10%"><col style="width:19%"><col style="width:19%"></colgroup><tbody><tr><td>Description</td><td style="text-align:right">Qty</td><td style="text-align:right">Unit price (AED)</td><td style="text-align:right">Amount (AED)</td></tr><tr><td>Item or service</td><td style="text-align:right">1</td><td style="text-align:right">250.00</td><td style="text-align:right">250.00</td></tr><tr><td>Item or service</td><td style="text-align:right">2</td><td style="text-align:right">50.00</td><td style="text-align:right">100.00</td></tr><tr><td>Item or service</td><td style="text-align:right">1</td><td style="text-align:right">50.00</td><td style="text-align:right">50.00</td></tr></tbody></table><table class="doc-table" data-borders="none"><colgroup><col style="width:55%"><col style="width:25%"><col style="width:20%"></colgroup><tbody><tr><td><br></td><td style="text-align:right">Subtotal</td><td style="text-align:right">400.00</td></tr><tr><td><br></td><td style="text-align:right">VAT 5%</td><td style="text-align:right">20.00</td></tr><tr><td><br></td><td style="text-align:right;background:#dff0ee"><b>Total due</b></td><td style="text-align:right;background:#dff0ee"><b>AED 420.00</b></td></tr></tbody></table><p><b>Payment details</b><br>Bank name · Account name<br>IBAN: AE00 0000 0000 0000 0000 000</p><p>Thank you for your business.</p>` },
+  { id: 'quote', name: 'Quotation', note: 'Prices, terms, sign to accept', html:
+    `<table class="doc-table" data-borders="none"><colgroup><col style="width:55%"><col style="width:45%"></colgroup><tbody><tr><td><b style="font-size:16pt;color:#0b4f5c">Your Business Name</b><br>Street, City, Country<br>Phone · email@example.com<br>TRN: 000000000000000</td><td style="text-align:right"><b style="font-size:24pt;color:#0b4f5c">QUOTATION</b><br><b>Quote no.:</b> Q-0001<br><b>Date:</b> ${today}<br><b>Valid until:</b> 30 days from the date</td></tr></tbody></table><p><b>Prepared for</b><br>Customer name<br>Company<br>Street, City</p><table class="doc-table doc-head"><colgroup><col style="width:52%"><col style="width:10%"><col style="width:19%"><col style="width:19%"></colgroup><tbody><tr><td>Description</td><td style="text-align:right">Qty</td><td style="text-align:right">Unit price (AED)</td><td style="text-align:right">Amount (AED)</td></tr><tr><td>Item or service</td><td style="text-align:right">1</td><td style="text-align:right">250.00</td><td style="text-align:right">250.00</td></tr><tr><td>Item or service</td><td style="text-align:right">2</td><td style="text-align:right">50.00</td><td style="text-align:right">100.00</td></tr><tr><td>Item or service</td><td style="text-align:right">1</td><td style="text-align:right">50.00</td><td style="text-align:right">50.00</td></tr></tbody></table><table class="doc-table" data-borders="none"><colgroup><col style="width:55%"><col style="width:25%"><col style="width:20%"></colgroup><tbody><tr><td><br></td><td style="text-align:right">Subtotal</td><td style="text-align:right">400.00</td></tr><tr><td><br></td><td style="text-align:right">VAT 5%</td><td style="text-align:right">20.00</td></tr><tr><td><br></td><td style="text-align:right;background:#dff0ee"><b>Total</b></td><td style="text-align:right;background:#dff0ee"><b>AED 420.00</b></td></tr></tbody></table><p><b>Terms</b></p><ul><li>Prices are in AED and include VAT as shown.</li><li>Delivery within 7 working days of order.</li><li>Payment: 50% with order, 50% on delivery.</li></ul><p><br></p><table class="doc-table" data-borders="none"><colgroup><col style="width:50%"><col style="width:50%"></colgroup><tbody><tr><td><b>Accepted by:</b> ____________________</td><td><b>Date:</b> ____________________</td></tr></tbody></table>` },
+  { id: 'resume', name: 'Resume (CV)', note: 'Profile, experience, skills', html:
+    `<p style="text-align:center"><b style="font-size:24pt;color:#0b4f5c">Your Full Name</b><br>Job title you want</p><p style="text-align:center;font-size:10pt">City, Country · +971 00 000 0000 · you@example.com · linkedin.com/in/yourname</p><hr class="doc-line"><h2 style="color:#0b4f5c">Profile</h2><p>Two or three sentences about who you are, your main skills and the kind of role you are looking for.</p><h2 style="color:#0b4f5c">Experience</h2><table class="doc-table" data-borders="none"><colgroup><col style="width:24%"><col style="width:76%"></colgroup><tbody><tr><td style="color:#4b5563">2022 to now</td><td><b>Job title</b>, Company name · City<br>What you did and what you achieved, with a number if you can (for example, cut costs by 10%).</td></tr><tr><td style="color:#4b5563">2019 to 2022</td><td><b>Job title</b>, Company name · City<br>Your main tasks and one result you are proud of.</td></tr></tbody></table><h2 style="color:#0b4f5c">Education</h2><table class="doc-table" data-borders="none"><colgroup><col style="width:24%"><col style="width:76%"></colgroup><tbody><tr><td style="color:#4b5563">2015 to 2019</td><td><b>Degree or course</b>, University or school · City</td></tr></tbody></table><h2 style="color:#0b4f5c">Skills</h2><table class="doc-table" data-borders="none"><colgroup><col style="width:50%"><col style="width:50%"></colgroup><tbody><tr><td>• Skill one<br>• Skill two<br>• Skill three</td><td>• Languages: English, Arabic<br>• Software you use<br>• Driving licence</td></tr></tbody></table>` },
   { id: 'prices', name: 'Price list', note: 'Items and prices', html:
     `<h1 style="color:#0b4f5c">Price list</h1><p>Prices valid from ${today}. All prices include VAT.</p><h2>Category one</h2><ul><li>Item name: <b>AED 25.00</b></li><li>Item name: <b>AED 40.00</b></li><li>Item name: <b>AED 55.00</b></li></ul><h2>Category two</h2><ul><li>Item name: <b>AED 15.00</b></li><li>Item name: <b>AED 30.00</b></li></ul><hr class="doc-line"><p style="font-size:9pt;color:#4b5563">Prices may change without notice. Contact us for bulk orders.</p>` },
   { id: 'meeting', name: 'Meeting minutes', note: 'Attendees, decisions, actions', html:
@@ -46,7 +52,14 @@ function renderStart() {
       h('button', { type: 'button', class: 'btn btn-primary', text: 'Continue', onclick: () => openDoc(null, last) }))) : null,
     h('div', { class: 'cp-start-head' }, h('h2', { text: 'Start with' }), h('a', { href: 'text-to-pdf.html', text: 'Already have text? Text to PDF →' })),
     h('div', { class: 'cp-templates' }, cards),
-    h('ul', { class: 'cp-checks' }, ['22 fonts', 'Lists, links, pictures, page breaks', 'Saved on this device as you type', 'Real, searchable text in the PDF'].map(t => h('li', { text: t })))].filter(Boolean));
+    h('ul', { class: 'cp-checks' }, ['22 fonts', 'Tables, lists, links, pictures', 'Saved on this device as you type', 'Real, searchable text in the PDF'].map(t => h('li', { text: t }))),
+    videoCard()].filter(Boolean));
+}
+function videoCard() {
+  const box = document.createElement('div');
+  box.className = 'cp-video';
+  box.innerHTML = '<button type="button" class="howto-watch hv2" data-video="assets/video/create-pdf.webm?v=2" data-poster="assets/video/create-pdf.jpg?v=2" data-title="How to create a PDF" aria-label="Watch how it works: 39-second video, no sound"><span class="hv2-thumb"><img src="assets/video/create-pdf-thumb.jpg?v=2" alt="" width="128" height="72" decoding="async"><span class="hv2-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span><span class="hv2-time">0:39</span></span><span class="hv2-text"><strong>Watch how it works</strong><small>39-second video, no sound</small></span><span class="hv2-arrow" aria-hidden="true">→</span></button>';
+  return box;
 }
 const when = t => {
   if (!t) return '';
@@ -65,14 +78,15 @@ function buildWorkspace() {
   const nameInput = h('input', { class: 'cp-name', type: 'text', value: docName, 'aria-label': 'Document name', maxlength: 80, spellcheck: 'false',
     oninput: () => { docName = nameInput.value.trim() || 'Untitled document'; queueSave(); } });
   const savedNote = h('span', { class: 'cp-saved', role: 'status' }, h('i'), h('span', { text: 'Saved on this device' }));
-  const finish = h('button', { type: 'button', class: 'btn btn-primary cp-finish', onclick: finishDoc }, h('span', { text: '✓ Finish & Download' }));
+  const finish = h('button', { type: 'button', class: 'btn btn-primary cp-finish', onclick: finishDoc }, icon('check'), h('span', { text: 'Finish & Download' }));
   const setupToggle = h('button', { type: 'button', class: 'btn btn-secondary cp-setup-toggle', text: 'Page setup', 'aria-expanded': 'false', onclick: () => {
     const open = !work.classList.contains('cp-setup-open'); work.classList.toggle('cp-setup-open', open); setupToggle.setAttribute('aria-expanded', String(open)); } });
-  const exit = h('button', { type: 'button', class: 'btn btn-secondary cp-exit', title: 'Close the editor. Your document stays saved on this device.', onclick: closeDoc }, h('span', { text: 'Exit' }));
+  const exit = h('button', { type: 'button', class: 'btn btn-secondary cp-exit', title: 'Close the editor. Your document stays saved on this device.', onclick: () => askExit(closeDoc) }, icon('exit'), h('span', { text: 'Exit' }));
+  const startOver = h('button', { type: 'button', class: 'cp-startover', title: 'Delete this document and start a new one', onmousedown: e => e.preventDefault(), onclick: startOverDoc }, icon('start-over'), h('span', { text: 'Start Over' }));
   const logo = document.querySelector('header .brand')?.cloneNode(true) || h('a', { href: '/', text: 'QdotPDF' });
   logo.classList.add('cp-logo'); logo.querySelector('.qd-tag')?.remove();
   const head = h('div', { class: 'cp-head' }, logo, h('span', { class: 'cp-div' }), h('span', { class: 'edit-mode-tag cp-pill', text: 'Create PDF' }), nameInput,
-    h('span', { class: 'doc-spacer' }), savedNote, setupToggle, finish, exit);
+    h('span', { class: 'doc-spacer' }), savedNote, setupToggle, startOver, finish, exit);
   const toolsBar = h('div', { class: 'cp-tools' });
   const rulersBtn = h('button', { type: 'button', class: 'doc-tool cp-rulers-btn', 'aria-pressed': 'true', title: 'Show or hide the rulers', onmousedown: e => e.preventDefault(), onclick: () => setRulers(rulersBtn.getAttribute('aria-pressed') !== 'true') },
     h('span', { text: 'Rulers' }), icon('ruler'));
@@ -85,7 +99,7 @@ function buildWorkspace() {
     h('span', { class: 'doc-spacer' }), h('span', { class: 'cp-hint', text: 'Paste from Word or a website keeps bold, lists and links' }));
   work = h('div', { class: 'cp-work', role: 'application', 'aria-label': 'Create PDF editor' }, head, toolsBar, h('div', { class: 'cp-main' }, rail, stage, setup), bar);
   document.body.append(work);
-  Object.assign(els, { nameInput, savedNote, rail, stage, column, words, pageOf, rulersBtn, toolsBar });
+  Object.assign(els, { nameInput, savedNote, rail, stage, column, words, pageOf, rulersBtn, toolsBar, startOver });
   return { toolsBar, column, rulersBtn };
 }
 
@@ -163,6 +177,42 @@ function closeDoc() {
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
+// Exit guard: the document is always kept on this device, but say so and offer the PDF before leaving.
+let exitBox = null;
+function askExit(leave) {
+  if (!editor) { leave(); return; }
+  saveNow();
+  if (!exitBox) {
+    exitBox = h('dialog', { class: 'cp-exit-box', 'aria-labelledby': 'cp-exit-title' });
+    document.body.append(exitBox);
+  }
+  const go = h('button', { type: 'button', class: 'btn btn-secondary', text: 'Exit', onclick: () => { exitBox.close(); leave(); } });
+  const pdf = h('button', { type: 'button', class: 'btn btn-primary', text: 'Download PDF first', onclick: () => { exitBox.close(); finishDoc(); } });
+  const stay = h('button', { type: 'button', class: 'btn btn-secondary', text: 'Stay', onclick: () => exitBox.close() });
+  exitBox.replaceChildren(h('h2', { id: 'cp-exit-title', text: 'Leave the editor?' }),
+    h('p', { text: `“${docName}” is saved on this device, so you can continue it later from Create PDF. If you need the PDF now, download it first.` }),
+    h('div', { class: 'cp-exit-actions' }, pdf, go, stay));
+  exitBox.showModal();
+  stay.focus();
+}
+// Links that leave the page (logo, header links) get the same guard while the editor is open.
+document.addEventListener('click', e => {
+  const a = e.target.closest?.('a[href]');
+  if (!a || !editor || !work?.contains(a) || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || a.target === '_blank') return;
+  e.preventDefault();
+  askExit(() => { saveNow(); location.assign(a.href); });
+});
+
+function startOverDoc() {
+  if (!confirm('Start a new document? The one you are working on will be deleted from this device.')) return;
+  clearTimeout(saveTimer);
+  try { localStorage.removeItem(SAVE_KEY); } catch {}
+  document.body.classList.remove('cp-editing');
+  work?.remove(); work = null; editor = null;
+  renderStart();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
 function queueSave() {
   clearTimeout(saveTimer);
   els.savedNote.classList.add('saving'); els.savedNote.lastChild.textContent = 'Saving…';
@@ -222,7 +272,9 @@ async function finishDoc() {
     work.hidden = true;
     document.body.classList.remove('cp-editing');
     start.hidden = true;
-    await showDone(done, { ...result, name: safeName(docName), backLabel: '← Back to Create PDF', back: () => { start.hidden = false; work.hidden = false; document.body.classList.add('cp-editing'); fit(); editor.focus(); } });
+    await showDone(done, { ...result, name: safeName(docName), backLabel: '← Back to Create PDF', back: () => { start.hidden = false; work.hidden = false; document.body.classList.add('cp-editing'); fit(); editor.focus(); },
+      // Start over: back to the templates. The document stays saved, so the Continue card can still open it.
+      startOver: () => { saveNow(); work?.remove(); work = null; editor = null; start.hidden = false; renderStart(); window.scrollTo({ top: 0, behavior: 'instant' }); } });
   } catch (error) {
     job.end();
     alertBar(error.message || 'Something went wrong.');

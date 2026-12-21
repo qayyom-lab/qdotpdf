@@ -96,6 +96,15 @@ export function cleanHtml(html) {
       }
       if (child.nodeType !== 1 || SKIP.has(child.tagName)) continue;
       const tag = child.tagName;
+      const inCell = parent !== out && parent.closest('td, th');
+      if (inCell && /^(P|DIV|H[1-6]|LI|UL|OL|BLOCKQUOTE|PRE|DT|DD|DL|SECTION|ARTICLE|HEADER|FOOTER|CENTER|FIGCAPTION|ADDRESS|TABLE|TBODY|THEAD|TFOOT|TR|TD|TH|HR)$/.test(tag)) {
+        // Inside a table cell, blocks become lines of the cell.
+        if (tag === 'HR') continue;
+        if (/^(P|DIV|H[1-6]|LI|PRE|DT|DD|TD|TH|CENTER|ADDRESS|BLOCKQUOTE|FIGCAPTION|TR)$/.test(tag) && (inCell.textContent.trim() || inCell.querySelector('img')) && inCell.lastChild?.nodeName !== 'BR') inCell.append(document.createElement('br'));
+        walk(child, parent);
+        continue;
+      }
+      if (tag === 'TABLE') { para = null; const t = buildTable(child); if (t) out.append(t); para = null; continue; }
       if (tag === 'BR') { ensurePara(parent).append(document.createElement('br')); continue; }
       if (tag === 'HR') { para = null; const hr = document.createElement('hr'); hr.className = child.classList.contains('doc-break') ? 'doc-break' : 'doc-line'; (parent === out ? out : parent).append(hr); continue; }
       if (tag === 'IMG') {
@@ -147,6 +156,36 @@ export function cleanHtml(html) {
       ensurePara(parent).append(el);
       walk(child, el);
     }
+  };
+  // Tables keep their rows and columns (merged cells come later: their text goes in the first cell).
+  const buildTable = src => {
+    const srcRows = [...src.querySelectorAll('tr')].filter(tr => tr.closest('table') === src);
+    const grid = srcRows.map(tr => [...tr.children].filter(c => c.tagName === 'TD' || c.tagName === 'TH')).filter(r => r.length);
+    if (!grid.length) return null;
+    const cols = Math.min(12, Math.max(...grid.map(r => r.reduce((n, c) => n + Math.max(1, Number(c.colSpan) || 1), 0))));
+    const table = document.createElement('table');
+    table.className = 'doc-table';
+    if (grid[0].every(c => c.tagName === 'TH') || grid[0][0].closest('thead')) table.classList.add('doc-head');
+    const body = document.createElement('tbody');
+    table.append(body);
+    for (const cells of grid) {
+      const tr = document.createElement('tr');
+      body.append(tr);
+      let n = 0;
+      for (const c of cells) {
+        if (n >= cols) break;
+        const td = document.createElement('td');
+        tr.append(td); n++;
+        para = null; walk(c, td); para = null;
+        for (let i = 1; i < Math.max(1, Number(c.colSpan) || 1) && n < cols; i++) { tr.append(document.createElement('td')); n++; }
+      }
+      while (n < cols) { tr.append(document.createElement('td')); n++; }
+    }
+    table.querySelectorAll('td').forEach(td => {
+      while (td.lastChild?.nodeName === 'BR' && td.childNodes.length > 1) td.lastChild.remove();
+      if (!td.textContent.trim() && !td.querySelector('img')) td.replaceChildren(document.createElement('br'));
+    });
+    return table;
   };
   walk(doc.body, out);
   // Lists may only hold list items; stray content goes into one.
@@ -224,7 +263,7 @@ const firstFamily = value => {
   }
   return 'Liberation Sans';
 };
-const isBlock = el => /^(P|H1|H2|H3|LI|BLOCKQUOTE|UL|OL|DIV)$/.test(el.tagName) || el.classList?.contains('doc-paper');
+const isBlock = el => /^(P|H1|H2|H3|LI|BLOCKQUOTE|UL|OL|DIV|TD|TH|TR|TABLE|TBODY|THEAD|TFOOT)$/.test(el.tagName) || el.classList?.contains('doc-paper');
 
 /** Builds the off-screen copy of the paper used for measuring and pagination. */
 function makeMeasureHost(html, settings) {
@@ -294,7 +333,7 @@ function measure(host) {
     styleCache.set(el, s);
     return s;
   };
-  const words = [], images = [], rules = [], markers = [], breaks = [];
+  const words = [], images = [], rules = [], markers = [], breaks = [], rows = [];
   const range = document.createRange();
   const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -334,6 +373,28 @@ function measure(host) {
     if (hr.classList.contains('doc-break')) breaks.push({ y, h: r.height / k });
     else rules.push({ x, y, w: r.width / k, h: Math.max(r.height / k, 0.75), color: parseColor(getComputedStyle(hr).borderTopColor) || { r: .6, g: .65, b: .68, a: 1 } });
   }
+  // Table rows: cell shading and borders. A row never splits over two pages.
+  for (const table of host.querySelectorAll('table')) {
+    let above = null;
+    for (const tr of table.rows) {
+      const cells = [];
+      let top = Infinity, bottom = -Infinity;
+      for (const cell of tr.cells) {
+        const r = cell.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        const [x, y] = P(r.left, r.top), cs = getComputedStyle(cell);
+        const side = name => {
+          const w = parseFloat(cs[`border${name}Width`]) || 0, st = cs[`border${name}Style`];
+          return w > 0 && st !== 'none' && st !== 'hidden' ? { w: w / k, color: parseColor(cs[`border${name}Color`]) || { r: 0, g: 0, b: 0, a: 1 } } : null;
+        };
+        cells.push({ x, y, w: r.width / k, h: r.height / k, bg: parseColor(cs.backgroundColor), t: side('Top'), r: side('Right'), b: side('Bottom'), l: side('Left') });
+        top = Math.min(top, y); bottom = Math.max(bottom, y + r.height / k);
+      }
+      // When a row starts a new page, it gets the line the row above had at its bottom.
+      if (above) cells.forEach((c, i) => { c.tAlt = above[i]?.b || null; });
+      if (cells.length) { rows.push({ y: top, h: bottom - top, cells }); above = cells; }
+    }
+  }
   // List bullets and numbers, placed beside the first line of each item.
   for (const li of host.querySelectorAll('li')) {
     const list = li.parentElement;
@@ -354,7 +415,7 @@ function measure(host) {
     }
     markers.push({ t: text, right: lx - style.size * (list.tagName === 'OL' ? 0.35 : 0.55), baseline, s: style, ol: list.tagName === 'OL' });
   }
-  return { words, images, rules, markers, breaks, height: host.getBoundingClientRect().height / k };
+  return { words, images, rules, markers, breaks, rows, height: host.getBoundingClientRect().height / k };
 }
 /** Splits laid-out items into pages. Whole lines move; a page break starts a new page. */
 function paginate(items, settings) {
@@ -366,7 +427,8 @@ function paginate(items, settings) {
   for (const r of items.rules) all.push({ top: r.y, bottom: r.y + r.h, kind: 'r', ref: r });
   for (const m of items.markers) all.push({ top: m.baseline - m.s.ascent, bottom: m.baseline - m.s.ascent + m.s.size * 1.1, kind: 'm', ref: m });
   for (const b of items.breaks) all.push({ top: b.y, bottom: b.y + b.h, kind: 'b', ref: b });
-  all.sort((a, b) => a.top - b.top);
+  for (const r of items.rows) all.push({ top: r.y, bottom: r.y + r.h, kind: 't', ref: r });
+  all.sort((a, b) => a.top - b.top || (a.kind === 't' ? -1 : b.kind === 't' ? 1 : 0));
   const bands = [];
   for (const it of all) {
     const last = bands[bands.length - 1];
@@ -449,6 +511,22 @@ export async function makePdf(html, settings, { title = 'Document', onProgress }
       pdfPages.push(pdfPage);
       const Y = y => pageH - (y - page.offset);
       const bandItems = page.bands.flatMap(b => b.items);
+      // 0. table cells: shading, then borders
+      let firstRow = true;
+      for (const it of bandItems) {
+        if (it.kind !== 't') continue;
+        const pageTop = firstRow && index > 0 && page.bands[0].items.includes(it);
+        firstRow = false;
+        if (pageTop) for (const c of it.ref.cells) if (!c.t && c.tAlt) c.t = c.tAlt;
+        for (const c of it.ref.cells) {
+          if (c.bg) pdfPage.drawRectangle({ x: c.x, y: Y(c.y + c.h), width: c.w, height: c.h, color: rgb(c.bg.r, c.bg.g, c.bg.b), opacity: c.bg.a });
+        }
+        for (const c of it.ref.cells) {
+          const line = (b, x, y, w, hh) => b && pdfPage.drawRectangle({ x, y: Y(y + hh), width: w, height: hh, color: rgb(b.color.r, b.color.g, b.color.b), opacity: b.color.a });
+          line(c.t, c.x, c.y, c.w, c.t?.w); line(c.b, c.x, c.y + c.h - (c.b?.w || 0), c.w, c.b?.w);
+          line(c.l, c.x, c.y, c.l?.w, c.h); line(c.r, c.x + c.w - (c.r?.w || 0), c.y, c.r?.w, c.h);
+        }
+      }
       // 1. highlights behind the text
       const words = bandItems.filter(i => i.kind === 'w').map(i => i.ref);
       for (const [i, w] of words.entries()) {

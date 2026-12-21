@@ -47,7 +47,7 @@ export function createWorkLayout({ get, makeButton, chooseTool, setZoom }) {
   const exit = element('a', 'edit-exit');
   exit.href = fill ? 'fill-pdf-forms.html' : '/';
   exit.title = fill ? 'Exit to Fill PDF Forms' : 'Exit to all tools';
-  if (fill) document.title = 'Fill PDF Forms – QdotPDF';
+  if (fill) { document.title = 'Fill PDF Forms | QdotPDF'; const h1 = document.querySelector('main h1, h1'); if (h1) h1.textContent = 'Fill PDF Forms'; }
   exit.innerHTML = icon('exit', 16) + '<span>Exit</span>';
   const left = element('div', 'edit-left');
   left.append(home);

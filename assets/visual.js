@@ -4,7 +4,7 @@ import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-48'
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-48';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=3';
-import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-48';
+import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-49';
 import { createRulers } from './edit-rulers.js?v=stage-1-47b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44c';
@@ -4339,7 +4339,15 @@ if (document.body.hasAttribute('data-editor-clipboard')) {
 function fileStem(name) {
   return name.replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_');
 }
-function filename(index, count, prefix = tools[mode][1]) {
+// Sign PDF and Fill PDF Forms share Edit PDF's editor (mode 'workspace'), so name their downloads after the page.
+function outputPrefix() {
+  if (mode === 'workspace') {
+    if (/(?:^|\/)sign-pdf\.html$/.test(location.pathname)) return 'signed';
+    if (fillMode) return 'filled';
+  }
+  return tools[mode][1];
+}
+function filename(index, count, prefix = outputPrefix()) {
   const stem = fileStem(firstName || 'untitled');
   return (toolRefinements() ? '' : 'qdotpdf-') + prefix + '_' + stem + (count > 1 ? '-' + (index + 1) : '') + '.pdf';
 }

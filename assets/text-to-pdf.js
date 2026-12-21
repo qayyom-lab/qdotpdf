@@ -1,8 +1,8 @@
 // Stage 1.47c: Text to PDF. Paste or open a .txt/.md file, light formatting above the box, Convert to PDF.
-// "More tools" opens the same text in Create PDF (full editor). Both use doc-engine.js.
-import { createDocEditor, fileToHtml, icon, h } from './doc-editor.js?v=stage-1-48';
-import { makePdf, cleanHtml, textToHtml } from './doc-engine.js?v=stage-1-48';
-import { showDone, safeName } from './doc-finish.js?v=stage-1-48';
+// "Open in Create PDF" opens the same text in Create PDF (full editor). Both use doc-engine.js.
+import { createDocEditor, fileToHtml, icon, h } from './doc-editor.js?v=stage-1-49';
+import { makePdf, cleanHtml, textToHtml } from './doc-engine.js?v=stage-1-49';
+import { showDone, safeName } from './doc-finish.js?v=stage-1-49';
 import { beginStageProgress, stageYield } from './stage-progress.js?v=141';
 
 const root = document.getElementById('finish');
@@ -16,14 +16,14 @@ const status = h('p', { class: 't2p-status', role: 'status', 'aria-live': 'polit
 const pick = h('input', { type: 'file', id: 'pick', class: 't2p-hidden-pick', accept: '.txt,.md,.markdown,text/plain,text/markdown', 'aria-label': 'Open a text file', tabindex: '-1' });
 let fileName = '';
 const more = h('a', { class: 't2p-more', href: 'create-pdf.html?from=text', title: 'Open this text in the full Create PDF editor', onclick: e => { e.preventDefault(); toCreate(); } },
-  h('span', { text: 'More tools' }), icon('more'));
+  h('span', { text: 'Open in Create PDF' }), icon('more'));
 const editor = createDocEditor({ mount: box, toolbarMount, mode: 'light', extraTools: [more], onFile: file => loadFile(file), onChange: () => { status.textContent = ''; markEmpty(); } });
 const paste = h('button', { type: 'button', class: 'btn btn-secondary', text: 'Paste', onclick: pasteClipboard });
 const open = h('button', { type: 'button', class: 'btn btn-secondary', text: 'Open a .txt or .md file', onclick: () => pick.click() });
 box.append(h('div', { class: 't2p-actions' }, paste, open));
 const convert = h('button', { type: 'button', class: 'btn btn-primary finish-run', text: 'Convert to PDF', onclick: run });
 const card = h('section', { class: 't2p-card', 'aria-label': 'Text to PDF' }, toolbarMount, box,
-  h('div', { class: 't2p-foot' }, h('p', { text: '"More tools" opens the full Create PDF editor with your text already in it: headings, colours, pictures, page numbers and more.' }), convert), status, pick);
+  h('div', { class: 't2p-foot' }, h('p', { text: '"Open in Create PDF" moves your text into the full editor: headings, colours, pictures, page numbers and more.' }), convert), status, pick);
 const done = h('section', { id: 'finish-done', hidden: true });
 root.append(card, done);
 document.body.classList.add('t2p-ready');
