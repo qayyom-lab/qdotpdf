@@ -1,6 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-50';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-50b';
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-48';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=3';
@@ -9,17 +9,17 @@ import { createRulers } from './edit-rulers.js?v=stage-1-47b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44c';
 import { readLineFromPage } from './line-reader.js?v=stage-1-44';
-import { drawMark } from './mark-draw.js?v=stage-1-50';
+import { drawMark } from './mark-draw.js?v=stage-1-50b';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-48';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-48';
-import { alongText, clearBackground, isOriginal, lettersOf, liftText, measure, paragraphOf, regionsOf } from './text-lift.js?v=stage-1-50';
-import { removeTextInRegions, textRemains, removeImagesInRegions } from './text-removal.js?v=stage-1-50';
+import { alongText, clearBackground, inOrder, isOriginal, lettersOf, liftText, measure, paragraphOf, regionsOf } from './text-lift.js?v=stage-1-50b';
+import { removeTextInRegions, textRemains, removeImagesInRegions } from './text-removal.js?v=stage-1-50b';
 import { readImages, imagePng } from './page-images.js?v=stage-1-47b';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-50';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-50b';
 import { createRichEntry } from './rich-entry.js?v=stage-1-48';
 import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-48';
 import { icon } from './icons.js?v=stage-1-48';
@@ -3834,6 +3834,7 @@ for (const [name, label, path] of [
   action.title = label;
   action.setAttribute('aria-label', label);
   action.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
+  if (name === 'paragraph') { action.classList.add('worded'); action.append('Whole paragraph'); }
   if (name === 'delete') action.classList.add('danger');
   action.onclick = event => { event.stopPropagation(); void textAction(name); };
   textBar.append(action);
@@ -3875,6 +3876,7 @@ function clearPick() {
   pickedBox.hidden = true;
   pickBar.hidden = true;
   textBar.hidden = true;
+  showEachLine([]);
 }
 function showPick() {
   const page = activePage();
@@ -3882,9 +3884,12 @@ function showPick() {
   const words = picked.runs;
   const box = words ? runsBox(words) : screenBox(picked.item);
   const bar = words ? textBar : pickBar;
-  placeBox(pickedBox, box);
+  // Lines picked one by one each get their own outline: lines in between that are not picked stay put.
+  const single = words && !picked.whole && words.length > 1;
+  placeBox(pickedBox, single ? runsBox([words[0]]) : box);
+  showEachLine(single ? words.slice(1) : []);
   pickedBox.hidden = false;
-  pickedTag.textContent = !words ? 'Picture from the PDF' : words.length > 1 ? 'Paragraph from the PDF' : 'Text from the PDF';
+  pickedTag.textContent = !words ? 'Picture from the PDF' : picked.whole ? 'Paragraph from the PDF' : words.length > 1 ? words.length + ' lines picked' : 'Text from the PDF';
   pickBar.hidden = Boolean(words);
   textBar.hidden = !words;
   if (words) textBar.querySelector('[data-pick="paragraph"]').hidden = words.length > 1 || picked.paragraph.length < 2;
@@ -3983,32 +3988,53 @@ function pickTextAt(event) {
   const page = canDragText && activePage();
   const run = page && textAt(page, pointOnPage(event));
   if (!run) return false;
+  if ((event.shiftKey || event.ctrlKey || event.metaKey) && picked?.runs && picked.pageId === page.id) {
+    // Shift+click adds a line to the pick, or takes it out again.
+    const runs = picked.runs.includes(run) ? picked.runs.filter(item => item !== run) : inOrder([...picked.runs, run]);
+    if (!runs.length) return false;
+    picked = { pageId: page.id, runs, paragraph: paragraphOf(freeRuns(page), runs[0]) };
+    hoverBox.hidden = true;
+    showPick();
+    $('editor-hint').textContent = runs.length > 1 ? runs.length + ' lines picked. Drag any of them to move them together.' : 'One line picked.';
+    return true;
+  }
   picked = { pageId: page.id, runs: [run], paragraph: paragraphOf(freeRuns(page), run) };
   hoverBox.hidden = true;
   showPick();
-  $('editor-hint').textContent = 'Text picked. Drag it to move it, or use the small bar. Double-click to edit the words.';
+  $('editor-hint').textContent = 'Text picked. Drag it to move it, or use the small bar. Shift+click adds more lines. Double-click to edit the words.';
   return true;
 }
 async function textAction(name) {
   if (!picked?.runs || busy) return;
   const page = activePage();
   if (!page || page.id !== picked.pageId) { clearPick(); return; }
-  const { runs, paragraph } = picked;
+  const { runs, paragraph, whole } = picked;
   if (name === 'paragraph') {
-    picked = { ...picked, runs: paragraph };
+    picked = { ...picked, runs: paragraph, whole: true };
     showPick();
     $('editor-hint').textContent = 'The whole paragraph is picked. Drag it to move it, or use the small bar.';
     return;
   }
   if (name === 'edit' && runs.length === 1) { clearPick(); editRun(page, runs[0]); return; }
-  await task(() => liftRuns(page, runs, { copy: name === 'copy', remove: name === 'delete' }));
+  await task(() => liftRuns(page, runs, { whole, copy: name === 'copy', remove: name === 'delete' }));
   if (name === 'edit') editAddedText(selectedObject);
+}
+const sameRow = (a, b) => Math.abs(alongText(a, a.rotation, b.x, b.y)[1]) < 0.3 * Math.max(a.size, b.size);
+/** Outlines for the second and further lines of a pick. */
+function showEachLine(runs) {
+  for (const box of pickLayer.querySelectorAll('.each-line')) box.remove();
+  for (const run of runs) {
+    const box = document.createElement('div');
+    box.className = 'pdf-pick-selected each-line';
+    placeBox(box, runsBox([run]));
+    pickLayer.append(box);
+  }
 }
 /** The text object a line or paragraph becomes, still in its old place. */
 function markForRuns(page, runs) {
   const place = measure(runs), first = runs[0];
   return { type: 'text', x: place.x, y: place.y, size: Math.round(first.size * 10) / 10, rotation: page.rotation,
-    color: sampleColors(paper, viewport, first).ink, text: runs.map(run => run.text || ' ').join('\n'),
+    color: sampleColors(paper, viewport, first).ink, text: runs.map((run, i) => (i === 0 ? '' : sameRow(runs[i - 1], run) ? '  ' : '\n') + (run.text || ' ')).join(''),
     fontFamily: first.family, fontStyle: first.style };
 }
 /** Underlines and strike-through lines drawn with the text: they move along with it. */
@@ -4031,7 +4057,7 @@ async function rulesFor(page, runs) {
   }
   return found;
 }
-async function liftRuns(page, runs, { at, copy, remove } = {}) {
+async function liftRuns(page, runs, { at, copy, remove, whole } = {}) {
   const current = pages.find(other => other.id === page.id);
   if (!current) return;
   const { bg } = sampleColors(paper, viewport, runs[0]);
@@ -4040,12 +4066,17 @@ async function liftRuns(page, runs, { at, copy, remove } = {}) {
   const rules = await rulesFor(current, runs);
   if (!copy) {
     // The cover goes under everything else, so it never hides an object that was moved here earlier.
-    const place = measure(runs);
-    const cover = coverFor({ ...runs[0], x: place.x, y: place.y, width: place.width });
-    const radians = place.rotation * Math.PI / 180, drop = -place.last + (rules.length ? 0.12 * place.size : 0); // an underline is hidden in full
-    marks.unshift({ type: 'whiteout', x: cover.x + drop * Math.sin(radians), y: cover.y - drop * Math.cos(radians), width: cover.width,
-      size: cover.height + drop, rotation: place.rotation, color: bg, label: remove ? 'Removed text' : 'Moved text (old place)',
-      from: keys[0], fromAll: keys, removeText: regionsOf(runs) });
+    // A paragraph has one cover; lines picked one by one have their own, so lines between them stay visible.
+    for (const group of whole ? [runs] : runs.map(run => [run])) {
+      const place = measure(group);
+      const cover = coverFor({ ...group[0], x: place.x, y: place.y, width: place.width, size: place.tall });
+      const radians = place.rotation * Math.PI / 180;
+      const drop = -place.last + (rules.length ? 0.12 * place.tall : 0); // an underline is hidden in full
+      marks.unshift({ type: 'whiteout', x: cover.x + drop * Math.sin(radians), y: cover.y - drop * Math.cos(radians), width: cover.width,
+        size: cover.height + drop, rotation: place.rotation, color: whole ? bg : sampleColors(paper, viewport, group[0]).bg,
+        label: remove ? 'Removed text' : 'Moved text (old place)',
+        from: group[0].key, fromAll: group.map(run => run.key), removeText: regionsOf(group) });
+    }
   }
   if (!remove) {
     const mark = markForRuns(current, runs);
@@ -4082,30 +4113,39 @@ function startTextDrag(drag) {
   Object.assign(drag.mark, { moved: { look: '', size: drag.mark.size, width: place.width, height: place.height }, textWidth: place.width });
   const box = runsBox(drag.runs), k = paper.width / paper.clientWidth;
   const { bg } = sampleColors(paper, viewport, drag.runs[0]);
-  drag.patch = document.createElement('div');
-  drag.patch.className = 'text-drag-patch';
-  drag.patch.style.background = 'rgb(' + bg.map(value => Math.round(value * 255)).join(',') + ')';
-  placeBox(drag.patch, box);
+  drag.patches = (drag.whole ? [drag.runs] : drag.runs.map(run => [run])).map(group => {
+    const patch = document.createElement('div');
+    patch.className = 'text-drag-patch';
+    patch.style.background = 'rgb(' + sampleColors(paper, viewport, group[0]).bg.map(value => Math.round(value * 255)).join(',') + ')';
+    placeBox(patch, runsBox(group));
+    return patch;
+  });
   drag.ghost = document.createElement('canvas');
   drag.ghost.className = 'text-drag-ghost';
   drag.ghost.width = Math.max(1, Math.round((box.right - box.left) * k));
   drag.ghost.height = Math.max(1, Math.round((box.bottom - box.top) * k));
-  drag.ghost.getContext('2d', { willReadFrequently: true }).drawImage(paper, -Math.round(box.left * k), -Math.round(box.top * k));
+  const pen = drag.ghost.getContext('2d', { willReadFrequently: true });
+  for (const run of drag.runs) {
+    const line = runsBox([run]);
+    pen.rect((line.left - box.left) * k, (line.top - box.top) * k, (line.right - line.left) * k, (line.bottom - line.top) * k);
+  }
+  pen.clip();
+  pen.drawImage(paper, -Math.round(box.left * k), -Math.round(box.top * k));
   clearBackground(drag.ghost, bg);
   placeBox(drag.ghost, box);
-  pickLayer.append(drag.patch, drag.ghost);
+  pickLayer.append(...drag.patches, drag.ghost);
   clearPick();
   hoverBox.hidden = true;
 }
 function endTextDrag() {
-  textDrag?.patch?.remove();
+  for (const patch of textDrag?.patches || []) patch.remove();
   textDrag?.ghost?.remove();
   textDrag = undefined;
   objectEditor.hideGuides();
 }
 if (canDragText) {
   paper.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || event.pointerType === 'touch' || textDrag || !canPick()) return;
+    if (event.button !== 0 || event.pointerType === 'touch' || event.shiftKey || event.ctrlKey || event.metaKey || textDrag || !canPick()) return;
     const page = activePage();
     if (!page?.source) return;
     const at = pointOnPage(event);
@@ -4113,8 +4153,8 @@ if (canDragText) {
     const run = textAt(page, at);
     if (!run) return;
     // Any line of a picked paragraph drags the whole paragraph.
-    const runs = picked?.runs?.includes(run) && picked.pageId === page.id ? picked.runs : [run];
-    textDrag = { id: event.pointerId, page, runs, x: event.clientX, y: event.clientY };
+    const mine = picked?.runs?.includes(run) && picked.pageId === page.id;
+    textDrag = { id: event.pointerId, page, runs: mine ? picked.runs : [run], whole: mine && picked.whole, x: event.clientX, y: event.clientY };
     paper.setPointerCapture(event.pointerId);
   });
   paper.addEventListener('pointermove', event => {
@@ -4140,7 +4180,7 @@ if (canDragText) {
     suppressClick = true;
     setTimeout(() => { suppressClick = false; }, 60);
     objectEditor.hideGuides();
-    void task(() => liftRuns(drag.page, drag.runs, { at: [drag.mark.x, drag.mark.y] })).finally(endTextDrag);
+    void task(() => liftRuns(drag.page, drag.runs, { whole: drag.whole, at: [drag.mark.x, drag.mark.y] })).finally(endTextDrag);
   });
   paper.addEventListener('pointercancel', () => { if (textDrag && !textDrag.done) endTextDrag(); });
   document.addEventListener('keydown', event => {

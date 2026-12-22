@@ -1,6 +1,6 @@
-import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-50';
+import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-50b';
 import { hasSpans, segmentLines, pieceFont } from './rich-text.js?v=stage-1-48';
-import { drawOriginal, isOriginal } from './text-lift.js?v=stage-1-50';
+import { drawOriginal, isOriginal } from './text-lift.js?v=stage-1-50b';
 import { embedBlur } from './edit-blur.js?v=stage-1-23b';
 import { embedPdfFont, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-48';
 

@@ -1,7 +1,7 @@
 // Stage 1.50: moves text that is already in the PDF without retyping it. The moved object keeps the PDF's own
 // letters (font, colour, spacing): they are taken from the page's drawing instructions and written again in the new
 // place. Only when the text, font, style or colour is changed does it become ordinary text in a bundled font.
-import { captureTextInRegions } from './text-removal.js?v=stage-1-50';
+import { captureTextInRegions } from './text-removal.js?v=stage-1-50b';
 
 const UP = 1.15, DOWN = 0.45, SIDE = 0.4; // room around the letters, in font sizes
 const number = value => String(Number(value.toFixed(6)));
@@ -31,7 +31,7 @@ export function measure(runs) {
   const right = Math.max(...spots.map(({ at, run }) => at[0] + run.width));
   const last = Math.min(...spots.map(({ at }) => at[1]));
   const [x, y] = pointAlong(first, rotation, left, 0);
-  return { x, y, rotation, size: first.size, width: right - left, height: 1.2 * first.size - last, last };
+  return { x, y, rotation, size: first.size, tall: Math.max(...runs.map(run => run.size)), width: right - left, height: 1.2 * first.size - last, last };
 }
 
 /** The other lines of the paragraph a line belongs to, top one first (only the line itself when it stands alone). */
@@ -63,6 +63,14 @@ export function paragraphOf(runs, run) {
   return found.sort((a, b) => b.v - a.v).map(item => item.run);
 }
 
+/** Picked lines in reading order: top to bottom, then along the line. */
+export function inOrder(runs) {
+  const spot = run => alongText(runs[0], runs[0].rotation, run.x, run.y);
+  return [...runs].sort((a, b) => {
+    const [au, av] = spot(a), [bu, bv] = spot(b);
+    return Math.abs(av - bv) > 0.3 * Math.max(a.size, b.size) ? bv - av : au - bu;
+  });
+}
 export const regionsOf = runs => runs.map(run => ({ x: run.x, y: run.y, width: run.width, size: run.size, rotation: run.rotation }));
 const asRegion = item => ({ x: item.x, y: item.y, width: item.width, size: item.size, angle: item.rotation });
 /** The letters of a moved object, read from the page they were taken from. */
@@ -184,7 +192,7 @@ function sameInk(page, letters, bg) {
  * page the same page in pdf-lib, bg the colour behind the text.
  */
 export async function liftText({ PDFLib, openPdf, page, sheet, mark, runs, rules, bg, pageRotation }) {
-  const box = measure(runs), { size } = box;
+  const box = measure(runs), size = box.tall;
   const moved = { x: box.x, y: box.y, rotation: box.rotation, size: mark.size, width: box.width, height: box.height,
     regions: regionsOf(runs), rules, look: lookOf(mark) };
   const frame = { left: -SIDE * size, up: UP * size, width: box.width + 2 * SIDE * size, height: (UP + DOWN) * size - box.last };
@@ -199,7 +207,7 @@ export async function liftText({ PDFLib, openPdf, page, sheet, mark, runs, rules
   pen.beginPath();
   for (const run of runs) {
     const [u, v] = alongText(box, box.rotation, run.x, run.y);
-    pen.rect((u - 0.06 * size - frame.left) * scale, (frame.up - v - 0.95 * size) * scale, (run.width + 0.12 * size) * scale, 1.2 * size * scale);
+    pen.rect((u - 0.06 * size - frame.left) * scale, (frame.up - v - 0.95 * run.size) * scale, (run.width + 0.12 * size) * scale, 1.2 * run.size * scale);
   }
   pen.clip();
   pen.drawImage(seen, 0, 0);

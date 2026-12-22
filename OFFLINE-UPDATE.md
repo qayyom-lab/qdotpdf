@@ -4,6 +4,7 @@
    - Press on any line and drag it. It keeps the PDF's own font, colour, spacing and underline.
    - Click a line for a small bar: Move, Edit words, Whole paragraph, Copy, Delete. On phones, tap the line and use Move.
    - After "Whole paragraph", drag any of its lines to move all of them together.
+   - Shift+click (or Ctrl+click) more lines to pick several yourself, then drag any of them. Lines you did not pick stay in place.
    - Arrow keys move in small steps. Hold Alt while dragging to switch off the snapping. Undo and Redo work.
    - Double-click still edits the words. Edited or restyled text changes to the closest matching font, as before.
 2. The same works in the Fill PDF Forms editor. In Sign PDF the document's text stays fixed, so nobody shifts a contract by accident.

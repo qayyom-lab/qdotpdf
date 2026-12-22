@@ -517,3 +517,5 @@ html[data-theme="dark"] .pdf-pick-tag.solid { background: #20aaa3; color: #fff; 
 .text-drag-patch, .text-drag-ghost { position: absolute; pointer-events: none; }
 .text-drag-ghost { outline: 1.5px solid #0c8584; outline-offset: 2px; border-radius: 2px; }
 .edit-object.text > img.moved-text { position: absolute; max-width: none; pointer-events: none; user-select: none; }
+.pdf-pick-bar button.worded { display: flex; align-items: center; gap: 6px; width: auto; padding: 0 9px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.pdf-pick-bar button.worded[hidden] { display: none; }
