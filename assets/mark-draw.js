@@ -1,5 +1,6 @@
-import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-48';
+import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-50c';
 import { hasSpans, segmentLines, pieceFont } from './rich-text.js?v=stage-1-48';
+import { drawOriginal, isOriginal } from './text-lift.js?v=stage-1-50c';
 import { embedBlur } from './edit-blur.js?v=stage-1-23b';
 import { embedPdfFont, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-48';
 
@@ -17,7 +18,8 @@ async function writeText(document, target, fonts, name, text, size, color, rotat
 }
 
 /** Writes one edit-layer object into a PDF page. Coordinates are PDF points; rotation turns about the object's origin. */
-export async function drawMark(document, target, mark, fonts, getBlurSource) {
+export async function drawMark(document, target, mark, fonts, getBlurSource, letters) {
+  if (isOriginal(mark)) { await drawOriginal(PDFLib, document, target, mark, letters); return; } // Stage 1.50
   if (mark.type === 'link') return; // Stage 1.46: links are written as link annotations, not drawn
   if ((mark.type === 'text' || mark.type === 'stamp') && mark.textScaleX && mark.textScaleX !== 1) {
     const r = mark.rotation * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);

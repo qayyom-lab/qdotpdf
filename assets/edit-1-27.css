@@ -512,3 +512,11 @@ html[data-theme="dark"] .pdf-pick-tag.solid { background: #20aaa3; color: #fff; 
 /* Stage 1.47b: the cover left by a deleted or moved PDF picture shows no dashed outline (still selectable from Objects). */
 .edit-object.whiteout.removed-picture:not(.object-selected) { outline: none; box-shadow: 0 0 0 1.5px currentColor; }
 /* Screen only: the cover reaches 1.5px past the picture so its anti-aliased edge never peeks out. */
+/* Stage 1.50: moving text that is already in the PDF. */
+.pdf-text-bar button[hidden] { display: none; }
+.text-drag-patch, .text-drag-ghost { position: absolute; pointer-events: none; }
+.text-drag-ghost { outline: 1.5px solid #0c8584; outline-offset: 2px; border-radius: 2px; }
+.edit-object.text > img.moved-text { position: absolute; max-width: none; pointer-events: none; user-select: none; }
+.pdf-pick-bar button.tinted { background: var(--accent-soft, #e5f6f4); color: var(--accent-ink, #087c79); }
+.pdf-pick-bar button.tinted:hover { box-shadow: inset 0 0 0 1.5px currentColor; }
+.pick-frame { position: absolute; pointer-events: none; border: 1px solid #0c8584; background: rgba(12,133,132,.1); }

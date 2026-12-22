@@ -3,6 +3,7 @@ import { blurWarning, DEFAULT_BLUR, paintBlur } from './edit-blur.js?v=stage-1-2
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
 import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js?v=stage-1-48';
 import { followBox, hasSpans, retext, segments } from './rich-text.js?v=stage-1-48';
+import { isOriginal } from './text-lift.js?v=stage-1-50c';
 
 // Stage 1.23: the editor toolbar listens for this and uses the same style for the next object.
 // Stage 1.33: text formatting is remembered as a whole, so the next text matches this one.
@@ -115,7 +116,10 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       context.font = (mark.fontStyle?.includes('italic') || mark.fontStyle === 'boldItalic' ? 'italic ' : '') +
         (mark.fontStyle === 'bold' || mark.fontStyle === 'boldItalic' ? 'bold ' : '') + mark.size + 'px ' + family;
       width = mark.textWidth || Math.max(...textLines(mark).map(line => context.measureText(line).width));
-      if (mark.type === 'stamp') { width += mark.size * 0.6; height *= 1.4; }
+      // Stage 1.50: moved text that keeps its own letters is as wide and tall as it was on the page.
+      const own = isOriginal(mark) ? mark.size / mark.moved.size : 0;
+      if (own) { width = mark.moved.width * own; height = mark.moved.height * own; }
+      else if (mark.type === 'stamp') { width += mark.size * 0.6; height *= 1.4; }
       else height = mark.size * LINE_HEIGHT * textLines(mark).length;
       width *= mark.textScaleX || 1;
     } else if (mark.type === 'image' || mark.type === 'signature') {
@@ -626,6 +630,16 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
         image.draggable = false;
         image.src = imageUrl(mark);
         item.append(image);
+      } else if (isOriginal(mark)) {
+        // Stage 1.50: moved text shows the PDF's own letters. Sizes are in em, so they follow the object's size.
+        const image = new Image(), { shot, size } = mark.moved;
+        image.alt = '';
+        image.draggable = false;
+        image.className = 'moved-text';
+        image.src = imageUrl({ bytes: shot.bytes, png: true });
+        Object.assign(image.style, { left: shot.left / size + 'em', top: 0.95 - shot.up / size + 'em',
+          width: shot.width / size + 'em', height: shot.height / size + 'em' });
+        item.append(image);
       } else if (mark.text) {
         const text = document.createElement('span');
         text.className = 'object-text-content';
@@ -1111,5 +1125,10 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
   }
   // Stage 1.46: a font that finishes loading changes where its letters sit, so line the text up again.
   document.fonts?.addEventListener('loadingdone', () => reposition());
-  return { render, select, reposition, geometry, screen };
+  // Stage 1.50: text dragged straight off the page lines up with the same guides as any other object.
+  function guideMark(mark, free, moving = []) {
+    const { page, useGrid } = getState();
+    return snap(mark, page.marks.filter(item => !moving.includes(item)), -1, useGrid && !free, free);
+  }
+  return { render, select, reposition, geometry, screen, documentPoint, guideMark, hideGuides: () => showGuides() };
 }
