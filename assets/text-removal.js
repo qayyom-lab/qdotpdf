@@ -181,6 +181,20 @@ const trim = value => String(Number(value.toFixed(3)));
  * point of a line, its length, font size and angle in degrees. Returns { removed, skipped }.
  */
 export async function removeTextInRegions({ doc, page, regions, fontCache }, PDFLib) {
+  return walkText({ doc, page, regions, fontCache }, PDFLib);
+}
+
+/**
+ * Stage 1.50: the letters inside the regions, exactly as the PDF draws them (own font, codes, spacing and colour),
+ * without changing the page. drawing() in text-lift.js writes them again in another place.
+ */
+export async function captureTextInRegions({ doc, page, regions, fontCache }, PDFLib) {
+  const pieces = [];
+  await walkText({ doc, page, regions, fontCache, pieces }, PDFLib);
+  return pieces;
+}
+
+async function walkText({ doc, page, regions, fontCache, pieces }, PDFLib) {
   const contents = page.node.Contents();
   const parts = contents instanceof PDFLib.PDFArray ? contents.asArray().map(ref => page.node.context.lookup(ref)) : contents ? [contents] : [];
   if (!parts.length) return { removed: 0, skipped: false };
@@ -198,7 +212,8 @@ export async function removeTextInRegions({ doc, page, regions, fontCache }, PDF
     const v = -dx * region.sin + dy * region.cos;
     return u >= -0.6 && u <= region.width + 0.6 && v >= -0.35 * region.size && v <= 1.05 * region.size;
   });
-  let gs = { ctm: IDENTITY, tc: 0, tw: 0, th: 1, tl: 0, font: '', fs: 0, rise: 0 };
+  let gs = { ctm: IDENTITY, tc: 0, tw: 0, th: 1, tl: 0, font: '', fs: 0, rise: 0,
+    mode: 0, looks: [], fillSpace: '', fill: '', strokeSpace: '', stroke: '', lineWidth: '' };
   const saved = [];
   let tm = IDENTITY, tlm = IDENTITY;
   const edits = [];
@@ -211,11 +226,13 @@ export async function removeTextInRegions({ doc, page, regions, fontCache }, PDF
     if (!font || font.unsupported || !gs.fs) { skipped = true; advanceOnly(items, font); return; }
     const out = [];
     let pending = 0, changed = false, text = [];
+    let piece; // the run of neighbouring letters being captured
     const flush = () => { if (text.length) { out.push(hex(text)); text = []; } };
     const gap = () => { if (pending) { flush(); out.push(trim(pending)); pending = 0; } };
     for (const item of items) {
       if (item.t === 'num') {
         pending += item.v;
+        piece?.items.push(trim(item.v));
         tm = mul([1, 0, 0, 1, -item.v / 1000 * gs.fs * gs.th, 0], tm);
         continue;
       }
@@ -228,15 +245,20 @@ export async function removeTextInRegions({ doc, page, regions, fontCache }, PDF
         if (inside(cx, cy)) {
           changed = true;
           removed++;
+          if (pieces) {
+            if (!piece) pieces.push(piece = { ...gs, tm, items: [] });
+            piece.items.push(hex(font.bytes === 2 ? [code >> 8, code & 255] : [code]));
+          }
           pending -= w + spacing * 1000 / gs.fs;
         } else {
+          piece = undefined;
           gap();
           text.push(...(font.bytes === 2 ? [code >> 8, code & 255] : [code]));
         }
         tm = mul([1, 0, 0, 1, (w / 1000 * gs.fs + spacing) * gs.th, 0], tm);
       }
     }
-    if (!changed) return;
+    if (!changed || pieces) return;
     gap();
     flush();
     edits.push({ start: first, end, text: prefix + '[' + out.join(' ') + '] TJ' });
@@ -251,6 +273,19 @@ export async function removeTextInRegions({ doc, page, regions, fontCache }, PDF
         }
       }
     }
+  }
+
+  // The colour, transparency and drawing style in force, kept as the PDF wrote them.
+  function look(op, operands, raw) {
+    if (op === 'g' || op === 'rg' || op === 'k') gs = { ...gs, fillSpace: '', fill: raw };
+    else if (op === 'G' || op === 'RG' || op === 'K') gs = { ...gs, strokeSpace: '', stroke: raw };
+    else if (op === 'cs') gs = { ...gs, fillSpace: raw, fill: '' };
+    else if (op === 'CS') gs = { ...gs, strokeSpace: raw, stroke: '' };
+    else if (op === 'sc' || op === 'scn') gs = { ...gs, fill: raw };
+    else if (op === 'SC' || op === 'SCN') gs = { ...gs, stroke: raw };
+    else if (op === 'gs') gs = { ...gs, looks: [...gs.looks.filter(item => item !== raw), raw] };
+    else if (op === 'w') gs = { ...gs, lineWidth: raw };
+    else if (op === 'Tr') gs = { ...gs, mode: operands[0]?.v ?? 0 };
   }
 
   for (const { op, operands, start, end } of operations(src)) {
@@ -281,7 +316,7 @@ export async function removeTextInRegions({ doc, page, regions, fontCache }, PDF
         }
         break;
       }
-      default: break;
+      default: if (pieces) look(op, operands, src.slice(operands[0]?.start ?? start, end)); break;
     }
   }
   if (!edits.length) return { removed, skipped };

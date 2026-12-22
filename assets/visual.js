@@ -1,6 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-48';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-50';
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-48';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=3';
@@ -9,16 +9,17 @@ import { createRulers } from './edit-rulers.js?v=stage-1-47b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44c';
 import { readLineFromPage } from './line-reader.js?v=stage-1-44';
-import { drawMark } from './mark-draw.js?v=stage-1-48';
+import { drawMark } from './mark-draw.js?v=stage-1-50';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-48';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-48';
-import { removeTextInRegions, textRemains, removeImagesInRegions } from './text-removal.js?v=stage-1-47b';
+import { alongText, clearBackground, isOriginal, lettersOf, liftText, measure, paragraphOf, regionsOf } from './text-lift.js?v=stage-1-50';
+import { removeTextInRegions, textRemains, removeImagesInRegions } from './text-removal.js?v=stage-1-50';
 import { readImages, imagePng } from './page-images.js?v=stage-1-47b';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-48';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-50';
 import { createRichEntry } from './rich-entry.js?v=stage-1-48';
 import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-48';
 import { icon } from './icons.js?v=stage-1-48';
@@ -440,13 +441,22 @@ async function output(list, options = {}) {
     target.setRotation(PDFLib.degrees(page.rotation));
     targets.push(target);
   }
+  // Stage 1.50: text moved without a change is written again with its own letters, read before the originals go.
+  const letters = new Map();
+  const letterFonts = new Map();
+  for (const [index, page] of list.entries()) {
+    for (const mark of page.marks) {
+      if (!isOriginal(mark)) continue;
+      try { letters.set(mark, await lettersOf(PDFLib, document, targets[index], mark.moved, letterFonts)); } catch { /* its picture is used */ }
+    }
+  }
   // Remove the original text that "Replace" covered, then check with a text reader that it is really gone.
   const regionsByPage = new Map();
   if (options.removal) {
     const fontCache = new Map();
     for (const [index, page] of list.entries()) {
-      const regions = page.marks.filter(mark => mark.removeText).map(mark => ({
-        x: mark.removeText.x, y: mark.removeText.y, width: mark.removeText.width, size: mark.removeText.size, angle: mark.removeText.rotation
+      const regions = page.marks.filter(mark => mark.removeText).flatMap(mark => mark.removeText).map(item => ({
+        x: item.x, y: item.y, width: item.width, size: item.size, angle: item.rotation
       }));
       if (!regions.length) continue;
       regionsByPage.set(index, regions);
@@ -500,7 +510,7 @@ async function output(list, options = {}) {
       }
       return blurSource;
     };
-    for (const mark of page.marks) await drawMark(document, target, mark, fonts, getBlurSource);
+    for (const mark of page.marks) await drawMark(document, target, mark, fonts, getBlurSource, letters.get(mark));
   }
   // Stage 1.46: links made in Edit PDF become real PDF links; "go to page" links follow their page.
   const outputRef = new Map(list.map((page, index) => [page.id, targets[index].ref]));
@@ -1561,6 +1571,8 @@ function pageRuns(page) {
   if (!cache.has(key)) cache.set(key, readRuns(page.source, page.index, page.rotation));
   return cache.get(key);
 }
+/** Lines of the page that were already replaced, moved or removed (a moved paragraph takes several lines). */
+const replacedText = page => new Set(page.marks.flatMap(mark => mark.fromAll || mark.from || []));
 const textTools = () => editTool === 'existing-text' || editTool === 'text';
 async function updateTextTargets() {
   textLayer.replaceChildren();
@@ -1575,7 +1587,7 @@ async function updateTextTargets() {
     const runs = await pageRuns(page);
     if (activePage() !== page || mode !== 'workspace' || !textTools()) return;
     textLayer.replaceChildren();
-    const replaced = new Set(page.marks.map(mark => mark.from).filter(Boolean));
+    const replaced = replacedText(page);
     for (const run of runs) {
       if (replaced.has(run.key)) continue;
       const control = button('', () => editRun(page, run));
@@ -2787,11 +2799,12 @@ if (refined) paper.addEventListener('dblclick', event => {
     let run;
     if (page.source) {
       try {
-        const replaced = new Set(page.marks.map(mark => mark.from).filter(Boolean));
+        const replaced = replacedText(page);
         run = runAt((await pageRuns(page)).filter(item => !replaced.has(item.key)), point);
       } catch { run = undefined; }
     }
     if (activePage() !== page || editTool !== 'select' || !inlineText.hidden) return;
+    clearPick();
     if (run) { editRun(page, run); return; }
     chooseEditTool('text');
     quickText = true;
@@ -3186,7 +3199,7 @@ function snapTargetsFor(page) {
       entry.texts = (runs || []).filter(run => run.text && run.width > 1).map(run => {
         const box = runBox(run, view, 0);
         const upright = Math.abs(((run.rotation || 0) % 360 + 360) % 360) < 0.5 && !page.rotation;
-        return { ...box, base: upright ? view.convertToViewportPoint(run.x, run.y)[1] : undefined };
+        return { ...box, key: run.key, base: upright ? view.convertToViewportPoint(run.x, run.y)[1] : undefined };
       });
       entry.across = lines?.across || [];
       entry.down = lines?.down || [];
@@ -3195,7 +3208,11 @@ function snapTargetsFor(page) {
     })().catch(() => { entry.texts = []; entry.across = []; entry.down = []; });
   }
   const entry = snapCache.get(key);
-  return entry.ready ? entry : null;
+  if (!entry.ready) return null;
+  // Stage 1.50: text that was moved or replaced no longer holds other objects (or itself) at its old place.
+  const gone = replacedText(page);
+  for (const run of textDrag?.runs || []) gone.add(run.key);
+  return gone.size ? { ...entry, texts: entry.texts.filter(text => !gone.has(text.key)) } : entry;
 }
 async function openFillText(left, top, rect, point) {
   const page = activePage();
@@ -3730,6 +3747,9 @@ function openLinkDialog(index, isNew) {
 // Save image, Copy and Delete. Moving, replacing or deleting covers the original and takes it out of the saved
 // file. Text already in the PDF gets a dashed outline with a reminder that a double-click edits it.
 const pictureCache = new Map();
+// Signing should never shift the words of a document by accident, so Sign PDF leaves its text in place.
+const canDragText = refined && !/sign-pdf/.test(location.pathname);
+let textDrag;
 const runsReady = new Map();
 function pageKey(page) { return page.source ? page.source.number + ':' + page.index : ''; }
 function picturesFor(page) {
@@ -3777,7 +3797,7 @@ pickBar.className = 'pdf-pick-bar';
 pickBar.hidden = true;
 pickLayer.append(hoverBox, pickedBox);
 paperFrame.append(pickBar);
-let picked = null; // { pageId, item }
+let picked = null; // a picture { pageId, item, sheet } or text { pageId, runs, paragraph }
 const PICK_ACTIONS = [
   ['move', 'Move & resize', '<path d="M12 3v18M3 12h18M12 3 9.5 5.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/>'],
   ['replace', 'Replace', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 16 4-4 3 3 2-2 3 3"/><circle cx="9" cy="9" r="1.5"/>'],
@@ -3796,6 +3816,29 @@ for (const [name, label, path] of PICK_ACTIONS) {
   action.onclick = event => { event.stopPropagation(); void pictureAction(name); };
   pickBar.append(action);
 }
+const textBar = document.createElement('div');
+textBar.className = 'pdf-pick-bar pdf-text-bar';
+textBar.hidden = true;
+textBar.setAttribute('role', 'toolbar');
+textBar.setAttribute('aria-label', 'Text from the PDF');
+for (const [name, label, path] of [
+  ['move', 'Move', PICK_ACTIONS[0][2]],
+  ['edit', 'Edit words', '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>'],
+  ['paragraph', 'Whole paragraph', '<path d="M4 6h16M4 10h16M4 14h16M4 18h10"/>'],
+  PICK_ACTIONS[3], PICK_ACTIONS[4]
+]) {
+  const action = document.createElement('button');
+  action.type = 'button';
+  action.dataset.pick = name;
+  action.dataset.tip = label;
+  action.title = label;
+  action.setAttribute('aria-label', label);
+  action.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
+  if (name === 'delete') action.classList.add('danger');
+  action.onclick = event => { event.stopPropagation(); void textAction(name); };
+  textBar.append(action);
+}
+paperFrame.append(textBar);
 const replacePicker = document.createElement('input');
 replacePicker.type = 'file';
 replacePicker.accept = 'image/png,image/jpeg';
@@ -3831,23 +3874,29 @@ function clearPick() {
   picked = null;
   pickedBox.hidden = true;
   pickBar.hidden = true;
+  textBar.hidden = true;
 }
 function showPick() {
   const page = activePage();
   if (!picked || !page || page.id !== picked.pageId || !viewport) { clearPick(); return; }
-  const box = screenBox(picked.item);
+  const words = picked.runs;
+  const box = words ? runsBox(words) : screenBox(picked.item);
+  const bar = words ? textBar : pickBar;
   placeBox(pickedBox, box);
   pickedBox.hidden = false;
-  pickBar.hidden = false;
-  const width = pickBar.offsetWidth || 200;
+  pickedTag.textContent = !words ? 'Picture from the PDF' : words.length > 1 ? 'Paragraph from the PDF' : 'Text from the PDF';
+  pickBar.hidden = Boolean(words);
+  textBar.hidden = !words;
+  if (words) textBar.querySelector('[data-pick="paragraph"]').hidden = words.length > 1 || picked.paragraph.length < 2;
+  const width = bar.offsetWidth || 200;
   const left = Math.min(Math.max(0, box.right + 10), paper.clientWidth - width);
   const below = left < box.right && box.right + 10 + width > paper.clientWidth;
-  Object.assign(pickBar.style, below
-    ? { left: Math.max(0, Math.min(box.left, paper.clientWidth - width)) + 'px', top: (box.top > 48 ? box.top - 44 : box.bottom + 8) + 'px' }
+  Object.assign(bar.style, below
+    ? { left: Math.max(0, Math.min(box.left, paper.clientWidth - width)) + 'px', top: (box.top > (words ? 72 : 48) ? box.top - (words ? 68 : 44) : box.bottom + 8) + 'px' }
     : { left: left + 'px', top: Math.max(0, (box.top + box.bottom) / 2 - 18) + 'px' });
 }
 paper.addEventListener('pointermove', event => {
-  if (!canPick() || sketch) { hoverBox.hidden = true; return; }
+  if (!canPick() || sketch || textDrag) { hoverBox.hidden = true; return; }
   const page = activePage();
   if (!page) return;
   const at = pointOnPage(event);
@@ -3862,18 +3911,21 @@ paper.addEventListener('pointermove', event => {
   }
   paper.style.cursor = '';
   const runs = runsFor(page);
+  const gone = replacedText(page);
   const run = !picture && runs?.find(item => {
+    if (gone.has(item.key)) return false;
     const box = runBox(item, viewport, 1);
     const k = viewport.width / paper.clientWidth;
     return at.x * k >= box.left && at.x * k <= box.right && at.y * k >= box.top && at.y * k <= box.bottom;
   });
-  if (run && !page.marks.some(mark => mark.from === run.key)) {
+  if (run && !replacedText(page).has(run.key)) {
     const k = paper.clientWidth / viewport.width;
     const box = runBox(run, viewport, 1);
     placeBox(hoverBox, { left: box.left * k, top: box.top * k, right: box.right * k, bottom: box.bottom * k });
     hoverBox.className = 'pdf-pick-hover text';
-    hoverTag.textContent = 'Text from the PDF · double-click to edit';
-    hoverBox.hidden = false;
+    hoverTag.textContent = canDragText ? 'Text from the PDF · drag to move · double-click to edit' : 'Text from the PDF · double-click to edit';
+    hoverBox.hidden = Boolean(picked?.runs?.includes(run));
+    if (canDragText) paper.style.cursor = 'move';
     return;
   }
   hoverBox.hidden = true;
@@ -3883,7 +3935,7 @@ function pickPictureAt(event) {
   if (!canPick()) { clearPick(); return; }
   const page = activePage();
   const picture = page && pictureAt(page, pointOnPage(event).pdf);
-  if (!picture) { clearPick(); return; }
+  if (!picture) { if (!pickTextAt(event)) clearPick(); return; }
   picked = { pageId: page.id, item: picture.item, sheet: picture.sheet };
   hoverBox.hidden = true;
   showPick();
@@ -3903,8 +3955,201 @@ paper.addEventListener('dblclick', event => {
 document.addEventListener('keydown', event => {
   if (!picked || event.defaultPrevented || event.target.closest('input, textarea, select, [contenteditable], dialog')) return;
   if (event.key === 'Escape') { clearPick(); return; }
-  if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); void pictureAction('delete'); }
+  if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); void (picked.runs ? textAction('delete') : pictureAction('delete')); }
 });
+
+// ---- Stage 1.50: move text that is already in the PDF, without editing it ---------------------------------
+// Drag a line straight away, or click it for a small bar: Move, Edit, Whole paragraph, Copy, Delete. On a touch
+// screen a drag scrolls the page, so there the bar is the way in.
+/** Screen box around lines of the page. */
+function runsBox(runs) {
+  const k = paper.clientWidth / viewport.width;
+  const boxes = runs.map(run => runBox(run, viewport, 1));
+  return { left: Math.min(...boxes.map(b => b.left)) * k, top: Math.min(...boxes.map(b => b.top)) * k,
+    right: Math.max(...boxes.map(b => b.right)) * k, bottom: Math.max(...boxes.map(b => b.bottom)) * k };
+}
+function freeRuns(page) {
+  const gone = replacedText(page);
+  return (runsFor(page) || []).filter(run => !gone.has(run.key));
+}
+function textAt(page, at) {
+  const k = viewport.width / paper.clientWidth;
+  return freeRuns(page).find(run => {
+    const box = runBox(run, viewport, 1);
+    return at.x * k >= box.left && at.x * k <= box.right && at.y * k >= box.top && at.y * k <= box.bottom;
+  });
+}
+function pickTextAt(event) {
+  const page = canDragText && activePage();
+  const run = page && textAt(page, pointOnPage(event));
+  if (!run) return false;
+  picked = { pageId: page.id, runs: [run], paragraph: paragraphOf(freeRuns(page), run) };
+  hoverBox.hidden = true;
+  showPick();
+  $('editor-hint').textContent = 'Text picked. Drag it to move it, or use the small bar. Double-click to edit the words.';
+  return true;
+}
+async function textAction(name) {
+  if (!picked?.runs || busy) return;
+  const page = activePage();
+  if (!page || page.id !== picked.pageId) { clearPick(); return; }
+  const { runs, paragraph } = picked;
+  if (name === 'paragraph') {
+    picked = { ...picked, runs: paragraph };
+    showPick();
+    $('editor-hint').textContent = 'The whole paragraph is picked. Drag it to move it, or use the small bar.';
+    return;
+  }
+  if (name === 'edit' && runs.length === 1) { clearPick(); editRun(page, runs[0]); return; }
+  await task(() => liftRuns(page, runs, { copy: name === 'copy', remove: name === 'delete' }));
+  if (name === 'edit') editAddedText(selectedObject);
+}
+/** The text object a line or paragraph becomes, still in its old place. */
+function markForRuns(page, runs) {
+  const place = measure(runs), first = runs[0];
+  return { type: 'text', x: place.x, y: place.y, size: Math.round(first.size * 10) / 10, rotation: page.rotation,
+    color: sampleColors(paper, viewport, first).ink, text: runs.map(run => run.text || ' ').join('\n'),
+    fontFamily: first.family, fontStyle: first.style };
+}
+/** Underlines and strike-through lines drawn with the text: they move along with it. */
+async function rulesFor(page, runs) {
+  const lines = await pageLines(page);
+  if (!lines) return [];
+  const view = await baseView(page), origin = measure(runs), found = [];
+  for (const line of lines.across) {
+    const [ax, ay] = view.convertToPdfPoint(line.from, line.y), [bx, by] = view.convertToPdfPoint(line.to, line.y);
+    const [from, v] = alongText(origin, origin.rotation, ax, ay), [to] = alongText(origin, origin.rotation, bx, by);
+    const owner = runs.find(run => {
+      const [u, up] = alongText(origin, origin.rotation, run.x, run.y);
+      return from >= u - 2 && to <= u + run.width + 2 && v - up <= 0.4 * run.size && v - up >= -0.21 * run.size;
+    });
+    if (!owner || to - from < 2) continue;
+    if (found.some(rule => Math.abs(rule.v - v) < 0.6 && Math.abs(rule.from - from) < 2)) continue;
+    const [px, py] = viewport.convertToViewportPoint((ax + bx) / 2, (ay + by) / 2);
+    const ink = paper.getContext('2d', { willReadFrequently: true }).getImageData(Math.round(px), Math.round(py), 1, 1).data;
+    found.push({ from, to, v, thick: Math.max(0.4, owner.size / 18), color: [ink[0] / 255, ink[1] / 255, ink[2] / 255] });
+  }
+  return found;
+}
+async function liftRuns(page, runs, { at, copy, remove } = {}) {
+  const current = pages.find(other => other.id === page.id);
+  if (!current) return;
+  const { bg } = sampleColors(paper, viewport, runs[0]);
+  const marks = [...current.marks];
+  const keys = runs.map(run => run.key);
+  const rules = await rulesFor(current, runs);
+  if (!copy) {
+    // The cover goes under everything else, so it never hides an object that was moved here earlier.
+    const place = measure(runs);
+    const cover = coverFor({ ...runs[0], x: place.x, y: place.y, width: place.width });
+    const radians = place.rotation * Math.PI / 180, drop = -place.last + (rules.length ? 0.12 * place.size : 0); // an underline is hidden in full
+    marks.unshift({ type: 'whiteout', x: cover.x + drop * Math.sin(radians), y: cover.y - drop * Math.cos(radians), width: cover.width,
+      size: cover.height + drop, rotation: place.rotation, color: bg, label: remove ? 'Removed text' : 'Moved text (old place)',
+      from: keys[0], fromAll: keys, removeText: regionsOf(runs) });
+  }
+  if (!remove) {
+    const mark = markForRuns(current, runs);
+    // Should the words be edited later, a full underline or strike-through carries on as normal text formatting.
+    if (runs.length === 1) for (const rule of rules) if (rule.to - rule.from > 0.8 * runs[0].width) mark[rule.v < 0 ? 'underline' : 'strike'] = true;
+    mark.moved = await liftText({ PDFLib, openPdf: pdfView, page: current.source.doc.getPage(current.index),
+      sheet: await current.source.pdf.getPage(current.index + 1), mark, runs, rules, bg, pageRotation: current.rotation });
+    if (at) [mark.x, mark.y] = at;
+    if (copy) {
+      const [x, y] = objectEditor.screen(mark.x, mark.y);
+      [mark.x, mark.y] = objectEditor.documentPoint(x + 12, y + 12);
+    } else Object.assign(mark, { from: keys[0], fromAll: keys });
+    marks.push(mark);
+  }
+  if (pages.find(other => other.id === page.id) !== current) return;
+  change(pages.map(other => other === current ? { ...current, marks } : other));
+  selectedObject = remove ? -1 : marks.length - 1;
+  objectPickAnchor = remove ? undefined : currentObjectKey(selectedObject);
+  objectPicks = objectPickAnchor ? new Set([objectPickAnchor]) : new Set();
+  clearPick();
+  await render();
+  if (!remove) focusAfterTask = $('object-layer').children[selectedObject];
+  $('editor-hint').textContent = remove ? 'Text deleted. It is taken out of the saved PDF. Use Undo to bring it back.'
+    : copy ? 'Copy added. Drag it into place.'
+    : at ? 'Text moved, with its own font and colour. Drag it again or use the arrow keys for small steps.'
+    : 'Ready to move. Drag the text, or use the arrow keys for small steps. It keeps its own font and colour.';
+}
+function startTextDrag(drag) {
+  const page = activePage();
+  drag.mark = markForRuns(page, drag.runs);
+  drag.from = objectEditor.screen(drag.mark.x, drag.mark.y);
+  // While dragging, the words are copied from the page on screen; the real letters are lifted on release.
+  const place = measure(drag.runs);
+  Object.assign(drag.mark, { moved: { look: '', size: drag.mark.size, width: place.width, height: place.height }, textWidth: place.width });
+  const box = runsBox(drag.runs), k = paper.width / paper.clientWidth;
+  const { bg } = sampleColors(paper, viewport, drag.runs[0]);
+  drag.patch = document.createElement('div');
+  drag.patch.className = 'text-drag-patch';
+  drag.patch.style.background = 'rgb(' + bg.map(value => Math.round(value * 255)).join(',') + ')';
+  placeBox(drag.patch, box);
+  drag.ghost = document.createElement('canvas');
+  drag.ghost.className = 'text-drag-ghost';
+  drag.ghost.width = Math.max(1, Math.round((box.right - box.left) * k));
+  drag.ghost.height = Math.max(1, Math.round((box.bottom - box.top) * k));
+  drag.ghost.getContext('2d', { willReadFrequently: true }).drawImage(paper, -Math.round(box.left * k), -Math.round(box.top * k));
+  clearBackground(drag.ghost, bg);
+  placeBox(drag.ghost, box);
+  pickLayer.append(drag.patch, drag.ghost);
+  clearPick();
+  hoverBox.hidden = true;
+}
+function endTextDrag() {
+  textDrag?.patch?.remove();
+  textDrag?.ghost?.remove();
+  textDrag = undefined;
+  objectEditor.hideGuides();
+}
+if (canDragText) {
+  paper.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || event.pointerType === 'touch' || textDrag || !canPick()) return;
+    const page = activePage();
+    if (!page?.source) return;
+    const at = pointOnPage(event);
+    if (pictureAt(page, at.pdf)) return;
+    const run = textAt(page, at);
+    if (!run) return;
+    // Any line of a picked paragraph drags the whole paragraph.
+    const runs = picked?.runs?.includes(run) && picked.pageId === page.id ? picked.runs : [run];
+    textDrag = { id: event.pointerId, page, runs, x: event.clientX, y: event.clientY };
+    paper.setPointerCapture(event.pointerId);
+  });
+  paper.addEventListener('pointermove', event => {
+    const drag = textDrag;
+    if (!drag || drag.done || event.pointerId !== drag.id) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!drag.ghost) {
+      if (Math.hypot(dx, dy) < 4) return;
+      if (activePage() !== drag.page) { endTextDrag(); return; }
+      if (selectedObject !== -1) objectEditor.select(-1);
+      startTextDrag(drag);
+    }
+    [drag.mark.x, drag.mark.y] = objectEditor.documentPoint(drag.from[0] + dx, drag.from[1] + dy);
+    objectEditor.guideMark(drag.mark, event.altKey);
+    const [x, y] = objectEditor.screen(drag.mark.x, drag.mark.y);
+    drag.ghost.style.transform = 'translate(' + (x - drag.from[0]) + 'px,' + (y - drag.from[1]) + 'px)';
+  });
+  paper.addEventListener('pointerup', event => {
+    const drag = textDrag;
+    if (!drag || drag.done || event.pointerId !== drag.id) return;
+    if (!drag.ghost) { endTextDrag(); return; }
+    drag.done = true;
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 60);
+    objectEditor.hideGuides();
+    void task(() => liftRuns(drag.page, drag.runs, { at: [drag.mark.x, drag.mark.y] })).finally(endTextDrag);
+  });
+  paper.addEventListener('pointercancel', () => { if (textDrag && !textDrag.done) endTextDrag(); });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !textDrag?.ghost || textDrag.done) return;
+    event.preventDefault();
+    endTextDrag();
+    suppressClick = true;
+  }, true);
+}
 /** The page-space box as an editor mark position: bottom-left corner as seen on screen, size in points. */
 function markPlace(page, item) {
   const corners = [[item.left, item.bottom], [item.right, item.bottom], [item.left, item.top], [item.right, item.top]]
@@ -3936,7 +4181,7 @@ function backgroundAround(item) {
 async function pictureAction(name) {
   if (!picked || busy) return;
   const page = activePage();
-  if (!page || page.id !== picked.pageId) { clearPick(); return; }
+  if (!page || page.id !== picked.pageId || picked.runs) { clearPick(); return; }
   const { item, sheet } = picked;
   if (name === 'save') {
     try {
@@ -4047,6 +4292,8 @@ async function repeatMark(index, choice, rangeText) {
     const copy = { ...mark, x: px, y: py, repeat: group, locked: false, rotation: mark.rotation + (item.rotation - page.rotation) };
     delete copy.from; // a copy never replaces text on its own page
     delete copy.removeText;
+    delete copy.fromAll;
+    delete copy.moved; // the other page lacks these letters, so the copy uses the matching font
     next.push({ ...item, marks: [...kept, copy] });
     placed++;
   }
@@ -4281,7 +4528,8 @@ if (document.body.hasAttribute('data-editor-clipboard')) {
       let mark;
       if (payload.kind === 'object') {
         const source = payload.value;
-        const { from, removeText, ...editable } = source.mark;
+        const { from, fromAll, removeText, moved, ...editable } = source.mark;
+        if (moved && source.pageId === page.id) editable.moved = moved;
         mark = { ...editable, locked: false, rotation: editable.rotation + page.rotation - source.pageRotation };
         if (source.pageId === page.id) {
           const [x, y] = viewport.convertToViewportPoint(mark.x, mark.y);
