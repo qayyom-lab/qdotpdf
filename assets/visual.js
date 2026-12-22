@@ -1,6 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-50b';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-50c';
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-48';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=3';
@@ -9,17 +9,17 @@ import { createRulers } from './edit-rulers.js?v=stage-1-47b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44c';
 import { readLineFromPage } from './line-reader.js?v=stage-1-44';
-import { drawMark } from './mark-draw.js?v=stage-1-50b';
+import { drawMark } from './mark-draw.js?v=stage-1-50c';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-48';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-48';
-import { alongText, clearBackground, inOrder, isOriginal, lettersOf, liftText, measure, paragraphOf, regionsOf } from './text-lift.js?v=stage-1-50b';
-import { removeTextInRegions, textRemains, removeImagesInRegions } from './text-removal.js?v=stage-1-50b';
+import { alongText, clearBackground, inOrder, isOriginal, lettersOf, liftText, measure, paragraphOf, regionsOf } from './text-lift.js?v=stage-1-50c';
+import { removeTextInRegions, textRemains, removeImagesInRegions } from './text-removal.js?v=stage-1-50c';
 import { readImages, imagePng } from './page-images.js?v=stage-1-47b';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-50b';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-50c';
 import { createRichEntry } from './rich-entry.js?v=stage-1-48';
 import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-48';
 import { icon } from './icons.js?v=stage-1-48';
@@ -3834,7 +3834,7 @@ for (const [name, label, path] of [
   action.title = label;
   action.setAttribute('aria-label', label);
   action.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg>';
-  if (name === 'paragraph') { action.classList.add('worded'); action.append('Whole paragraph'); }
+  if (name === 'paragraph') action.classList.add('tinted');
   if (name === 'delete') action.classList.add('danger');
   action.onclick = event => { event.stopPropagation(); void textAction(name); };
   textBar.append(action);
@@ -3876,23 +3876,31 @@ function clearPick() {
   pickedBox.hidden = true;
   pickBar.hidden = true;
   textBar.hidden = true;
-  showEachLine([]);
+  showEachBox([]);
 }
 function showPick() {
   const page = activePage();
   if (!picked || !page || page.id !== picked.pageId || !viewport) { clearPick(); return; }
-  const words = picked.runs;
-  const box = words ? runsBox(words) : screenBox(picked.item);
+  const words = picked.runs, marks = picked.marks || [];
+  if (marks.some(mark => !page.marks.includes(mark))) { clearPick(); return; } // undone or changed meanwhile
   const bar = words ? textBar : pickBar;
-  // Lines picked one by one each get their own outline: lines in between that are not picked stay put.
-  const single = words && !picked.whole && words.length > 1;
-  placeBox(pickedBox, single ? runsBox([words[0]]) : box);
-  showEachLine(single ? words.slice(1) : []);
+  // Things picked one by one each get their own outline: lines in between that are not picked stay put.
+  const boxes = !words ? [screenBox(picked.item)] : [...(picked.whole ? [runsBox(words)] : words.map(run => runsBox([run]))), ...marks.map(mark => markBox(page, mark))];
+  const box = { left: Math.min(...boxes.map(b => b.left)), top: Math.min(...boxes.map(b => b.top)),
+    right: Math.max(...boxes.map(b => b.right)), bottom: Math.max(...boxes.map(b => b.bottom)) };
+  placeBox(pickedBox, boxes[0]);
+  showEachBox(boxes.slice(1));
   pickedBox.hidden = false;
-  pickedTag.textContent = !words ? 'Picture from the PDF' : picked.whole ? 'Paragraph from the PDF' : words.length > 1 ? words.length + ' lines picked' : 'Text from the PDF';
+  const count = words ? words.length + marks.length : 1;
+  pickedTag.textContent = !words ? 'Picture from the PDF' : marks.length ? count + (count > 1 ? ' items picked' : ' item picked')
+    : picked.whole ? 'Paragraph from the PDF' : count > 1 ? count + ' lines picked' : 'Text from the PDF';
   pickBar.hidden = Boolean(words);
   textBar.hidden = !words;
-  if (words) textBar.querySelector('[data-pick="paragraph"]').hidden = words.length > 1 || picked.paragraph.length < 2;
+  if (words) for (const action of textBar.children) {
+    const name = action.dataset.pick;
+    // With other objects in the pick, everything is moved by dragging; only Delete makes sense for all of them.
+    action.hidden = name === 'paragraph' ? count > 1 || picked.paragraph.length < 2 : name !== 'delete' && (marks.length > 0 || (name === 'edit' && blocksOf(words).length > 1));
+  }
   const width = bar.offsetWidth || 200;
   const left = Math.min(Math.max(0, box.right + 10), paper.clientWidth - width);
   const below = left < box.right && box.right + 10 + width > paper.clientWidth;
@@ -3988,27 +3996,68 @@ function pickTextAt(event) {
   const page = canDragText && activePage();
   const run = page && textAt(page, pointOnPage(event));
   if (!run) return false;
-  if ((event.shiftKey || event.ctrlKey || event.metaKey) && picked?.runs && picked.pageId === page.id) {
-    // Shift+click adds a line to the pick, or takes it out again.
-    const runs = picked.runs.includes(run) ? picked.runs.filter(item => item !== run) : inOrder([...picked.runs, run]);
-    if (!runs.length) return false;
-    picked = { pageId: page.id, runs, paragraph: paragraphOf(freeRuns(page), runs[0]) };
-    hoverBox.hidden = true;
-    showPick();
-    $('editor-hint').textContent = runs.length > 1 ? runs.length + ' lines picked. Drag any of them to move them together.' : 'One line picked.';
+  if (event.shiftKey || event.ctrlKey || event.metaKey) {
+    // Ctrl+click adds a line to the pick, or takes it out again.
+    const { runs, marks } = pickSoFar(page);
+    setPick(page, runs.includes(run) ? runs.filter(item => item !== run) : [...runs, run], marks);
     return true;
   }
   picked = { pageId: page.id, runs: [run], paragraph: paragraphOf(freeRuns(page), run) };
   hoverBox.hidden = true;
   showPick();
-  $('editor-hint').textContent = 'Text picked. Drag it to move it, or use the small bar. Shift+click adds more lines. Double-click to edit the words.';
+  $('editor-hint').textContent = 'Text picked. Drag it to move it, or use the small bar. Ctrl+click adds more. Double-click to edit the words.';
   return true;
+}
+/** What is picked on this page now; a selected object counts, so Ctrl+click can add to it. */
+function pickSoFar(page) {
+  if (picked?.runs && picked.pageId === page.id) return { runs: picked.runs, marks: picked.marks || [] };
+  const mark = page.marks[selectedObject];
+  return { runs: [], marks: mark && canGroup(mark) ? [mark] : [] };
+}
+const canGroup = mark => !mark.locked && !mark.removeText && !mark.removeImage;
+function setPick(page, runs, marks = []) {
+  if (!runs.length && !marks.length) { clearPick(); return; }
+  if (selectedObject !== -1) objectEditor.select(-1);
+  runs = runs.length ? inOrder(runs) : runs;
+  const paragraph = runs.length ? paragraphOf(freeRuns(page), runs[0]) : [];
+  const whole = !marks.length && runs.length > 1 && runs.length === paragraph.length && paragraph.every(run => runs.includes(run));
+  picked = { pageId: page.id, runs, marks, paragraph, whole };
+  hoverBox.hidden = true;
+  showPick();
+  const count = runs.length + marks.length;
+  $('editor-hint').textContent = count > 1 ? count + ' picked. Drag any of them to move them together. Ctrl+click adds or removes one.'
+    : 'One picked. Ctrl+click adds more.';
+}
+/** Screen box of an object that was added to the page. */
+function markBox(page, mark) {
+  const item = $('object-layer').children[page.marks.indexOf(mark)];
+  const box = item.getBoundingClientRect(), sheet = paper.getBoundingClientRect();
+  return { left: box.left - sheet.left, top: box.top - sheet.top, right: box.right - sheet.left, bottom: box.bottom - sheet.top };
+}
+/** Moves objects by a distance on screen (pixels). */
+function shifted(marks, group, [dx, dy]) {
+  return marks.map(mark => {
+    if (!group.includes(mark)) return mark;
+    const [x, y] = objectEditor.screen(mark.x, mark.y);
+    const [px, py] = objectEditor.documentPoint(x + dx, y + dy);
+    return { ...mark, x: px, y: py };
+  });
+}
+/** Puts everything that is picked in its new place, as one step for Undo, and keeps it picked. */
+async function dropGroup(page, { runs, marks }, by) {
+  if (runs.length) { await liftRuns(page, runs, { group: marks, by }); return; }
+  const current = pages.find(other => other.id === page.id);
+  if (!current) return;
+  const next = { ...current, marks: shifted(current.marks, marks, by) };
+  change(pages.map(other => other === current ? next : other));
+  await render();
+  setPick(next, [], next.marks.filter((_, i) => marks.includes(current.marks[i])));
 }
 async function textAction(name) {
   if (!picked?.runs || busy) return;
   const page = activePage();
   if (!page || page.id !== picked.pageId) { clearPick(); return; }
-  const { runs, paragraph, whole } = picked;
+  const { runs, paragraph } = picked;
   if (name === 'paragraph') {
     picked = { ...picked, runs: paragraph, whole: true };
     showPick();
@@ -4016,17 +4065,27 @@ async function textAction(name) {
     return;
   }
   if (name === 'edit' && runs.length === 1) { clearPick(); editRun(page, runs[0]); return; }
-  await task(() => liftRuns(page, runs, { whole, copy: name === 'copy', remove: name === 'delete' }));
+  const group = picked.marks || [];
+  if (name === 'delete' && !runs.length) {
+    await task(async () => {
+      change(pages.map(other => other === page ? { ...page, marks: page.marks.filter(mark => !group.includes(mark)) } : other));
+      clearPick();
+      await render();
+      $('editor-hint').textContent = 'Deleted. Use Undo to bring it back.';
+    });
+    return;
+  }
+  await task(() => liftRuns(page, runs, { group, copy: name === 'copy', remove: name === 'delete' }));
   if (name === 'edit') editAddedText(selectedObject);
 }
 const sameRow = (a, b) => Math.abs(alongText(a, a.rotation, b.x, b.y)[1]) < 0.3 * Math.max(a.size, b.size);
-/** Outlines for the second and further lines of a pick. */
-function showEachLine(runs) {
+/** Outlines for the second and further things in a pick. */
+function showEachBox(boxes) {
   for (const box of pickLayer.querySelectorAll('.each-line')) box.remove();
-  for (const run of runs) {
+  for (const place of boxes) {
     const box = document.createElement('div');
     box.className = 'pdf-pick-selected each-line';
-    placeBox(box, runsBox([run]));
+    placeBox(box, place);
     pickLayer.append(box);
   }
 }
@@ -4057,55 +4116,79 @@ async function rulesFor(page, runs) {
   }
   return found;
 }
-async function liftRuns(page, runs, { at, copy, remove, whole } = {}) {
+/** Picked lines as separate blocks: lines that follow each other in a paragraph stay together. */
+function blocksOf(runs) {
+  const left = [...runs], blocks = [];
+  while (left.length) {
+    const block = paragraphOf(left, left[0]);
+    blocks.push(block);
+    for (const run of block) left.splice(left.indexOf(run), 1);
+  }
+  return blocks;
+}
+/** Lifts text off the page: by moves it (pixels on screen), copy leaves the original, remove only takes it out. */
+async function liftRuns(page, runs, { by, copy, remove, group = [] } = {}) {
   const current = pages.find(other => other.id === page.id);
   if (!current) return;
-  const { bg } = sampleColors(paper, viewport, runs[0]);
-  const marks = [...current.marks];
-  const keys = runs.map(run => run.key);
-  const rules = await rulesFor(current, runs);
-  if (!copy) {
-    // The cover goes under everything else, so it never hides an object that was moved here earlier.
-    // A paragraph has one cover; lines picked one by one have their own, so lines between them stay visible.
-    for (const group of whole ? [runs] : runs.map(run => [run])) {
-      const place = measure(group);
-      const cover = coverFor({ ...group[0], x: place.x, y: place.y, width: place.width, size: place.tall });
+  // Objects picked together with the text move, or go, with it.
+  const moving = by ? shifted(current.marks, group, by) : current.marks;
+  const marks = remove ? moving.filter(mark => !group.includes(mark)) : [...moving];
+  const partners = by ? moving.filter((_, i) => group.includes(current.marks[i])) : [];
+  const lifted = [];
+  for (const block of blocksOf(runs)) {
+    const { bg } = sampleColors(paper, viewport, block[0]);
+    const keys = block.map(run => run.key);
+    const rules = await rulesFor(current, block);
+    if (!copy) {
+      // The cover goes under everything else, so it never hides an object that was moved here earlier.
+      const place = measure(block);
+      const cover = coverFor({ ...block[0], x: place.x, y: place.y, width: place.width, size: place.tall });
       const radians = place.rotation * Math.PI / 180;
       const drop = -place.last + (rules.length ? 0.12 * place.tall : 0); // an underline is hidden in full
       marks.unshift({ type: 'whiteout', x: cover.x + drop * Math.sin(radians), y: cover.y - drop * Math.cos(radians), width: cover.width,
-        size: cover.height + drop, rotation: place.rotation, color: whole ? bg : sampleColors(paper, viewport, group[0]).bg,
-        label: remove ? 'Removed text' : 'Moved text (old place)',
-        from: group[0].key, fromAll: group.map(run => run.key), removeText: regionsOf(group) });
+        size: cover.height + drop, rotation: place.rotation, color: bg, label: remove ? 'Removed text' : 'Moved text (old place)',
+        from: keys[0], fromAll: keys, removeText: regionsOf(block) });
     }
-  }
-  if (!remove) {
-    const mark = markForRuns(current, runs);
+    if (remove) continue;
+    const mark = markForRuns(current, block);
     // Should the words be edited later, a full underline or strike-through carries on as normal text formatting.
-    if (runs.length === 1) for (const rule of rules) if (rule.to - rule.from > 0.8 * runs[0].width) mark[rule.v < 0 ? 'underline' : 'strike'] = true;
+    if (block.length === 1) for (const rule of rules) if (rule.to - rule.from > 0.8 * block[0].width) mark[rule.v < 0 ? 'underline' : 'strike'] = true;
     mark.moved = await liftText({ PDFLib, openPdf: pdfView, page: current.source.doc.getPage(current.index),
-      sheet: await current.source.pdf.getPage(current.index + 1), mark, runs, rules, bg, pageRotation: current.rotation });
-    if (at) [mark.x, mark.y] = at;
-    if (copy) {
-      const [x, y] = objectEditor.screen(mark.x, mark.y);
-      [mark.x, mark.y] = objectEditor.documentPoint(x + 12, y + 12);
-    } else Object.assign(mark, { from: keys[0], fromAll: keys });
-    marks.push(mark);
+      sheet: await current.source.pdf.getPage(current.index + 1), mark, runs: block, rules, bg, pageRotation: current.rotation });
+    const [dx, dy] = by || (copy ? [12, 12] : [0, 0]);
+    const [x, y] = objectEditor.screen(mark.x, mark.y);
+    if (dx || dy) [mark.x, mark.y] = objectEditor.documentPoint(x + dx, y + dy);
+    if (!copy) Object.assign(mark, { from: keys[0], fromAll: keys });
+    lifted.push(mark);
   }
+  marks.push(...lifted);
   if (pages.find(other => other.id === page.id) !== current) return;
-  change(pages.map(other => other === current ? { ...current, marks } : other));
-  selectedObject = remove ? -1 : marks.length - 1;
-  objectPickAnchor = remove ? undefined : currentObjectKey(selectedObject);
+  const next = { ...current, marks };
+  change(pages.map(other => other === current ? next : other));
+  const several = partners.length + lifted.length > 1;
+  selectedObject = remove || several ? -1 : marks.length - 1;
+  objectPickAnchor = selectedObject === -1 ? undefined : currentObjectKey(selectedObject);
   objectPicks = objectPickAnchor ? new Set([objectPickAnchor]) : new Set();
   clearPick();
   await render();
+  if (several) { setPick(next, [], [...partners, ...lifted]); return; }
   if (!remove) focusAfterTask = $('object-layer').children[selectedObject];
   $('editor-hint').textContent = remove ? 'Text deleted. It is taken out of the saved PDF. Use Undo to bring it back.'
     : copy ? 'Copy added. Drag it into place.'
-    : at ? 'Text moved, with its own font and colour. Drag it again or use the arrow keys for small steps.'
+    : by ? 'Text moved, with its own font and colour. Drag it again or use the arrow keys for small steps.'
     : 'Ready to move. Drag the text, or use the arrow keys for small steps. It keeps its own font and colour.';
 }
 function startTextDrag(drag) {
   const page = activePage();
+  drag.live = true;
+  drag.items = drag.marks.map(mark => $('object-layer').children[page.marks.indexOf(mark)]);
+  hoverBox.hidden = true;
+  if (!drag.runs.length) {
+    drag.mark = { ...(drag.grabbed || drag.marks[0]) };
+    drag.from = objectEditor.screen(drag.mark.x, drag.mark.y);
+    clearPick();
+    return;
+  }
   drag.mark = markForRuns(page, drag.runs);
   drag.from = objectEditor.screen(drag.mark.x, drag.mark.y);
   // While dragging, the words are copied from the page on screen; the real letters are lifted on release.
@@ -4113,7 +4196,7 @@ function startTextDrag(drag) {
   Object.assign(drag.mark, { moved: { look: '', size: drag.mark.size, width: place.width, height: place.height }, textWidth: place.width });
   const box = runsBox(drag.runs), k = paper.width / paper.clientWidth;
   const { bg } = sampleColors(paper, viewport, drag.runs[0]);
-  drag.patches = (drag.whole ? [drag.runs] : drag.runs.map(run => [run])).map(group => {
+  drag.patches = blocksOf(drag.runs).map(group => {
     const patch = document.createElement('div');
     patch.className = 'text-drag-patch';
     patch.style.background = 'rgb(' + sampleColors(paper, viewport, group[0]).bg.map(value => Math.round(value * 255)).join(',') + ')';
@@ -4135,60 +4218,139 @@ function startTextDrag(drag) {
   placeBox(drag.ghost, box);
   pickLayer.append(...drag.patches, drag.ghost);
   clearPick();
-  hoverBox.hidden = true;
 }
 function endTextDrag() {
+  for (const item of textDrag?.items || []) item.style.translate = '';
+  textDrag?.frame?.remove();
   for (const patch of textDrag?.patches || []) patch.remove();
   textDrag?.ghost?.remove();
   textDrag = undefined;
   objectEditor.hideGuides();
 }
-if (canDragText) {
-  paper.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || event.pointerType === 'touch' || event.shiftKey || event.ctrlKey || event.metaKey || textDrag || !canPick()) return;
-    const page = activePage();
-    if (!page?.source) return;
-    const at = pointOnPage(event);
-    if (pictureAt(page, at.pdf)) return;
-    const run = textAt(page, at);
-    if (!run) return;
-    // Any line of a picked paragraph drags the whole paragraph.
-    const mine = picked?.runs?.includes(run) && picked.pageId === page.id;
-    textDrag = { id: event.pointerId, page, runs: mine ? picked.runs : [run], whole: mine && picked.whole, x: event.clientX, y: event.clientY };
-    paper.setPointerCapture(event.pointerId);
+/** Everything the selection box touches: text lines by their middle, added objects by their centre. */
+function insideFrame(page, frame) {
+  const runs = freeRuns(page).filter(run => {
+    const box = runsBox([run]), middle = (box.top + box.bottom) / 2;
+    return middle >= frame.top && middle <= frame.bottom && box.right > frame.left && box.left < frame.right;
   });
+  const marks = page.marks.filter(canGroup).filter(mark => {
+    const box = markBox(page, mark), x = (box.left + box.right) / 2, y = (box.top + box.bottom) / 2;
+    return x >= frame.left && x <= frame.right && y >= frame.top && y <= frame.bottom;
+  });
+  return { runs, marks };
+}
+if (canDragText) {
+  const adding = event => event.shiftKey || event.ctrlKey || event.metaKey;
+  const grab = (event, more) => {
+    textDrag = { id: event.pointerId, page: activePage(), x: event.clientX, y: event.clientY, runs: [], marks: [], ...more };
+    paper.setPointerCapture(event.pointerId);
+  };
+  paper.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || event.pointerType === 'touch' || textDrag || !canPick()) return;
+    const page = activePage();
+    if (!page) return;
+    const at = pointOnPage(event);
+    const run = !adding(event) && !pictureAt(page, at.pdf) && textAt(page, at);
+    if (run) {
+      // Any line of a pick drags everything that is picked.
+      const mine = picked?.runs?.includes(run) && picked.pageId === page.id;
+      grab(event, mine ? { runs: picked.runs, marks: picked.marks || [] } : { runs: [run] });
+    } else if (adding(event) || !pictureAt(page, at.pdf)) {
+      // Stage 1.50c: a drag from an empty spot draws a selection box, as in PowerPoint.
+      grab(event, { box: true, start: [at.x, at.y], keep: adding(event) ? pickSoFar(page) : { runs: [], marks: [] } });
+    }
+  });
+  // Objects that are part of a pick move with it; Ctrl+click adds one or takes it out.
+  const layer = $('object-layer');
+  const objectUnder = event => {
+    const item = event.target.closest('.edit-object');
+    return item && canPick() ? activePage()?.marks[[...layer.children].indexOf(item)] : undefined;
+  };
+  const inPick = mark => Boolean(mark && picked?.runs && picked.pageId === active && picked.marks?.includes(mark));
+  layer.addEventListener('pointerdown', event => {
+    const mark = event.button === 0 && event.pointerType !== 'touch' && !textDrag && !event.target.closest('[data-handle]') && objectUnder(event);
+    if (!mark) return;
+    if (adding(event)) {
+      event.stopPropagation();
+      if (!canGroup(mark)) return;
+      const page = activePage(), { runs, marks } = pickSoFar(page);
+      setPick(page, runs, marks.includes(mark) ? marks.filter(item => item !== mark) : [...marks, mark]);
+    } else if (inPick(mark)) {
+      event.stopPropagation();
+      grab(event, { runs: picked.runs, marks: picked.marks, grabbed: mark });
+    }
+  }, true);
+  layer.addEventListener('mousedown', event => { if ((adding(event) || textDrag) && event.target.closest('.edit-object')) event.preventDefault(); }, true);
+  layer.addEventListener('click', event => { if (adding(event) && event.target.closest('.edit-object')) event.stopPropagation(); }, true);
   paper.addEventListener('pointermove', event => {
     const drag = textDrag;
     if (!drag || drag.done || event.pointerId !== drag.id) return;
     const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-    if (!drag.ghost) {
+    if (!drag.live) {
       if (Math.hypot(dx, dy) < 4) return;
       if (activePage() !== drag.page) { endTextDrag(); return; }
       if (selectedObject !== -1) objectEditor.select(-1);
-      startTextDrag(drag);
+      if (drag.box) {
+        drag.live = true;
+        hoverBox.hidden = true;
+        drag.frame = document.createElement('div');
+        drag.frame.className = 'pick-frame';
+        pickLayer.append(drag.frame);
+      } else startTextDrag(drag);
+    }
+    if (drag.box) {
+      const [x, y] = drag.start, clip = (value, max) => Math.max(0, Math.min(max, value));
+      const x2 = clip(x + dx, paper.clientWidth), y2 = clip(y + dy, paper.clientHeight);
+      drag.area = { left: Math.min(x, x2), top: Math.min(y, y2), right: Math.max(x, x2), bottom: Math.max(y, y2) };
+      placeBox(drag.frame, drag.area);
+      return;
     }
     [drag.mark.x, drag.mark.y] = objectEditor.documentPoint(drag.from[0] + dx, drag.from[1] + dy);
-    objectEditor.guideMark(drag.mark, event.altKey);
+    objectEditor.guideMark(drag.mark, event.altKey, drag.marks);
     const [x, y] = objectEditor.screen(drag.mark.x, drag.mark.y);
-    drag.ghost.style.transform = 'translate(' + (x - drag.from[0]) + 'px,' + (y - drag.from[1]) + 'px)';
+    drag.by = [x - drag.from[0], y - drag.from[1]];
+    const shift = drag.by.map(value => value + 'px');
+    if (drag.ghost) drag.ghost.style.translate = shift.join(' ');
+    for (const item of drag.items) item.style.translate = shift.join(' ');
   });
   paper.addEventListener('pointerup', event => {
     const drag = textDrag;
     if (!drag || drag.done || event.pointerId !== drag.id) return;
-    if (!drag.ghost) { endTextDrag(); return; }
+    const quiet = () => { suppressClick = true; setTimeout(() => { suppressClick = false; }, 60); };
+    if (!drag.live) {
+      endTextDrag();
+      // A plain click on one object of a pick selects just that object.
+      if (drag.grabbed) { quiet(); clearPick(); objectEditor.select(drag.page.marks.indexOf(drag.grabbed)); }
+      return;
+    }
+    quiet();
+    if (drag.box) {
+      endTextDrag();
+      const found = insideFrame(drag.page, drag.area), { runs, marks } = drag.keep;
+      setPick(drag.page, [...new Set([...runs, ...found.runs])], [...new Set([...marks, ...found.marks])]);
+      return;
+    }
     drag.done = true;
-    suppressClick = true;
-    setTimeout(() => { suppressClick = false; }, 60);
     objectEditor.hideGuides();
-    void task(() => liftRuns(drag.page, drag.runs, { whole: drag.whole, at: [drag.mark.x, drag.mark.y] })).finally(endTextDrag);
+    void task(() => dropGroup(drag.page, drag, drag.by)).finally(endTextDrag);
   });
   paper.addEventListener('pointercancel', () => { if (textDrag && !textDrag.done) endTextDrag(); });
   document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || !textDrag?.ghost || textDrag.done) return;
+    if (event.key === 'Escape' && textDrag?.live && !textDrag.done) {
+      event.preventDefault();
+      endTextDrag();
+      suppressClick = true;
+      return;
+    }
+    // Arrow keys move whatever is picked in small steps.
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    if (!step || !picked?.runs || textDrag || !canPick() || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.target.closest('input, textarea, select, [contenteditable], dialog')) return;
     event.preventDefault();
-    endTextDrag();
-    suppressClick = true;
-  }, true);
+    const size = viewport.scale * paper.clientWidth / viewport.width * (event.shiftKey ? 10 : 1);
+    const { runs, marks = [] } = picked;
+    void task(() => dropGroup(activePage(), { runs, marks }, step.map(value => value * size)));
+  });
 }
 /** The page-space box as an editor mark position: bottom-left corner as seen on screen, size in points. */
 function markPlace(page, item) {
@@ -5010,6 +5172,7 @@ shortcuts.className = 'shortcuts';
   for (const [keys, what] of [
     ['Ctrl + Z', 'Undo'], ['Ctrl + Y  or  Ctrl + Shift + Z', 'Redo'],
     ['Delete', 'Delete the selected object'], ['Arrow keys', 'Move the selected object a little'],
+    ['Ctrl + click', 'Pick several lines or objects, then drag them together'], ['Drag on an empty spot', 'Draw a box to pick everything inside it'],
     ['Shift + Arrow keys', 'Move it ten times further'], ['Enter', 'Edit the selected text or its properties'],
     ['Alt while dragging', 'Ignore the grid for this move'], ['Shift while drawing a line', 'Keep the line straight at 15° steps'],
     ['?', 'Show this list'], ['Esc', 'Close a window']

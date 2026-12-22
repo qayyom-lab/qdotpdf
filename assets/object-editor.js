@@ -3,7 +3,7 @@ import { blurWarning, DEFAULT_BLUR, paintBlur } from './edit-blur.js?v=stage-1-2
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
 import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js?v=stage-1-48';
 import { followBox, hasSpans, retext, segments } from './rich-text.js?v=stage-1-48';
-import { isOriginal } from './text-lift.js?v=stage-1-50b';
+import { isOriginal } from './text-lift.js?v=stage-1-50c';
 
 // Stage 1.23: the editor toolbar listens for this and uses the same style for the next object.
 // Stage 1.33: text formatting is remembered as a whole, so the next text matches this one.
@@ -1126,9 +1126,9 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
   // Stage 1.46: a font that finishes loading changes where its letters sit, so line the text up again.
   document.fonts?.addEventListener('loadingdone', () => reposition());
   // Stage 1.50: text dragged straight off the page lines up with the same guides as any other object.
-  function guideMark(mark, free) {
+  function guideMark(mark, free, moving = []) {
     const { page, useGrid } = getState();
-    return snap(mark, page.marks, -1, useGrid && !free, free);
+    return snap(mark, page.marks.filter(item => !moving.includes(item)), -1, useGrid && !free, free);
   }
   return { render, select, reposition, geometry, screen, documentPoint, guideMark, hideGuides: () => showGuides() };
 }

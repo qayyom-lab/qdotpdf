@@ -1,7 +1,7 @@
 // Stage 1.50: moves text that is already in the PDF without retyping it. The moved object keeps the PDF's own
 // letters (font, colour, spacing): they are taken from the page's drawing instructions and written again in the new
 // place. Only when the text, font, style or colour is changed does it become ordinary text in a bundled font.
-import { captureTextInRegions } from './text-removal.js?v=stage-1-50b';
+import { captureTextInRegions } from './text-removal.js?v=stage-1-50c';
 
 const UP = 1.15, DOWN = 0.45, SIDE = 0.4; // room around the letters, in font sizes
 const number = value => String(Number(value.toFixed(6)));
