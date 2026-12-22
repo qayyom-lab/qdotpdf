@@ -1,4 +1,4 @@
-# QdotPDF Stage 1.50 test copy (22 Dec 2026), NOT live
+# QdotPDF Stage 1.50 (22 Dec 2026), published
 
 1. Edit PDF: text already in the PDF can be moved without editing it.
    - Press on any line and drag it. It keeps the PDF's own font, colour, spacing and underline.
