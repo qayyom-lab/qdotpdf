@@ -14,6 +14,7 @@ const variants = {
   boldItalic: ['BoldItalic', 700, 'italic']
 };
 const rules = [];
+const ASSETS_ARABIC = {};
 for (const [family, slug] of Object.entries(addedFamilies)) {
   const basename = family.replaceAll(' ', '');
   ASSETS[family] = {};
@@ -23,6 +24,18 @@ for (const [family, slug] of Object.entries(addedFamilies)) {
     ASSETS[family][variant] = path;
     const url = new URL(path, import.meta.url).href;
     rules.push(`@font-face { font-family: "${family}"; src: url("${url}") format("truetype"); font-style: ${style}; font-weight: ${weight}; font-display: swap; }`);
+  }
+}
+// Stage 1.51: Arabic letters always use one of two Arabic families, on screen and in the saved PDF, whatever
+// font is chosen: a plain one beside the sans-serif fonts and a classic one beside the serif fonts. They are
+// not in the font lists. The unicode-range keeps every other character (and the line height) with the chosen font.
+const ARABIC_FILES = { 'Qdot Arabic Sans': 'fonts/ibmplexsansarabic/IBMPlexSansArabic', 'Qdot Arabic Serif': 'fonts/amiri/Amiri' };
+for (const [family, base] of Object.entries(ARABIC_FILES)) {
+  ASSETS_ARABIC[family] = {};
+  for (const [variant, [, weight, style]] of Object.entries(variants)) {
+    const path = base + (weight === 700 ? '-Bold.ttf' : '-Regular.ttf');
+    ASSETS_ARABIC[family][variant] = path;
+    rules.push(`@font-face { font-family: "${family}"; src: url("${new URL(path, import.meta.url).href}") format("truetype"); font-style: ${style}; font-weight: ${weight}; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFC; }`);
   }
 }
 if (typeof document !== 'undefined') {
@@ -42,7 +55,19 @@ export function fontNameFor(family, style = 'regular') {
   }
   return BUILTIN.Helvetica.regular;
 }
-export function previewFontFamily(family) {
+const SERIF = new Set(['Times', 'PT Serif', 'Tinos', 'Noto Serif', 'Caladea', 'Merriweather', 'Playfair Display']);
+/** The Arabic family that goes with a font family. */
+export const arabicFamilyFor = family => SERIF.has(family) ? 'Qdot Arabic Serif' : 'Qdot Arabic Sans';
+/** The Arabic font to write with, for a font name such as "Helvetica-Bold" or "@embedded:Tinos:regular". */
+export function arabicFontName(name) {
+  const family = name.startsWith('@embedded:') ? name.split(':')[1] : /^Times/.test(name) ? 'Times' : 'Helvetica';
+  const style = styleOfFontName(name);
+  // DejaVu Sans has its own Arabic letters, but not in italic.
+  if (family === 'DejaVu Sans' && !/italic/i.test(style)) return name;
+  return `@embedded:${arabicFamilyFor(family)}:${style}`;
+}
+export const previewFontFamily = family => family === 'DejaVu Sans' ? '"DejaVu Sans", "Qdot Arabic Sans", sans-serif' : `"${arabicFamilyFor(family)}", ${latinPreview(family)}`;
+function latinPreview(family) {
   if (family === 'Helvetica') return 'Arial, Helvetica, sans-serif';
   if (family === 'Times') return '"Times New Roman", Times, serif';
   if (family === 'Courier') return '"Courier New", Courier, monospace';
@@ -69,7 +94,8 @@ function loadFontkit() {
 export async function embedPdfFont(pdfDocument, name) {
   if (!name.startsWith('@embedded:')) return pdfDocument.embedFont(name);
   const [, family, style] = name.split(':');
-  const path = Object.hasOwn(ASSETS, family) && ASSETS[family][style];
+  const files = Object.hasOwn(ASSETS, family) ? ASSETS : ASSETS_ARABIC;
+  const path = Object.hasOwn(files, family) && files[family][style];
   if (!path) throw Error('This font style is unavailable.');
   if (!registered.has(pdfDocument)) {
     await loadFontkit();
@@ -90,7 +116,12 @@ export async function embedPdfFont(pdfDocument, name) {
     });
     fontBytes.set(path, pending);
   }
-  return pdfDocument.embedFont(await pending, { subset: true });
+  const font = await pdfDocument.embedFont(await pending, { subset: true });
+  // Stage 1.51: fontkit writes small fonts with half-size glyph offsets, which loses letters whose data has an
+  // odd length (IBM Plex Sans Arabic, Amiri). Full-size offsets are always right.
+  const subset = font.embedder?.subset, add = subset?._addGlyph;
+  if (add) subset._addGlyph = function (glyph) { this.loca.version = 1; return add.call(this, glyph); };
+  return font;
 }
 
 // Stage 1.44: a character the chosen font cannot show no longer stops the edit. It is written with

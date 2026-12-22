@@ -153,6 +153,7 @@ export function createFillPanel(ctx) {
       }
       node.spellcheck = false;
       node.autocomplete = 'off';
+      node.dir = 'auto'; // Stage 1.51: Arabic starts at the right
       if (!onPage) node.placeholder = 'Empty';
       show = value => { if (node.value !== (value ?? '')) node.value = value ?? ''; };
       node.oninput = () => setField(entry, node.value, node);
@@ -211,6 +212,7 @@ export function createFillPanel(ctx) {
     }
     const input = el('input', 'fill-item-input');
     input.type = 'text';
+    input.dir = 'auto';
     input.placeholder = 'Empty';
     input.autocomplete = 'off';
     input.spellcheck = false;

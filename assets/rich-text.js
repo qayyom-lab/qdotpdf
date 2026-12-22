@@ -3,7 +3,7 @@
 // from it are listed in mark.spans: [{ t: 'text', b, i, u, s, c }], holding only what differs from the box.
 // The spans always add up to mark.text; if they do not, they are ignored and the box style is used.
 import { flagsOf, styleOf } from './format-toggles.js';
-import { fontNameFor } from './font-catalog.js?v=stage-1-48';
+import { fontNameFor } from './font-catalog.js?v=stage-1-51';
 
 const FLAGS = ['b', 'i', 'u', 's'];
 const sameColor = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length

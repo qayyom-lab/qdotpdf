@@ -2,7 +2,8 @@
 // The document is ordinary HTML on a paper the exact size of the PDF page. To make the PDF, the paper is
 // laid out once more off screen and every word is written where the browser placed it, so the file
 // matches the screen (same fonts, same line breaks). Lines are moved to the next page as whole lines.
-import { FONT_FAMILIES, fontNameFor, embedPdfFont, splitByFont, fallbackFontName } from './font-catalog.js?v=stage-1-48';
+import { FONT_FAMILIES, fontNameFor, embedPdfFont, arabicFamilyFor, previewFontFamily } from './font-catalog.js?v=stage-1-51';
+import { drawPiece, hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51';
 
 export const PAGE_SIZES = { a4: [595.28, 841.89], letter: [612, 792], legal: [612, 1008] };
 export const PAGE_LABELS = { a4: 'A4', letter: 'Letter', legal: 'Legal' };
@@ -23,7 +24,9 @@ export function pageBox(settings) {
 
 export function cssFamily(family) {
   const serif = ['PT Serif', 'Tinos', 'Noto Serif', 'Caladea', 'Merriweather', 'Playfair Display'].includes(family);
-  return `"${family}", ${family === 'Cousine' ? 'monospace' : serif ? 'serif' : 'sans-serif'}`;
+  // Stage 1.51: Arabic letters come from the matching Arabic font (it holds Arabic only), everything else from the chosen one.
+  if (family === 'DejaVu Sans') return previewFontFamily(family);
+  return `"${arabicFamilyFor(family)}", "${family}", ${family === 'Cousine' ? 'monospace' : serif ? 'serif' : 'sans-serif'}`;
 }
 
 /** Gives a paper element (live or the off-screen copy) the page size, margins and base font. */
@@ -34,6 +37,15 @@ export function stylePaper(paper, settings) {
     padding: `${settings.marginTop}pt ${settings.marginRight}pt ${settings.marginBottom}pt ${settings.marginLeft}pt`,
     fontFamily: cssFamily(settings.font), fontSize: settings.fontSize + 'pt'
   });
+}
+
+/** Stage 1.51: paragraphs, list items and cells that start with Arabic (or Hebrew) run from right to left. */
+export function setDirections(root) {
+  for (const el of root.querySelectorAll('p, h1, h2, h3, li, blockquote, td, th, ul, ol')) {
+    const list = /^(UL|OL)$/.test(el.tagName);
+    const rtl = isRtlLine(list ? el.querySelector('li')?.textContent : el.textContent);
+    if (rtl) { if (el.dir !== 'rtl') el.dir = 'rtl'; } else if (el.hasAttribute('dir')) el.removeAttribute('dir');
+  }
 }
 
 // ---------------------------------------------------------------- cleaning pasted or loaded content
@@ -127,7 +139,7 @@ export function cleanHtml(html) {
         if (style) el.setAttribute('style', style.split(';').filter(r => /^text-align|^color|^font-family|^font-size/.test(r)).join(';'));
         if (tag === 'CENTER') el.style.textAlign = 'center';
         para = null;
-        (parent === out || parent.tagName === 'BLOCKQUOTE' || parent.tagName === 'LI' && name !== 'li' ? (parent === out ? out : parent) : out).append(el);
+        (isList || parent.tagName === 'BLOCKQUOTE' || parent.tagName === 'LI' && name !== 'li' ? parent : out).append(el);
         if (tag === 'PRE') el.style.fontFamily = cssFamily('Cousine');
         walk(child, el);
         if (tag === 'PRE') el.innerHTML = el.innerHTML.replace(/\n/g, '<br>');
@@ -273,6 +285,7 @@ function makeMeasureHost(html, settings) {
   stylePaper(host, settings);
   Object.assign(host.style, { position: 'fixed', left: '-30000px', top: '0', visibility: 'hidden', pointerEvents: 'none', minHeight: '0', boxShadow: 'none', zoom: '1', transform: 'none' });
   host.innerHTML = html;
+  setDirections(host);
   document.body.append(host);
   return host;
 }
@@ -329,16 +342,18 @@ function measure(host) {
     const family = firstFamily(cs.fontFamily), bold = Number(cs.fontWeight) >= 600, italic = cs.fontStyle === 'italic';
     const sizePx = parseFloat(cs.fontSize);
     s = { family, bold, italic, size: sizePx / k, ascent: ascentOf(family, bold, italic, sizePx) / k, color: parseColor(cs.color) || { r: 0, g: 0, b: 0, a: 1 },
-      underline, strike, highlight, link: el.closest('a[href]') };
+      underline, strike, highlight, link: el.closest('a[href]'), rtl: cs.direction === 'rtl' };
     styleCache.set(el, s);
     return s;
   };
   const words = [], images = [], rules = [], markers = [], breaks = [], rows = [];
   const range = document.createRange();
   const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+  const blockOf = el => { while (el !== host && !isBlock(el)) el = el.parentElement; return el; };
+  let before = null; // Stage 1.51: the last word and its block, to keep Arabic letters joined over a style change
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = node.textContent;
-    if (!text.trim()) continue;
+    if (!text.trim()) { if (text) before = null; continue; }
     const style = styleFor(node.parentElement);
     const li = node.parentElement.closest('li');
     const re = /\S+/g;
@@ -348,6 +363,33 @@ function measure(host) {
       const rects = [...range.getClientRects()].filter(r => r.width > 0 || r.height > 0);
       if (!rects.length) continue;
       const spaceAfter = /\s/.test(text[m.index + m[0].length] || '');
+      if (style.rtl || hasRtl(m[0])) {
+        // One word can have several boxes here (letters and numbers run in different directions).
+        const lines = [];
+        const add = (r, t) => {
+          const [x, y] = P(r.left, r.top), last = lines.find(line => Math.abs(line.y - y) < 1);
+          if (last) { last.t += t; last.x2 = Math.max(last.x2, x + r.width / k); last.x = Math.min(last.x, x); }
+          else lines.push({ t, x, y, x2: x + r.width / k, h: r.height / k });
+        };
+        for (const r of rects) add(r, '');
+        if (lines.length === 1) lines[0].t = m[0];
+        else {
+          lines.length = 0;
+          for (let i = 0; i < m[0].length; i++) {
+            range.setStart(node, m.index + i); range.setEnd(node, m.index + i + 1);
+            add(range.getBoundingClientRect(), m[0][i]);
+          }
+        }
+        const block = blockOf(node.parentElement);
+        lines.forEach((line, i) => {
+          const word = { t: line.t, x: line.x, y: line.y, w: line.x2 - line.x, h: line.h, s: style, space: false, rtl: true, _li: li };
+          if (i === 0 && m.index === 0 && before?.block === block && Math.abs(before.word.y - word.y) < 1) { word.joinBefore = before.word.t; before.word.joinAfter = word.t; }
+          words.push(word);
+          before = spaceAfter ? null : { word, block };
+        });
+        continue;
+      }
+      before = null;
       if (rects.length === 1) {
         const r = rects[0], [x, y] = P(r.left, r.top);
         words.push({ t: m[0], x, y, w: r.width / k, h: r.height / k, s: style, space: spaceAfter, _li: li });
@@ -412,6 +454,10 @@ function measure(host) {
       let depth = 0;
       for (let a = list.parentElement; a && a !== host; a = a.parentElement) if (a.tagName === 'UL' || a.tagName === 'OL') depth++;
       text = ['•', '◦', '▪'][depth % 3];
+    }
+    if (cs.direction === 'rtl') {
+      markers.push({ t: text, left: P(lr.right, lr.top)[0] + style.size * (list.tagName === 'OL' ? 0.35 : 0.55), baseline, s: style, ol: list.tagName === 'OL' });
+      continue;
     }
     markers.push({ t: text, right: lx - style.size * (list.tagName === 'OL' ? 0.35 : 0.55), baseline, s: style, ol: list.tagName === 'OL' });
   }
@@ -497,10 +543,13 @@ export async function makePdf(html, settings, { title = 'Document', onProgress }
     const fonts = new Map();
     const fontFor = async (family, bold, italic) => {
       const style = bold && italic ? 'boldItalic' : bold ? 'bold' : italic ? 'italic' : 'regular';
-      const name = fontNameFor(family, style);
+      return get(fontNameFor(family, style));
+    };
+    const get = name => {
       if (!fonts.has(name)) fonts.set(name, embedPdfFont(doc, name));
       return fonts.get(name);
     };
+    const nameOf = (family, bold, italic) => fontNameFor(family, bold && italic ? 'boldItalic' : bold ? 'bold' : italic ? 'italic' : 'regular');
     const missing = new Set();
     const imageCache = new Map();
     const pdfPages = [];
@@ -533,9 +582,15 @@ export async function makePdf(html, settings, { title = 'Document', onProgress }
         const next = words[i + 1];
         const joined = (key) => next && w.s[key] && next.s[key] && w.s[key].el === next.s[key].el && Math.abs(next.y - w.y) < 1 && next.x > w.x;
         w.extend = key => (joined(key) ? next.x - w.x : w.w);
+        // Stage 1.51: the box of a line under, through or behind a word, up to the next word on either side.
+        w.reach = key => {
+          const left = next && w.s[key] && next.s[key] && w.s[key].el === next.s[key].el && Math.abs(next.y - w.y) < 1 && next.x < w.x
+            && w.x - next.x - next.w < w.s.size ? Math.min(w.x, next.x + next.w) : w.x;
+          return left < w.x ? { x: left, width: w.x + w.w - left } : { x: w.x, width: w.extend(key) };
+        };
         if (w.s.highlight) {
           const c = w.s.highlight.color;
-          pdfPage.drawRectangle({ x: w.x, y: Y(w.y + w.h), width: w.extend('highlight'), height: w.h, color: rgb(c.r, c.g, c.b), opacity: c.a });
+          pdfPage.drawRectangle({ ...w.reach('highlight'), y: Y(w.y + w.h), height: w.h, color: rgb(c.r, c.g, c.b), opacity: c.a });
         }
       }
       // 2. images and lines
@@ -557,26 +612,24 @@ export async function makePdf(html, settings, { title = 'Document', onProgress }
       // 3. text, bullets, underline and strike lines
       for (const it of bandItems) {
         if (it.kind === 'm') {
-          const m = it.ref, font = await fontFor(m.s.family, m.ol ? m.s.bold : false, false);
-          const pieces = await splitByFont(m.t, font, () => fontFor('DejaVu Sans', false, false), missing);
-          let width = 0; for (const p of pieces) width += p.font.widthOfTextAtSize(p.t, m.s.size);
-          let x = m.right - width;
-          for (const p of pieces) { pdfPage.drawText(p.t, { x, y: Y(m.baseline), size: m.s.size, font: p.font, color: rgb(m.s.color.r, m.s.color.g, m.s.color.b) }); x += p.font.widthOfTextAtSize(p.t, m.s.size); }
+          const m = it.ref;
+          const line = await layoutLine([{ t: m.t, name: nameOf(m.s.family, m.ol ? m.s.bold : false, false) }], get, missing, m.left !== undefined || undefined);
+          let x = m.left ?? m.right - line.width * m.s.size;
+          for (const p of line.pieces) { drawPiece(pdfPage, p, { x, y: Y(m.baseline), size: m.s.size, color: rgb(m.s.color.r, m.s.color.g, m.s.color.b) }); x += p.width * m.s.size; }
           continue;
         }
         if (it.kind !== 'w') continue;
         const w = it.ref, s = w.s;
-        const font = await fontFor(s.family, s.bold, s.italic);
         const base = Y(w.y + s.ascent), color = rgb(s.color.r, s.color.g, s.color.b);
         const text = w.t + (w.space ? ' ' : '');
-        const pieces = await splitByFont(text, font, async () => fontFor('DejaVu Sans', s.bold, s.italic).catch(() => embedPdfFont(doc, fallbackFontName(fontNameFor(s.family, 'regular')))), missing);
+        const line = await layoutLine([{ t: text, name: nameOf(s.family, s.bold, s.italic) }], get, missing, w.rtl ? s.rtl : undefined, { before: w.joinBefore, after: w.joinAfter });
         let x = w.x;
-        for (const p of pieces) {
-          pdfPage.drawText(p.t, { x, y: base, size: s.size, font: p.font, color, opacity: s.color.a });
-          x += p.font.widthOfTextAtSize(p.t, s.size);
+        for (const p of line.pieces) {
+          drawPiece(pdfPage, p, { x, y: base, size: s.size, color, opacity: s.color.a });
+          x += p.width * s.size;
         }
-        if (s.underline) { const c = s.underline.color || s.color; pdfPage.drawRectangle({ x: w.x, y: base - s.size * 0.12, width: w.extend('underline'), height: Math.max(0.5, s.size * 0.06), color: rgb(c.r, c.g, c.b) }); }
-        if (s.strike) { const c = s.strike.color || s.color; pdfPage.drawRectangle({ x: w.x, y: base + s.size * 0.28, width: w.extend('strike'), height: Math.max(0.5, s.size * 0.06), color: rgb(c.r, c.g, c.b) }); }
+        if (s.underline) { const c = s.underline.color || s.color; pdfPage.drawRectangle({ ...w.reach('underline'), y: base - s.size * 0.12, height: Math.max(0.5, s.size * 0.06), color: rgb(c.r, c.g, c.b) }); }
+        if (s.strike) { const c = s.strike.color || s.color; pdfPage.drawRectangle({ ...w.reach('strike'), y: base + s.size * 0.28, height: Math.max(0.5, s.size * 0.06), color: rgb(c.r, c.g, c.b) }); }
         if (++done % 400 === 0) { onProgress?.(done / total); await new Promise(r => setTimeout(r)); }
       }
       // 4. links over their words
@@ -585,9 +638,9 @@ export async function makePdf(html, settings, { title = 'Document', onProgress }
         if (!w.s.link) continue;
         const box = linkBoxes.get(w.s.link) || [];
         const last = box[box.length - 1];
-        const x2 = w.x + w.extend('link');
-        if (last && Math.abs(last.y - w.y) < 1) { last.x2 = Math.max(last.x2, x2); last.h = Math.max(last.h, w.h); }
-        else box.push({ x: w.x, x2, y: w.y, h: w.h });
+        const reach = w.reach('link'), x2 = reach.x + reach.width;
+        if (last && Math.abs(last.y - w.y) < 1) { last.x = Math.min(last.x, reach.x); last.x2 = Math.max(last.x2, x2); last.h = Math.max(last.h, w.h); }
+        else box.push({ x: reach.x, x2, y: w.y, h: w.h });
         linkBoxes.set(w.s.link, box);
       }
       for (const [a, boxes] of linkBoxes) {
@@ -603,14 +656,18 @@ export async function makePdf(html, settings, { title = 'Document', onProgress }
     // Page numbers and watermark
     if (settings.pageNumbers || (settings.watermark && settings.watermarkText?.trim())) {
       const font = await fontFor(settings.font, false, false);
-      const bold = await fontFor(settings.font, true, false);
+      const mark = settings.watermark && settings.watermarkText?.trim().slice(0, 40);
+      const markLine = mark ? await layoutLine([{ t: mark, name: nameOf(settings.font, true, false) }], get, missing) : null;
       for (const [i, p] of pdfPages.entries()) {
-        if (settings.watermark && settings.watermarkText?.trim()) {
-          const t = settings.watermarkText.trim().slice(0, 40);
-          const size = Math.min(110, (Math.hypot(pageW, pageH) * 0.7) / Math.max(1, bold.widthOfTextAtSize(t, 1)));
-          const angle = Math.atan2(pageH, pageW), tw = bold.widthOfTextAtSize(t, size);
-          p.drawText(t, { x: pageW / 2 - Math.cos(angle) * tw / 2 + Math.sin(angle) * size * 0.35, y: pageH / 2 - Math.sin(angle) * tw / 2 - Math.cos(angle) * size * 0.35,
-            size, font: bold, color: rgb(0.55, 0.6, 0.63), opacity: 0.16, rotate: degrees(angle * 180 / Math.PI) });
+        if (markLine) {
+          const size = Math.min(110, (Math.hypot(pageW, pageH) * 0.7) / Math.max(1, markLine.width));
+          const angle = Math.atan2(pageH, pageW), tw = markLine.width * size;
+          let along = -tw / 2;
+          for (const piece of markLine.pieces) {
+            drawPiece(p, piece, { x: pageW / 2 + Math.cos(angle) * along + Math.sin(angle) * size * 0.35, y: pageH / 2 + Math.sin(angle) * along - Math.cos(angle) * size * 0.35,
+              size, color: rgb(0.55, 0.6, 0.63), opacity: 0.16, rotate: degrees(angle * 180 / Math.PI) });
+            along += piece.width * size;
+          }
         }
         if (settings.pageNumbers) {
           const t = `Page ${i + 1} of ${pdfPages.length}`, size = 9;

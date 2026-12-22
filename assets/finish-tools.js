@@ -5,7 +5,8 @@ import { pageGallery } from './finish-refinements.js?v=stage-1-48';
 import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { icon } from './icons.js?v=stage-1-48';
-import { FONT_FAMILIES, fontNameFor, embedPdfFont } from './font-catalog.js?v=stage-1-48';
+import { FONT_FAMILIES, fontNameFor, embedPdfFont, previewFontFamily } from './font-catalog.js?v=stage-1-51';
+import { drawPiece, layoutLine } from './text-layout.js?v=stage-1-51';
 import { protectDocument, unlockDocument, isEncrypted, PERMISSIONS } from './pdf-crypto.js';
 
 const vendor = new URL('./vendor/', import.meta.url);
@@ -121,7 +122,7 @@ const config = {
       const opacity = Math.min(1, Math.max(0.05, Number(fields.opacity.value) / 100 || 0.25));
       const angle = Number(fields.angle.value) || 0;
       const useImage = fields.type.value === 'image';
-      let font, image;
+      let words, image;
       if (useImage) {
         const file = fields.image.files[0];
         if (!file) throw Error('Choose a picture for the watermark.');
@@ -129,7 +130,10 @@ const config = {
         image = /png/i.test(file.type) ? await doc.embedPng(data) : await doc.embedJpg(data);
       } else {
         if (!fields.text.value.trim()) throw Error('Type the watermark text.');
-        font = await embedPdfFont(doc, fontNameFor(fields.font.value, 'bold'));
+        // Stage 1.51: Arabic is written in its own order and font; a missing character uses the wider fallback font.
+        const fonts = new Map();
+        const get = async name => { if (!fonts.has(name)) fonts.set(name, await embedPdfFont(doc, name)); return fonts.get(name); };
+        words = await layoutLine([{ t: fields.text.value, name: fontNameFor(fields.font.value, 'bold') }], get);
       }
       const colourValue = PDFLib.rgb(...hexRgb(fields.color.value));
       let done = 0;
@@ -151,11 +155,15 @@ const config = {
           };
         } else {
           const size = Number(fields.size.value) || 64;
-          width = font.widthOfTextAtSize(fields.text.value, size); height = size;
+          width = words.width * size; height = size;
           draw = (cx, cy) => {
             const { x, y, turn } = toRaw(cx, cy);
             const total = angle + turn, rad = total * Math.PI / 180;
-            page.drawText(fields.text.value, { x: x - (width / 2) * Math.cos(rad) + (height * 0.35) * Math.sin(rad), y: y - (width / 2) * Math.sin(rad) - (height * 0.35) * Math.cos(rad), size, font, color: colourValue, opacity, rotate: PDFLib.degrees(total) });
+            let along = -width / 2;
+            for (const piece of words.pieces) {
+              drawPiece(page, piece, { x: x + along * Math.cos(rad) + (height * 0.35) * Math.sin(rad), y: y + along * Math.sin(rad) - (height * 0.35) * Math.cos(rad), size, color: colourValue, opacity, rotate: PDFLib.degrees(total) });
+              along += piece.width * size;
+            }
           };
         }
         if (fields.where.value === 'tile') {
@@ -394,7 +402,8 @@ function build() {
     text.style.fontSize = Math.max(8, size * liveStage.clientWidth / unit.width) + 'px';
     text.style.color = fields.color.value || '#c92a2a';
     text.style.opacity = String(Math.max(0.05, Math.min(1, Number(fields.opacity.value) / 100 || 0.25)));
-    text.style.fontFamily = fields.font.value === 'TimesRoman' ? 'Georgia,serif' : fields.font.value === 'Courier' ? 'monospace' : 'Arial,sans-serif';
+    text.dir = 'auto';
+    text.style.fontFamily = previewFontFamily(fields.font.value);
     text.style.transform = 'translate(-50%,-50%) rotate(' + (-(Number(fields.angle.value) || 0)) + 'deg)';
     const rotate = watermarkOverlay.querySelector('.watermark-rotate-handle');
     const stage = liveStage.getBoundingClientRect(), bounds = text.getBoundingClientRect();

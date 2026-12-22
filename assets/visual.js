@@ -1,15 +1,16 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-50c';
-import { FONT_FAMILIES, embedPdfFont, fontLabel, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-48';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-51';
+import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js?v=stage-1-51';
+import { isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=3';
 import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-49';
 import { createRulers } from './edit-rulers.js?v=stage-1-47b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
-import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-44c';
-import { readLineFromPage } from './line-reader.js?v=stage-1-44';
-import { drawMark } from './mark-draw.js?v=stage-1-50c';
+import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-51';
+import { readLineFromPage } from './line-reader.js?v=stage-1-51';
+import { drawMark } from './mark-draw.js?v=stage-1-51';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-48';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-48';
@@ -19,14 +20,14 @@ import { readImages, imagePng } from './page-images.js?v=stage-1-47b';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-50c';
-import { createRichEntry } from './rich-entry.js?v=stage-1-48';
-import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-48';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-51';
+import { createRichEntry } from './rich-entry.js?v=stage-1-51';
+import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-51';
 import { icon } from './icons.js?v=stage-1-48';
 import { attachPen } from './pen-stroke.js?v=stage-1-37';
 import { readLines, boxAt, allCells } from './page-boxes.js?v=stage-1-46e';
-import { createFillPanel } from './fill-panel.js?v=stage-1-48';
-import * as formModel from './fill-forms-model.js?v=stage-1-46f';
+import { createFillPanel } from './fill-panel.js?v=stage-1-51';
+import * as formModel from './fill-forms-model.js?v=stage-1-51';
 import { addLinkAnnot, remapLinks, linkUrl } from './link-annots.js?v=stage-1-46';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
 
@@ -1642,6 +1643,7 @@ function editRun(page, run) {
           if (spans) mark.spans = spans;
         }
         mark.textWidth = await validateText(value, mark.size, objectFont(mark), mark);
+        if (isRtlLine(value)) shiftAlong(mark, run.width - mark.textWidth); // Stage 1.51: Arabic keeps its right edge
         marks.push(mark);
       }
       change(pages.map(item => item === current ? { ...current, marks } : item));
@@ -1674,6 +1676,12 @@ async function readBrokenLine(page, run) {
   } else textError.textContent = CHECK;
   textEntry.focus?.();
 }
+/** Moves a text object along its own writing direction. */
+function shiftAlong(mark, distance) {
+  const turn = (mark.rotation || 0) * Math.PI / 180;
+  mark.x += distance * Math.cos(turn);
+  mark.y += distance * Math.sin(turn);
+}
 function editAddedText(index) {
   const page = activePage();
   const mark = page?.marks[index];
@@ -1695,6 +1703,7 @@ function editAddedText(index) {
       const textWidth = await validateText(text, formatted.size, objectFont(formatted), formatted);
       const current = activePage();
       if (!current || current.marks[index] !== mark) return;
+      if (mark.type === 'text' && isRtlLine(text)) shiftAlong(formatted, objectEditor.geometry(mark).width / scale - textWidth * (mark.textScaleX || 1));
       change(pages.map(item => item === current
         ? { ...current, marks: current.marks.map((entry, i) => i === index ? { ...formatted, textWidth } : entry) } : item));
       if (style && style.color.some((channel, i) => channel !== mark.color[i])) {
@@ -2658,21 +2667,15 @@ async function validateText(text, size, fontName = PDFLib.StandardFonts.Helvetic
   // Stage 1.44: characters the font lacks are measured (and later written) with the fallback font,
   // so the edit is never blocked. Only characters no bundled font has become "?".
   const missing = new Set();
-  const measure = async (piece, name) => {
-    let width = 0;
-    for (const part of await splitByFont(piece, await fontFor(name), () => fontFor(fallbackFontName(name)).catch(() => null), missing)) width += part.font.widthOfTextAtSize(part.t, size);
-    return width;
-  };
+  const measure = async parts => (await layoutLine(parts, fontFor, missing)).width * size;
   let widest = 0;
   // Stage 1.45: letters in their own bold or italic are measured with their own font.
   if (mark && hasSpans({ ...mark, text })) {
     for (const line of segmentLines({ ...mark, text })) {
-      let width = 0;
-      for (const piece of line) width += await measure(piece.t, pieceFont(mark, piece));
-      widest = Math.max(widest, width);
+      widest = Math.max(widest, await measure(line.map(piece => ({ t: piece.t, name: pieceFont(mark, piece) }))));
     }
   } else {
-    for (const line of text.split(/\r?\n/)) widest = Math.max(widest, await measure(line, fontName));
+    for (const line of text.split(/\r?\n/)) widest = Math.max(widest, await measure([{ t: line, name: fontName }]));
   }
   const hint = $('editor-hint');
   if (missing.size && hint) hint.textContent = 'Some characters (' + [...missing].slice(0, 6).join(' ') + ') are not in any bundled font, so they will show as "?" in the saved PDF.';
@@ -2691,7 +2694,11 @@ function autosize() {
     textEntry.wrap = 'off';
     textEntry.style.width = '0px';
     const room = Math.max(80, paper.clientWidth - (parseFloat(inlineText.style.left) || 0) - 4);
-    textEntry.style.width = Math.min(room, Math.max(48, inlineMinWidth, textEntry.scrollWidth + 8)) + 'px';
+    const needed = Math.max(48, inlineMinWidth, textEntry.scrollWidth + 8);
+    // Stage 1.51: a line that starts with Arabic keeps its right edge, so the box grows to the left.
+    const back = inlineMinWidth && isRtlLine(textEntry.value) ? Math.min(needed - Math.max(48, inlineMinWidth), parseFloat(inlineText.style.left) || 0) : 0;
+    textEntry.style.width = Math.min(room + back, needed) + 'px';
+    textEntry.style.marginLeft = back > 0 ? -back + 'px' : '';
   }
   textEntry.style.height = 'auto';
   textEntry.style.height = Math.min(refined ? 640 : 220, textEntry.scrollHeight + 2) + 'px';
@@ -2710,7 +2717,7 @@ function openInline({ left, top, width = 0, height = 0, value = '', title = 'App
   inlineOriginal = value;
   inlineTitle = title;
   // When replacing a line, cover the whole original line.
-  inlineMinWidth = refined && title === 'Replace' ? width + 8 : 0;
+  inlineMinWidth = refined && (title === 'Replace' || (title === 'Apply' && isRtlLine(value))) ? width + 8 : 0;
   inlineReturnFocus = document.activeElement;
   const rect = paper.getBoundingClientRect();
   const boxWidth = Math.min(rect.width, Math.max(250, width + 24));
@@ -3289,7 +3296,8 @@ async function placeInBox(target, point, text, style, size) {
       width = Math.min(width, roomX);
     }
     const block = (0.7 + (count - 1) * 1.2) * final;
-    x = box.left + pad;
+    // Stage 1.51: Arabic starts at the right side of the box.
+    x = isRtlLine(mark.text) ? Math.max(box.left + pad, box.right - pad - (await validateText(mark.text, final, objectFont(mark), mark))) : box.left + pad;
     y = box.top + (box.bottom - box.top - block) / 2 + 0.7 * final;
   } else {
     [x, y] = view.convertToViewportPoint(...point);
@@ -3311,9 +3319,7 @@ async function wrapToFit(text, fontName, start, roomX, roomY) {
   const measured = new Map();
   const unit = async piece => {
     if (!measured.has(piece)) {
-      let width = 0;
-      for (const part of await splitByFont(piece, await fontFor(fontName), () => fontFor(fallbackFontName(fontName)).catch(() => null))) width += part.font.widthOfTextAtSize(part.t, 1);
-      measured.set(piece, width);
+      measured.set(piece, (await layoutLine([{ t: piece, name: fontName }], fontFor)).width);
     }
     return measured.get(piece);
   };

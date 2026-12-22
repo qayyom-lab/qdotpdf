@@ -1,5 +1,7 @@
 // Finds editable lines of text on a PDF page and samples their colours so they can be covered and replaced.
+import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51';
 const DESCENT = 0.22;
+const descentOf = run => hasRtl(run.text) ? 0.36 : DESCENT; // Stage 1.51: Arabic letters reach lower
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/;
 const ASCENT = 0.92;
 
@@ -75,6 +77,8 @@ export async function readRuns(source, index, rotation) {
     if (Math.abs(angle) > 3) continue;
     // Stage 1.36: some PDFs (often Excel exports) pad cells with long runs of blank spaces, sometimes up to
     // the page edge. Blank pieces are left out and padding is trimmed, so a line's box covers only its words.
+    // Stage 1.51: many PDFs store ready-joined Arabic shapes; they become ordinary letters, so they can be edited.
+    item.str = item.str.replace(/[\uFB50-\uFDFF\uFE70-\uFEFC]+/g, shapes => shapes.normalize('NFKC'));
     const trimmed = item.str.trim();
     if (!trimmed) continue;
     const lead = item.str.length - item.str.trimStart().length;
@@ -102,6 +106,16 @@ export async function readRuns(source, index, rotation) {
     line.parts.sort((p, q) => p.u - q.u);
     let current;
     const flush = () => {
+      if (current?.parts.length > 1 && hasRtl(current.str)) {
+        // Stage 1.51: a line with Arabic is read from the right; the pieces were collected from the left.
+        const order = readingOrder(current.parts, item => item.str);
+        current.str = order.map((item, i) => {
+          const next = order[i + 1];
+          if (!next) return item.str;
+          const [a, b] = item.u < next.u ? [item, next] : [next, item];
+          return item.str + (b.u - a.u - a.width > 0.12 * b.size && !/\s$/.test(item.str) && !/^\s/.test(next.str) ? ' ' : '');
+        }).join('');
+      }
       if (current && current.str.trim()) runs.push(current);
       current = undefined;
     };
@@ -111,11 +125,12 @@ export async function readRuns(source, index, rotation) {
       const broken = current && (BROKEN.test(current.str) || BROKEN.test(part.str));
       if (current && (gap > (broken ? 1.8 : 0.8) * Math.max(current.size, part.size) || gap < -current.size)) flush();
       if (!current) {
-        current = { ...part, v: line.v, best: part.str.trim().length };
+        current = { ...part, v: line.v, best: part.str.trim().length, parts: [part] };
         continue;
       }
       if (gap > 0.12 * part.size && !current.str.endsWith(' ') && !part.str.startsWith(' ')) current.str += ' ';
       current.str += part.str;
+      current.parts.push(part);
       current.width = Math.max(current.width, part.u + part.width - current.u);
       if (part.size > current.size) current.size = part.size;
       if (part.str.trim().length > current.best) {
@@ -146,14 +161,14 @@ export function runCorners(run, pad = 1) {
   const along = [Math.cos(radians), Math.sin(radians)];
   const up = [-Math.sin(radians), Math.cos(radians)];
   const at = (u, v) => [run.x + along[0] * u + up[0] * v, run.y + along[1] * u + up[1] * v];
-  return [at(-pad, -DESCENT * run.size), at(run.width + pad, -DESCENT * run.size),
+  return [at(-pad, -descentOf(run) * run.size), at(run.width + pad, -descentOf(run) * run.size),
     at(run.width + pad, ASCENT * run.size), at(-pad, ASCENT * run.size)];
 }
 /** The cover rectangle that hides the original text, in the text's own rotated frame. */
 export function coverFor(run, pad = 1) {
   const radians = run.rotation * Math.PI / 180;
   const [x, y] = runCorners(run, pad)[0];
-  return { x, y, width: run.width + 2 * pad, height: (ASCENT + DESCENT) * run.size, rotation: run.rotation, radians };
+  return { x, y, width: run.width + 2 * pad, height: (ASCENT + descentOf(run)) * run.size, rotation: run.rotation, radians };
 }
 
 /** Screen box of a run in viewport pixels. */
