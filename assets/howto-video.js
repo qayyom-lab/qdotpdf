@@ -1,6 +1,25 @@
 // Stage 1.44: short silent how-to videos. Nothing loads until the visitor presses play.
 (() => {
   const SORRY = 'Your browser can’t play this video. The steps are written out on this page.';
+  // Stage 1.51: the same videos on youtube.com/@QdotPDF. Only a link: nothing from YouTube loads on our pages.
+  const YOUTUBE = {
+    'merge-pdf': 'voYsl7RuDms', 'split-pdf': '9Cd7MS6NnCA', 'compress-pdf': 'sNbig8OzCn0', 'edit-pdf': 'JjUqqza3-Hk',
+    'sign-pdf': 'NmDTfWqE3Yo', 'fill-pdf-forms': 'f-k9E4OhEq4', 'create-pdf': 'oAk0pTTjhC0', 'jpg-to-pdf': '2SsS6e4sEC8',
+    'ocr-pdf': '5soNRLnQmnA', 'redact-pdf': 'lmxivgYWLyA', 'delete-pdf-pages': '3hxqk725hi0'
+  };
+  function youtubeLink(src) {
+    const id = YOUTUBE[/([\w-]+)\.webm/.exec(src || '')?.[1]];
+    if (!id) return null;
+    const link = document.createElement('a');
+    link.className = 'howto-youtube';
+    link.href = 'https://www.youtube.com/watch?v=' + id;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.innerHTML = '<svg viewBox="0 0 28 20" aria-hidden="true"><rect width="28" height="20" rx="5" fill="#f03"/><path d="M11 5.5v9l8-4.5z" fill="#fff"/></svg>';
+    link.append('Watch on YouTube');
+    link.setAttribute('aria-label', 'Watch on YouTube (opens in a new tab)');
+    return link;
+  }
   function makeVideo(src, poster, label) {
     const video = document.createElement('video');
     video.controls = true;
@@ -31,6 +50,8 @@
     const video = makeVideo(player.dataset.video || player.href, player.querySelector('img')?.src, player.dataset.title);
     video.className = 'howto-video-live';
     player.replaceWith(video);
+    const link = youtubeLink(player.dataset.video || player.href);
+    if (link) video.after(link);
     video.play?.().catch(() => {});
     video.focus();
   });
@@ -57,7 +78,12 @@
     const note = document.createElement('p');
     note.className = 'howto-dialog-note';
     note.textContent = 'No sound. Sample files only. Your own files stay on your device.';
-    dialog.append(head, video, note);
+    const foot = document.createElement('div');
+    foot.className = 'howto-dialog-foot';
+    foot.append(note);
+    const link = youtubeLink(opener.dataset.video);
+    if (link) foot.append(link);
+    dialog.append(head, video, foot);
     dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
     dialog.onclose = () => { video.pause?.(); dialog.remove(); opener.focus(); };
     document.body.append(dialog);

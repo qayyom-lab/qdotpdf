@@ -22,4 +22,8 @@ Arabic typing and editing. To test: double-click Start-QdotPDF.cmd in this folde
 - The Split how-to video on the tool page and in the guide is re-recorded with the new cards (19 seconds).
 - The method names on the Split PDF page and in the Split guide match the cards.
 
+## How-to videos (23 Dec)
+
+- Under each how-to video (11 tool pages and the guides) there is now a "Watch on YouTube" link. Our own video still plays on the page, so it stays fast and nothing from YouTube loads.
+
 Not included: Arabic OCR, Arabic website pages, a button to change the direction by hand, table columns running from right to left.
