@@ -19,6 +19,7 @@ Arabic typing and editing. To test: double-click Start-QdotPDF.cmd in this folde
 - The number for "Split every N pages" is set inside its own card, and the drawing follows it.
 - Each card shows how many files you will get from the opened PDF.
 - The Split button is next to Zoom, above the pages, and stays in view while you scroll. On phones it is fixed at the bottom.
+- The Split how-to video on the tool page and in the guide is re-recorded with the new cards (19 seconds).
 - The method names on the Split PDF page and in the Split guide match the cards.
 
 Not included: Arabic OCR, Arabic website pages, a button to change the direction by hand, table columns running from right to left.
