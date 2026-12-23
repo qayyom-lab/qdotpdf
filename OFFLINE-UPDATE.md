@@ -12,4 +12,13 @@ Arabic typing and editing. To test: double-click Start-QdotPDF.cmd in this folde
 - Two Arabic fonts added (IBM Plex Sans Arabic and Amiri). The right one is picked to match the chosen font.
 - Create PDF: lists pasted from other places keep their bullets and numbers (they lost them before).
 
+## Split PDF (23 Dec, stage 1.51c)
+
+- The four split methods are now picture cards in a panel on the left. Only the chosen card is highlighted.
+- "One PDF per page" is now called "Split every page" and is the second card.
+- The number for "Split every N pages" is set inside its own card, and the drawing follows it.
+- Each card shows how many files you will get from the opened PDF.
+- The Split button is in the panel and stays in view while you scroll. On phones it is fixed at the bottom.
+- The method names on the Split PDF page and in the Split guide match the cards.
+
 Not included: Arabic OCR, Arabic website pages, a button to change the direction by hand, table columns running from right to left.
