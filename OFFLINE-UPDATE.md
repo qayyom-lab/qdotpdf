@@ -22,4 +22,12 @@ Arabic typing and editing. To test: double-click Start-QdotPDF.cmd in this folde
 - The Split how-to video on the tool page and in the guide is re-recorded with the new cards (19 seconds).
 - The method names on the Split PDF page and in the Split guide match the cards.
 
+## Contact page (23 Dec, stage 1.51e)
+
+- The Contact page now shows four choices: Something isn't working, Suggest a new tool or feature, Make a tool better, Share your experience.
+- Each one opens your email app with the address, subject and a few short questions filled in.
+- "Something isn't working" also fills in the browser and device. The visitor sees it and can delete it before sending.
+- A "Copy address" button for people without an email app.
+- The footer link "Contact" is now "Contact & feedback" on every page.
+
 Not included: Arabic OCR, Arabic website pages, a button to change the direction by hand, table columns running from right to left.
