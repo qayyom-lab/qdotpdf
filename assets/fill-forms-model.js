@@ -1,5 +1,5 @@
-import { drawPiece, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51';
-import { embedPdfFont } from './font-catalog.js?v=stage-1-51';
+import { drawPiece, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
+import { embedPdfFont } from './font-catalog.js?v=stage-1-51b';
 const normalized = text => String(text ?? '').replace(/\r\n?/g, '\n');
 const pdfName = name => PDFLib.PDFName.of(name);
 const single = values => values[0] ?? '';

@@ -1,13 +1,17 @@
 // Finds editable lines of text on a PDF page and samples their colours so they can be covered and replaced.
-import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51';
+import { hasRtl, isRtlLine, readingOrder } from './text-layout.js?v=stage-1-51b';
+import { straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-51b';
 const DESCENT = 0.22;
 const descentOf = run => hasRtl(run.text) ? 0.36 : DESCENT; // Stage 1.51: Arabic letters reach lower
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/;
 const ASCENT = 0.92;
+const VOWEL_SIGNS = /^[\u064B-\u065F\u0670]+$/;
 
 // Stage 1.44: the PDF's real font name (for example "ABCDEF+Calibri-Bold") is matched to the closest
 // bundled family, so replaced text looks like the original. Bold and italic are kept separately.
 const FAMILY_MATCH = [
+  // Stage 1.51: book-style Arabic fonts take the book-style Arabic letters that go with Times.
+  [/simplifiedarabic|traditionalarabic|arabictypesetting|naskh|sakkalmajalla|amiri|lotus|mitra/, 'Times'],
   [/calibri|carlito/, 'Carlito'],
   [/cambria|caladea/, 'Caladea'],
   [/couriernew|courier|cousine|liberationmono/, 'Courier'],
@@ -60,18 +64,37 @@ function fontInfo(page, styles, fontName) {
 }
 
 /** Lines of horizontal text as the reader sees them, grouped into separate cells when there is a wide gap. */
-export async function readRuns(source, index, rotation) {
-  const page = await source.pdf.getPage(index + 1);
-  const { items, styles } = await page.getTextContent();
+export async function readRuns(source, index, rotation, correct) {
+  let page = await source.pdf.getPage(index + 1);
+  let content = await page.getTextContent();
+  // Stage 1.51: Arabic text is checked against the letters of the PDF's own font (see true-letters.js).
+  let copy;
+  if (correct && content.items.some(item => hasRtl(item.str))) {
+    try {
+      copy = await correct(source, index);
+      if (copy) {
+        const better = await copy.getPage(1);
+        const text = await better.getTextContent();
+        await better.getOperatorList(); // loads the font names used below
+        page = better;
+        content = text;
+      }
+    } catch { /* the text as stored is used */ }
+  }
+  try { return runsOf(page, content, index, rotation); }
+  finally { copy?.destroy().catch(() => {}); }
+}
+function runsOf(page, { items, styles }, index, rotation) {
   const radians = rotation * Math.PI / 180;
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
   const parts = [];
+  const signs = [];
   for (const item of items) {
     if (!item.str || item.str.length === 0) continue;
     const [a, b, c, d, e, f] = item.transform;
     const size = Math.hypot(c, d);
-    if (size < 1 || item.width <= 0) continue;
+    if (size < 1) continue;
     let angle = Math.atan2(b, a) * 180 / Math.PI - rotation;
     angle = ((angle + 540) % 360) - 180;
     if (Math.abs(angle) > 3) continue;
@@ -79,8 +102,14 @@ export async function readRuns(source, index, rotation) {
     // the page edge. Blank pieces are left out and padding is trimmed, so a line's box covers only its words.
     // Stage 1.51: many PDFs store ready-joined Arabic shapes; they become ordinary letters, so they can be edited.
     item.str = item.str.replace(/[\uFB50-\uFDFF\uFE70-\uFEFC]+/g, shapes => shapes.normalize('NFKC'));
+    item.str = item.str.replace(/\s+(?=[\u064B-\u065F\u0670])/g, ''); // a vowel sign never stands after a space
     const trimmed = item.str.trim();
     if (!trimmed) continue;
+    if (VOWEL_SIGNS.test(trimmed)) {
+      signs.push({ str: trimmed, size, width: Math.max(0, item.width), u: e * cos + f * sin, v: -e * sin + f * cos });
+      continue;
+    }
+    if (item.width <= 0) continue;
     const lead = item.str.length - item.str.trimStart().length;
     const trail = item.str.length - item.str.trimEnd().length;
     const space = Math.min(0.3 * size, item.width / item.str.length);
@@ -90,6 +119,20 @@ export async function readRuns(source, index, rotation) {
       str: trimmed, size, width, fontName: item.fontName,
       u, v: -e * sin + f * cos
     });
+  }
+  // Stage 1.51: vowel signs placed on their own join the word whose last letter they sit on.
+  for (const sign of signs) {
+    let home, best = 0.3 * sign.size;
+    for (const part of parts) {
+      if (!hasRtl(part.str) || Math.abs(part.v - sign.v) > 0.5 * sign.size) continue;
+      const away = Math.min(Math.abs(part.u - sign.u), Math.abs(part.u - sign.u - sign.width));
+      if (away < best) { best = away; home = part; }
+    }
+    if (!home) continue;
+    home.str += sign.str;
+    const left = Math.min(home.u, sign.u);
+    home.width += home.u - left;
+    home.u = left;
   }
   // Never let a line reach past the edge of the page.
   const [vx0, vy0, vx1, vy1] = page.view;
@@ -104,11 +147,26 @@ export async function readRuns(source, index, rotation) {
   const runs = [];
   for (const line of lines) {
     line.parts.sort((p, q) => p.u - q.u);
+    // Stage 1.51: in justified Arabic a word's last letter can start where the rest of the line seems to start.
+    for (let i = 1; i < line.parts.length; i++) {
+      const [wide, last] = [line.parts[i - 1], line.parts[i]];
+      if (last.width < last.size && last.width < wide.width / 2 && last.u - wide.u < 0.1 * last.size && hasRtl(last.str) && hasRtl(wide.str)) {
+        const end = wide.u + wide.width;
+        last.u = wide.u;
+        wide.u = Math.min(last.u + last.width, end);
+        wide.width = end - wide.u;
+        line.parts.splice(i - 1, 2, last, wide);
+      }
+    }
     let current;
     const flush = () => {
       if (current?.parts.length > 1 && hasRtl(current.str)) {
         // Stage 1.51: a line with Arabic is read from the right; the pieces were collected from the left.
         const order = readingOrder(current.parts, item => item.str);
+        if (isRtlLine(current.str)) for (const item of order) {
+          // Signs on their own, such as ").", were collected from the left as well.
+          if (item.str.length > 1 && !/[\p{L}\p{N}\p{M}]/u.test(item.str)) item.str = [...item.str].reverse().join('');
+        }
         current.str = order.map((item, i) => {
           const next = order[i + 1];
           if (!next) return item.str;
@@ -148,8 +206,10 @@ export async function readRuns(source, index, rotation) {
     return {
       key: index + ':' + x.toFixed(1) + ':' + y.toFixed(1) + ':' + run.str,
       // Stage 1.44: broken stored letters are flagged; the shown text drops the hidden codes.
-      broken: BROKEN.test(run.str),
-      text: run.str.replace(new RegExp(BROKEN.source, 'g'), '').replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, ''), x, y, width: run.width, size: run.size, rotation,
+      broken: BROKEN.test(run.str) && !hasRtl(run.str),
+      // Stage 1.51: an Arabic line keeps its words, but asks for a check when some letters are not certain.
+      unsure: run.str.includes(UNSURE) || (BROKEN.test(run.str) && hasRtl(run.str)),
+      text: straightBrackets(withoutStretch(run.str.replaceAll(UNSURE, '').replace(new RegExp(BROKEN.source, 'g'), ''))).replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, ''), x, y, width: run.width, size: run.size, rotation,
       family: font.family, style: font.style, fontLabel: font.real
     };
   });

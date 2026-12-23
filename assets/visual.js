@@ -1,16 +1,17 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-51';
-import { FONT_FAMILIES, embedPdfFont, fontLabel } from './font-catalog.js?v=stage-1-51';
-import { isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51';
+import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-51b';
+import { FONT_FAMILIES, embedPdfFont, fontLabel, fontNameFor } from './font-catalog.js?v=stage-1-51b';
+import { hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
 import { sendToSplit } from './split-handoff.js';
 import { moreTools, sendToTool } from './continue-handoff.js?v=3';
 import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-49';
 import { createRulers } from './edit-rulers.js?v=stage-1-47b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
-import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-51';
-import { readLineFromPage } from './line-reader.js?v=stage-1-51';
-import { drawMark } from './mark-draw.js?v=stage-1-51';
+import { correctedPage } from './true-letters.js?v=stage-1-51b';
+import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-51b';
+import { readLineFromPage } from './line-reader.js?v=stage-1-51b';
+import { drawMark } from './mark-draw.js?v=stage-1-51b';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
 import { createMediaPanel } from './media-panel.js?v=stage-1-48';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-48';
@@ -20,14 +21,14 @@ import { readImages, imagePng } from './page-images.js?v=stage-1-47b';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-51';
-import { createRichEntry } from './rich-entry.js?v=stage-1-51';
-import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-51';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-51b';
+import { createRichEntry } from './rich-entry.js?v=stage-1-51b';
+import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-51b';
 import { icon } from './icons.js?v=stage-1-48';
 import { attachPen } from './pen-stroke.js?v=stage-1-37';
 import { readLines, boxAt, allCells } from './page-boxes.js?v=stage-1-46e';
-import { createFillPanel } from './fill-panel.js?v=stage-1-51';
-import * as formModel from './fill-forms-model.js?v=stage-1-51';
+import { createFillPanel } from './fill-panel.js?v=stage-1-51b';
+import * as formModel from './fill-forms-model.js?v=stage-1-51b';
 import { addLinkAnnot, remapLinks, linkUrl } from './link-annots.js?v=stage-1-46';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
 
@@ -1565,11 +1566,16 @@ function positionTextTargets() {
     control.style.height = Math.max(1, box.bottom - box.top) / viewport.height * 100 + '%';
   }
 }
+async function correctLetters(source, index) {
+  if (!source.doc) return null;
+  const bytes = await correctedPage(PDFLib, source.doc, index);
+  return bytes && pdfView(bytes);
+}
 function pageRuns(page) {
   if (!runCache.has(page.source)) runCache.set(page.source, new Map());
   const cache = runCache.get(page.source);
   const key = page.index + ':' + page.rotation;
-  if (!cache.has(key)) cache.set(key, readRuns(page.source, page.index, page.rotation));
+  if (!cache.has(key)) cache.set(key, readRuns(page.source, page.index, page.rotation, correctLetters));
   return cache.get(key);
 }
 /** Lines of the page that were already replaced, moved or removed (a moved paragraph takes several lines). */
@@ -1605,13 +1611,23 @@ async function updateTextTargets() {
     if (activePage() === page && editTool === 'existing-text') $('editor-hint').textContent = 'The text on this page could not be read.';
   }
 }
+// Stage 1.51: our Arabic letters can be wider than the PDF's own, so a line starts at the size that keeps its width.
+async function arabicSize(run, size) {
+  try {
+    const width = await validateText(run.text, size, fontNameFor(FONT_FAMILIES.includes(run.family) ? run.family : 'Helvetica', run.style));
+    return width > run.width ? Math.max(0.8 * size, Math.floor(size * run.width / width * 10) / 10) : size;
+  } catch { return size; }
+}
 // Cover the original line with its own background colour and write the new text in its place.
-function editRun(page, run) {
+async function editRun(page, run) {
+  const full = Math.round(run.size * 10) / 10;
+  const size = refined && hasRtl(run.text) ? await arabicSize(run, full) : full;
+  if (activePage() !== page || busy) return;
   const box = runBox(run, viewport, 1);
   const scale = paper.clientWidth / viewport.width;
   // Stage 1.27b: the line's font, size and colour show in the top bar and can be changed there.
   const sampled = refined ? sampleColors(paper, viewport, run) : undefined;
-  const format = refined ? { type: 'text', size: Math.round(run.size * 10) / 10, color: sampled.ink,
+  const format = refined ? { type: 'text', size, color: sampled.ink,
     fontFamily: FONT_FAMILIES.includes(run.family) ? run.family : 'Helvetica', fontStyle: run.style || 'regular' } : undefined;
   inlineRun = refined ? { page, run, ink: sampled.ink } : undefined;
   openInline({
@@ -1630,7 +1646,7 @@ function editRun(page, run) {
       }];
       if (value.trim()) {
         const mark = {
-          type: 'text', x: run.x, y: run.y, size: Math.round(run.size * 10) / 10, rotation: current.rotation,
+          type: 'text', x: run.x, y: run.y, size, rotation: current.rotation,
           color: ink, text: value, fontFamily: run.family, fontStyle: run.style, from: run.key
         };
         if (style && format) {
@@ -1654,6 +1670,10 @@ function editRun(page, run) {
     }
   });
   if (run.broken) readBrokenLine(page, run);
+  else if (run.unsure) {
+    textError.classList.add('line-read-note');
+    textError.textContent = 'This PDF doesn’t store all of this line’s letters correctly. Please check the words before saving.';
+  }
 }
 // Stage 1.44: this PDF stores wrong letters for the line, so its words are read from the page picture.
 async function readBrokenLine(page, run) {
@@ -2706,6 +2726,8 @@ function autosize() {
 textEntry.oninput = autosize;
 if (refined) {
   inlineText.onlayout = autosize;
+  // Stage 1.51: the Arabic letters arrive a moment after the box opens; then it is measured again.
+  document.fonts?.addEventListener?.('loadingdone', () => { if (!inlineText.hidden && hasRtl(textEntry.value)) autosize(); });
   inlineText.classList.add('inline-clean');
   const tip = inlineText.querySelector('.inline-actions span');
   if (tip) tip.textContent = 'Select words to style just them · Enter for a new line · Click outside or Ctrl+Enter to apply · Esc to cancel';

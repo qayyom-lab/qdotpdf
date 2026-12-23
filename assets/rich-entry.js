@@ -2,11 +2,11 @@
 // It replaces the plain <textarea> with an editable box that keeps the same small surface the editor uses:
 // .value (plain text), .select(), focus(), style and size. The letters and their styles live in a list of
 // pieces ({ t, b, i, u, s, c }); the box is drawn from that list and read back after every change.
-import { applyRange, insertText, rangeStyle, tidy } from './rich-text.js?v=stage-1-51';
+import { applyRange, insertText, rangeStyle, tidy } from './rich-text.js?v=stage-1-51b';
 
 const css = document.createElement('link');
 css.rel = 'stylesheet';
-css.href = new URL('./rich-entry.css?v=stage-1-51', import.meta.url);
+css.href = new URL('./rich-entry.css?v=stage-1-51b', import.meta.url);
 document.head.append(css);
 
 const toHex = color => '#' + color.map(channel => Math.round(channel * 255).toString(16).padStart(2, '0')).join('');

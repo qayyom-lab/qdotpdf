@@ -1,7 +1,7 @@
 // Stage 1.44: some PDFs (often made by PDF24 / Ghostscript) look right but store the wrong letters,
 // so the text read from the file comes out as gaps and boxes. For such a line, Edit PDF reads the
 // words from the page picture instead, with the same local OCR engine as OCR PDF. Nothing is uploaded.
-import { runCorners } from './text-runs.js?v=stage-1-51';
+import { runCorners } from './text-runs.js?v=stage-1-51b';
 
 const vendorOcr = new URL('./vendor/ocr/', import.meta.url);
 let engine;

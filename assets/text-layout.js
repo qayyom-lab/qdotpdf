@@ -4,7 +4,7 @@
 // the font itself (fontkit), and the result is written letter by letter. Lines without right-to-left
 // letters take the same path as before.
 import bidiFactory from './vendor/bidi.min.mjs';
-import { arabicFontName, embedPdfFont, fallbackFontName, fontCanShow, splitByFont } from './font-catalog.js?v=stage-1-51';
+import { arabicFontName, embedPdfFont, fallbackFontName, fontCanShow, splitByFont } from './font-catalog.js?v=stage-1-51b';
 
 const RTL = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/;
 const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFC]/;

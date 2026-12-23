@@ -1,9 +1,9 @@
-import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-51';
-import { hasSpans, segmentLines, pieceFont } from './rich-text.js?v=stage-1-51';
+import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-51b';
+import { hasSpans, segmentLines, pieceFont } from './rich-text.js?v=stage-1-51b';
 import { drawOriginal, isOriginal } from './text-lift.js?v=stage-1-50c';
 import { embedBlur } from './edit-blur.js?v=stage-1-23b';
-import { embedPdfFont } from './font-catalog.js?v=stage-1-51';
-import { drawPiece, layoutLine } from './text-layout.js?v=stage-1-51';
+import { embedPdfFont } from './font-catalog.js?v=stage-1-51b';
+import { drawPiece, layoutLine } from './text-layout.js?v=stage-1-51b';
 
 // Stage 1.44: characters the font lacks use the fallback font. Stage 1.51: right-to-left text is put in its
 // visual order and each right-to-left line stands at the right side of the text box, as on screen.

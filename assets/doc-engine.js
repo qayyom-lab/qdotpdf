@@ -2,8 +2,8 @@
 // The document is ordinary HTML on a paper the exact size of the PDF page. To make the PDF, the paper is
 // laid out once more off screen and every word is written where the browser placed it, so the file
 // matches the screen (same fonts, same line breaks). Lines are moved to the next page as whole lines.
-import { FONT_FAMILIES, fontNameFor, embedPdfFont, arabicFamilyFor, previewFontFamily } from './font-catalog.js?v=stage-1-51';
-import { drawPiece, hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51';
+import { FONT_FAMILIES, fontNameFor, embedPdfFont, arabicFamilyFor, previewFontFamily } from './font-catalog.js?v=stage-1-51b';
+import { drawPiece, hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
 
 export const PAGE_SIZES = { a4: [595.28, 841.89], letter: [612, 792], legal: [612, 1008] };
 export const PAGE_LABELS = { a4: 'A4', letter: 'Letter', legal: 'Legal' };
