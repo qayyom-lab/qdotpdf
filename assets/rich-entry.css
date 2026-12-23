@@ -3,7 +3,7 @@
   display: block; width: 100%; min-height: 34px; max-height: 220px; padding: 6px 8px; overflow: auto;
   font: inherit; line-height: 1.35; white-space: pre; unicode-bidi: plaintext; text-align: start; overflow-wrap: normal; cursor: text;
   background: var(--surface); color: var(--ink); border: 1px solid var(--line, #c9d3d3); border-radius: 6px;
-  -webkit-user-select: text; user-select: text;
+  -webkit-user-select: text;user-select: text;
 }
 #inline-text .rich-entry span[data-r] { font-family: inherit; font-size: inherit; }
 #inline-text .rich-entry.rich-empty::before { content: attr(data-placeholder); color: #8a9696; pointer-events: none; }

@@ -107,3 +107,5 @@ html{scroll-padding-top:84px}
 @media(max-width:620px){.guide-toc ol{columns:1}}
 .guide-main h2[id]{scroll-margin-top:90px}
 .guide-list time{font-size:.85rem;opacity:.65}
+/* Stage 1.52: iPhones zoom the whole page when a box with letters under 16px is tapped. Only iPhone/iPad browsers know this rule. */
+@supports (-webkit-touch-callout:none){@media(max-width:820px){input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),select,textarea{font-size:16px!important}}}

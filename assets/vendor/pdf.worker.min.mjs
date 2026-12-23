@@ -1,3 +1,4 @@
+/* QdotPDF 1.52: small stand-ins for Safari before 17.4 and Firefox before 121. */Promise.withResolvers||(Promise.withResolvers=function(){let e,t;const n=new this((n,r)=>{e=n;t=r});return{promise:n,resolve:e,reject:t}});AbortSignal.any||(AbortSignal.any=function(e){const t=new AbortController;for(const n of e){if(n.aborted){t.abort(n.reason);break}n.addEventListener('abort',()=>t.abort(n.reason),{once:!0,signal:t.signal})}return t.signal});
 /**
  * @licstart The following is the entire license notice for the
  * JavaScript code in this page

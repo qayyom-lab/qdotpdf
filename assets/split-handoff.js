@@ -21,7 +21,9 @@ async function inStore(run) {
 }
 export async function sendToSplit(file) {
   const token = crypto.randomUUID();
-  await inStore(store => store.put(file, 'split-' + token));
+  // Stage 1.52: stored as plain bytes, because Safari's Private Browsing can't store File objects.
+  const packed = { name: file.name, type: file.type, lastModified: file.lastModified, bytes: await file.arrayBuffer() };
+  await inStore(store => store.put(packed, 'split-' + token));
   location.assign('split-pdf.html?transfer=' + token);
 }
 export async function takeSplitHandoff() {
@@ -35,5 +37,6 @@ export async function takeSplitHandoff() {
   });
   url.searchParams.delete('transfer');
   history.replaceState(null, '', url);
-  return file ?? null;
+  if (!file) return null;
+  return file instanceof File ? file : new File([file.bytes], file.name, { type: file.type, lastModified: file.lastModified });
 }

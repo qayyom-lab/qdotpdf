@@ -317,6 +317,8 @@ function ascentOf(family, bold, italic, sizePx) {
   return per * sizePx;
 }
 
+// One letter's box, without the empty box Safari adds where the text direction changes.
+const letterBox = range => [...range.getClientRects()].find(r => r.width > 0) || range.getBoundingClientRect();
 /**
  * Lays the paper out and returns everything to draw, in points from the paper's top-left:
  * { words, boxes, images, rules, links, markers, bands, breaks }.
@@ -360,7 +362,9 @@ function measure(host) {
     let m;
     while ((m = re.exec(text))) {
       range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length);
-      const rects = [...range.getClientRects()].filter(r => r.width > 0 || r.height > 0);
+      // Stage 1.52: Safari also reports an empty (0 wide) box where the text direction changes. It is not part of the word.
+      const all = [...range.getClientRects()].filter(r => r.width > 0 || r.height > 0), wide = all.filter(r => r.width > 0);
+      const rects = wide.length ? wide : all;
       if (!rects.length) continue;
       const spaceAfter = /\s/.test(text[m.index + m[0].length] || '');
       if (style.rtl || hasRtl(m[0])) {
@@ -377,7 +381,7 @@ function measure(host) {
           lines.length = 0;
           for (let i = 0; i < m[0].length; i++) {
             range.setStart(node, m.index + i); range.setEnd(node, m.index + i + 1);
-            add(range.getBoundingClientRect(), m[0][i]);
+            add(letterBox(range), m[0][i]);
           }
         }
         const block = blockOf(node.parentElement);
@@ -399,7 +403,7 @@ function measure(host) {
       let piece = null;
       for (let i = 0; i < m[0].length; i++) {
         range.setStart(node, m.index + i); range.setEnd(node, m.index + i + 1);
-        const r = range.getBoundingClientRect(), [x, y] = P(r.left, r.top);
+        const r = letterBox(range), [x, y] = P(r.left, r.top);
         if (piece && Math.abs(piece.y - y) < 1) { piece.t += m[0][i]; piece.w = x + r.width / k - piece.x; }
         else { piece = { t: m[0][i], x, y, w: r.width / k, h: r.height / k, s: style, space: false, _li: li }; words.push(piece); }
       }

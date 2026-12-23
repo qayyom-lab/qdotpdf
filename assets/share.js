@@ -40,7 +40,11 @@
     return /\bEdg(e|A|iOS)?\//.test(navigator.userAgent || '');
   })();
   const EXT = isEdge ? { href: EDGE_EXT, label: 'Get the Edge extension' } : { href: CHROME_EXT, label: 'Get the Chrome extension' };
+  // Stage 1.52: Safari, Firefox and iPhone/iPad browsers can't use either extension, so they don't see the link.
+  const agent = navigator.userAgent || '';
+  const canExtend = /\bChrome\/|\bChromium\//.test(agent) && !/Firefox|FxiOS|CriOS|EdgiOS/.test(agent);
   const fixExtLinks = () => {
+    if (!canExtend) { document.querySelectorAll('a.sf-ext').forEach(a => a.remove()); return; }
     if (!isEdge) return;
     document.querySelectorAll('a.sf-ext').forEach(a => {
       a.href = EDGE_EXT;
@@ -206,7 +210,7 @@
     });
     menu.appendChild(bm);
     const ext = el('a', { class: 'qs-menu-item qs-menu-ext', role: 'menuitem', href: EXT.href, target: '_blank', rel: 'noopener' }, '<img src="/assets/brand/qdotpdf-mark-2x.png" alt="" width="22" height="22"><span class="qs-label">' + EXT.label + '</span>');
-    menu.appendChild(ext);
+    if (canExtend) menu.appendChild(ext);
     menu.appendChild(el('div', { class: 'qs-menu-note' }, 'Shares this page\'s link only, never your files.'));
     const close = () => { menu.hidden = true; pill.setAttribute('aria-expanded', 'false'); pill.classList.remove('qs-on'); };
     pill.addEventListener('click', e => {

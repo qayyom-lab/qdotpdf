@@ -179,11 +179,13 @@
   const handoff = async (href, list) => {
     remember(href);
     try {
+      // Stage 1.52: stored as plain bytes, because Safari's Private Browsing can't store File objects.
+      const packed = await Promise.all([...list].map(async f => ({ name: f.name, type: f.type, lastModified: f.lastModified, bytes: await f.arrayBuffer() })));
       await new Promise((ok, bad) => {
         const open = indexedDB.open('qdotpdf-home-handoff', 1);
         open.onupgradeneeded = () => open.result.createObjectStore('handoff');
         open.onerror = () => bad(open.error);
-        open.onsuccess = () => { const db = open.result, tx = db.transaction('handoff', 'readwrite'); tx.objectStore('handoff').put(list, 'files'); tx.oncomplete = () => { db.close(); ok(); }; tx.onerror = () => bad(tx.error); };
+        open.onsuccess = () => { const db = open.result, tx = db.transaction('handoff', 'readwrite'); tx.objectStore('handoff').put(packed, 'files'); tx.oncomplete = () => { db.close(); ok(); }; tx.onerror = () => bad(tx.error); };
       });
       location.assign(href + '?from=home');
     } catch (err) { location.assign(href); }

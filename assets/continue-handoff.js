@@ -10,16 +10,17 @@ export const moreTools = [
 export function sendToTool(file, page, query = '') {
   // Stage 1.37: Edit PDF is also reachable, so other tools open the real Edit PDF page instead of an older built-in copy.
   if (page !== 'edit-pdf.html' && !moreTools.some(([target]) => target === page)) return Promise.reject(Error('Unknown tool.'));
-  return new Promise((resolve, reject) => {
+  // Stage 1.52: stored as plain bytes, because Safari's Private Browsing can't store File objects.
+  return file.arrayBuffer().then(bytes => new Promise((resolve, reject) => {
     const open = indexedDB.open('qdotpdf-home-handoff', 1);
     open.onupgradeneeded = () => open.result.createObjectStore('handoff');
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
       const tx = db.transaction('handoff', 'readwrite');
-      tx.objectStore('handoff').put([file], 'files');
+      tx.objectStore('handoff').put([{ name: file.name, type: file.type, lastModified: file.lastModified, bytes }], 'files');
       tx.oncomplete = () => { db.close(); location.assign(page + '?from=home' + (query ? '&' + query : '')); resolve(); };
       tx.onerror = () => { db.close(); reject(tx.error); };
     };
-  });
+  }));
 }

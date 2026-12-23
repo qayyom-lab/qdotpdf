@@ -2,6 +2,13 @@
 
 This file is kept in the repository and is not published on qdotpdf.com (see `_config.yml`). Newest records come first. Records under "Historical records" were written when the product was called QPDF.Tools or PDFQ.Tools, and describe the build of that time.
 
+## Stage 1.52 checks (23 December 2026, offline)
+
+- Firefox 162 and WebKitGTK 2.52.6 (Safari's engine on Linux, private session) driven with WebDriver, plus headless Chromium.
+- Upload to download in 29 tools in Firefox and WebKit, plus Edit, Sign, Create PDF and Fill. Homepage file hand-over, Continue with this PDF and Organize to Edit checked in WebKit's private session. PDF opening checked with Promise.withResolvers and AbortSignal.any removed.
+- All 64 pages load in Chromium with no errors; phone width (390 px) checked in WebKit with the iPhone font rule switched on.
+- Not checked: a real iPhone, iPad or Mac, touch, the on-screen keyboard, saving to Files.
+
 ## Stage 1.27 checks (6 December 2026, offline)
 
 - Edit PDF usability refinements agreed with Qayyom from mockups: Quick save and Finish & Download in the header, Organize PDF as an icon, Exit far right; shape tools as icons; Reset and Start Over after Undo/Redo with a warning pop-up; text formatting and Upload / Replace selected image in the top bar (no floating toolbar); clean in-place text box where a click outside applies the text; text resizes from 4 corners without stretching; images keep their aspect ratio (lock between W and H, 4 corners when locked, 8 when unlocked); Properties above the Objects list; Arrange as icons with Rotate 90° and Pin in place; Pages panel resized by dragging its edge; progress card styled like the cookie notice (all tools).

@@ -162,3 +162,5 @@ body.qdot-compact-tool[data-mode='finish'] #finish-status:empty { margin: 0; min
 
 /* Contain the decorative start-screen mark without constraining the preview strips. */
 body.qdot-compact-tool[data-mode='finish'] #finish { overflow-x: clip; }
+/* Stage 1.52: a long tool name lets "Local processing" move to its own line instead of off the screen. */
+@media (max-width: 480px) { .qdot-compact-tool .qdot-tool-heading { display: flex; flex-wrap: wrap; align-items: center; } }
