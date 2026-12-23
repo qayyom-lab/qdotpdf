@@ -183,11 +183,9 @@ function build() {
   ui.changeInput = changeInput;
   const work = h('div', { id: 'sp-work', hidden: true },
     h('div', { class: 'sp-job-top' }, ui.file, ui.controls),
-    h('aside', { class: 'sp-side', 'aria-label': 'Split options' }, h('h2', { class: 'sp-side-title', text: 'How do you want to split?' }), ui.modes,
-      h('div', { class: 'sp-runbar' }, ui.why, ui.run)),
-    h('div', { class: 'sp-main' }, h('div', { class: 'sp-options' }, ui.help, ui.zoom),
-      h('div', { class: 'sp-wrap', id: 'sp-wrap' }, ui.grid, ui.card),
-      h('section', { class: 'sp-summary', 'aria-label': 'Files that will be created' }, h('h2', { id: 'sp-count' }), ui.list)));
+    ui.modes, h('div', { class: 'sp-options' }, ui.help, ui.zoom, h('div', { class: 'sp-runbar' }, ui.why, ui.run)),
+    h('div', { class: 'sp-wrap', id: 'sp-wrap' }, ui.grid, ui.card),
+    h('section', { class: 'sp-summary', 'aria-label': 'Files that will be created' }, h('h2', { id: 'sp-count' }), ui.list));
   root.append(status, work, ui.done);
   ui.work = work;
   pick.disabled = false;
