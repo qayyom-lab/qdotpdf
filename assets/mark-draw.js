@@ -1,21 +1,12 @@
-import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-50c';
-import { hasSpans, segmentLines, pieceFont } from './rich-text.js?v=stage-1-48';
+import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-51b';
+import { hasSpans, segmentLines, pieceFont } from './rich-text.js?v=stage-1-51b';
 import { drawOriginal, isOriginal } from './text-lift.js?v=stage-1-50c';
 import { embedBlur } from './edit-blur.js?v=stage-1-23b';
-import { embedPdfFont, fallbackFontName, splitByFont } from './font-catalog.js?v=stage-1-48';
+import { embedPdfFont } from './font-catalog.js?v=stage-1-51b';
+import { drawPiece, layoutLine } from './text-layout.js?v=stage-1-51b';
 
-// Stage 1.44: writes text piece by piece so characters the font lacks use the fallback font.
-async function writeText(document, target, fonts, name, text, size, color, rotate, at, row, along = 0) {
-  const get = async key => { if (!fonts.has(key)) fonts.set(key, await embedPdfFont(document, key)); return fonts.get(key); };
-  const font = await get(name);
-  let x = along;
-  for (const piece of await splitByFont(text, font, () => get(fallbackFontName(name)).catch(() => null))) {
-    const start = at(x, row);
-    target.drawText(piece.t, { x: start.x, y: start.y, size, font: piece.font, color, rotate });
-    x += piece.font.widthOfTextAtSize(piece.t, size);
-  }
-  return x - along;
-}
+// Stage 1.44: characters the font lacks use the fallback font. Stage 1.51: right-to-left text is put in its
+// visual order and each right-to-left line stands at the right side of the text box, as on screen.
 
 /** Writes one edit-layer object into a PDF page. Coordinates are PDF points; rotation turns about the object's origin. */
 export async function drawMark(document, target, mark, fonts, getBlurSource, letters) {
@@ -40,41 +31,41 @@ export async function drawMark(document, target, mark, fonts, getBlurSource, let
   const alpha = markAlpha(mark);
   if (mark.type === 'text' || mark.type === 'stamp') {
     const name = objectFont(mark);
-    if (!fonts.has(name)) fonts.set(name, await embedPdfFont(document, name));
-    const font = fonts.get(name);
+    const get = async key => { if (!fonts.has(key)) fonts.set(key, await embedPdfFont(document, key)); return fonts.get(key); };
     if (mark.type === 'stamp') {
-      let width = 0;
-      for (const piece of await splitByFont(mark.text, font, async () => { const key = fallbackFontName(name); if (!fonts.has(key)) fonts.set(key, await embedPdfFont(document, key)); return fonts.get(key); })) width += piece.font.widthOfTextAtSize(piece.t, size);
-      target.drawRectangle({ x, y, width: width + size * 0.6, height: size * 1.4,
+      const line = await layoutLine([{ t: mark.text, name }], get);
+      target.drawRectangle({ x, y, width: line.width * size + size * 0.6, height: size * 1.4,
         borderColor: color, borderWidth: Math.max(0.5, size * 0.07), rotate });
-      await writeText(document, target, fonts, name, mark.text, size, color, rotate, at, size * 0.3, size * 0.3);
-      return;
-    }
-    // Stage 1.45: letters with their own bold, italic, underline, strikethrough or colour are written piece by piece.
-    if (hasSpans(mark)) {
-      for (const [index, line] of segmentLines(mark).entries()) {
-        let along = 0;
-        for (const piece of line) {
-          const name = pieceFont(mark, piece);
-          const ink = PDFLib.rgb(...piece.c);
-          const width = await writeText(document, target, fonts, name, piece.t, size, ink, rotate, at, -index * size * LINE_HEIGHT, along);
-          for (const [wanted, rise] of [[piece.u, -0.12], [piece.s, 0.3]]) {
-            if (!wanted) continue;
-            const row = -index * size * LINE_HEIGHT + rise * size;
-            target.drawLine({ start: at(along, row), end: at(along + width, row), thickness: Math.max(0.5, size / 16), color: ink });
-          }
-          along += width;
-        }
+      let along = size * 0.3;
+      for (const piece of line.pieces) {
+        drawPiece(target, piece, { ...at(along, size * 0.3), size, color, rotate });
+        along += piece.width * size;
       }
       return;
     }
-    for (const [index, line] of textLines(mark).entries()) {
-      if (!line) continue;
-      const lineWidth = await writeText(document, target, fonts, name, line, size, color, rotate, at, -index * size * LINE_HEIGHT);
-      for (const [wanted, rise] of [[mark.underline, -0.12], [mark.strike, 0.3]]) {
-        if (!wanted) continue;
-        const row = -index * size * LINE_HEIGHT + rise * size;
-        target.drawLine({ start: at(0, row), end: at(lineWidth, row), thickness: Math.max(0.5, size / 16), color });
+    // Stage 1.45: letters with their own bold, italic, underline, strikethrough or colour are written piece by piece.
+    const rows = hasSpans(mark)
+      ? segmentLines(mark).map(line => line.map(piece => ({ t: piece.t, name: pieceFont(mark, piece), ink: PDFLib.rgb(...piece.c), u: piece.u, s: piece.s })))
+      : textLines(mark).map(line => line ? [{ t: line, name, ink: color, u: mark.underline, s: mark.strike }] : []);
+    const lines = [];
+    for (const parts of rows) lines.push(await layoutLine(parts, get));
+    const box = Math.max(...lines.map(line => line.width)) * size;
+    for (const [index, line] of lines.entries()) {
+      const row = -index * size * LINE_HEIGHT;
+      let along = line.rtl ? box - line.width * size : 0;
+      const strokes = [];
+      for (const piece of line.pieces) {
+        const width = piece.width * size;
+        drawPiece(target, piece, { ...at(along, row), size, color: piece.part.ink, rotate });
+        for (const [wanted, rise] of [[piece.part.u, -0.12], [piece.part.s, 0.3]]) {
+          if (!wanted) continue;
+          const last = strokes.find(stroke => stroke.rise === rise && stroke.part === piece.part && Math.abs(stroke.to - along) < 0.01);
+          if (last) last.to = along + width; else strokes.push({ rise, part: piece.part, from: along, to: along + width });
+        }
+        along += width;
+      }
+      for (const { rise, part, from, to } of strokes) {
+        target.drawLine({ start: at(from, row + rise * size), end: at(to, row + rise * size), thickness: Math.max(0.5, size / 16), color: part.ink });
       }
     }
   } else if (mark.type === 'image' || mark.type === 'signature') {

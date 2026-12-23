@@ -53,3 +53,8 @@ Original, static TrueType files from Google Fonts. License text is included in e
 - Nunito, Raleway, Merriweather, Oswald, Playfair Display: static Regular/Bold (and Italic/BoldItalic, except Oswald which has no italic) instanced with fontTools from the variable fonts in https://github.com/google/fonts (ofl/...). Merriweather limited to Latin and Latin Extended characters to keep the file small.
 - DejaVu Sans 2.37: https://github.com/dejavu-fonts/dejavu-fonts/releases (Bitstream Vera / DejaVu licence in dejavusans/LICENSE.txt). Used as the fallback for characters other fonts lack.
 - Carlito: glyph data re-saved with 4-byte padding (fontTools) so pdf-lib subsetting writes it correctly.
+
+Stage 1.51, Arabic letters (used automatically when Arabic is typed; static files from the @expo-google-fonts npm packages, which carry the Google Fonts originals):
+
+- IBM Plex Sans Arabic (with the sans-serif fonts): https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexsansarabic/OFL.txt
+- Amiri (with the serif fonts): https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/OFL.txt

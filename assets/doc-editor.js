@@ -1,6 +1,6 @@
 // Stage 1.47c: the page editor shared by Text to PDF (light toolbar) and Create PDF (full toolbar).
-import { DOC_FONTS, PAGE_LABELS, MARGIN_PRESETS, DEFAULT_SETTINGS, pageBox, stylePaper, cssFamily, cleanHtml, textToHtml, markdownToHtml, layoutPages, countWords } from './doc-engine.js?v=stage-1-49';
-import { fontLabel } from './font-catalog.js?v=stage-1-48';
+import { DOC_FONTS, PAGE_LABELS, MARGIN_PRESETS, DEFAULT_SETTINGS, pageBox, stylePaper, cssFamily, setDirections, cleanHtml, textToHtml, markdownToHtml, layoutPages, countWords } from './doc-engine.js?v=stage-1-51b';
+import { fontLabel } from './font-catalog.js?v=stage-1-51b';
 
 const NS = 'http://www.w3.org/2000/svg';
 const ICON = {
@@ -155,6 +155,7 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
       else if (n.nodeType === 1 && n.tagName === 'P' && n.querySelector(':scope > ul, :scope > ol')) n.replaceWith(...[...n.childNodes].filter(c => c.nodeType === 1 || c.textContent.trim()).map(c => c.nodeType === 1 ? c : Object.assign(h('p'), { textContent: c.textContent })));
       else if (n.nodeType === 1 && n.tagName === 'FONT') { const s = h('span'); s.innerHTML = n.innerHTML; n.replaceWith(s); }
     }
+    setDirections(paper);
   }
   async function relayout() {
     const token = ++layoutToken;
@@ -372,6 +373,12 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
   const toolbar = h('div', { class: 'doc-toolbar' + (full ? ' full' : ' light'), role: 'toolbar', 'aria-label': 'Formatting' }, items);
   (toolbarMount || mount).prepend(toolbar);
 
+  /** How a paragraph is lined up; without a choice, Arabic stands at the right and other text at the left. */
+  function alignOf(block) {
+    if (!block) return 'left';
+    const cs = getComputedStyle(block);
+    return cs.textAlign === 'start' ? (cs.direction === 'rtl' ? 'right' : 'left') : cs.textAlign;
+  }
   function syncToolbar() {
     const q = c => { try { return document.queryCommandState(c); } catch { return false; } };
     const set = (name, on) => tools[name]?.setAttribute('aria-pressed', String(!!on));
@@ -381,11 +388,11 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     const el = node && (node.nodeType === 1 ? node : node.parentElement);
     if (!el || !inPaper(el)) return;
     const cs = getComputedStyle(el);
-    const fam = cs.fontFamily.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
-    if (DOC_FONTS.includes(fam)) fontSelect.value = fam;
+    const fam = cs.fontFamily.split(',').map(part => part.trim().replace(/^['"]|['"]$/g, '')).find(name => DOC_FONTS.includes(name));
+    if (fam) fontSelect.value = fam;
     if (document.activeElement !== sizeInput) sizeInput.value = String(Math.round(parseFloat(cs.fontSize) * 0.75 * 2) / 2);
     const block = el.closest('p, h1, h2, h3, li, blockquote');
-    const align = block ? getComputedStyle(block).textAlign : 'left';
+    const align = alignOf(block);
     ['left', 'center', 'right', 'justify'].forEach(a => set(a, align === a || (a === 'left' && (align === 'start' || align === 'left'))));
     if (tools.block) tools.block.value = block && /^H[1-3]$/.test(block.tagName) ? block.tagName.toLowerCase() : 'p';
   }
@@ -463,7 +470,7 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     imgGrip.style.left = (r.right - w.left) / z - 7 + 'px';
     imgGrip.style.top = (r.bottom - w.top) / z - 7 + 'px';
     const block = picked.closest('p, h1, h2, h3, li, td, th, blockquote');
-    const align = block ? getComputedStyle(block).textAlign : 'left';
+    const align = alignOf(block);
     imgBar.querySelectorAll('[data-align]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.align === align || (b.dataset.align === 'left' && /^(start|left|justify)$/.test(align)))));
   }
   function alignImage(v) {

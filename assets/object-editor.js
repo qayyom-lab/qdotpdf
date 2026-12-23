@@ -1,8 +1,8 @@
 import { icon } from './icons.js?v=stage-1-48';
 import { blurWarning, DEFAULT_BLUR, paintBlur } from './edit-blur.js?v=stage-1-23b';
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
-import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js?v=stage-1-48';
-import { followBox, hasSpans, retext, segments } from './rich-text.js?v=stage-1-48';
+import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js?v=stage-1-51b';
+import { followBox, hasSpans, retext, segments } from './rich-text.js?v=stage-1-51b';
 import { isOriginal } from './text-lift.js?v=stage-1-50c';
 
 // Stage 1.23: the editor toolbar listens for this and uses the same style for the next object.
@@ -764,6 +764,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       wrapper.className = 'pf' + (type === 'color' ? ' pf-colour' : '') + (type === 'file' ? ' pf-file' : '');
       const input = document.createElement(type === 'textarea' ? 'textarea' : 'input');
       if (type === 'textarea') input.rows = 3; else input.type = type;
+      if (type === 'textarea' || type === 'text') input.dir = 'auto';
       if (type !== 'file') input.value = value;
       input.disabled = Boolean(mark.locked);
       Object.assign(input, limits);

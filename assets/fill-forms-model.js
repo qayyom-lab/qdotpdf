@@ -1,3 +1,5 @@
+import { drawPiece, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
+import { embedPdfFont } from './font-catalog.js?v=stage-1-51b';
 const normalized = text => String(text ?? '').replace(/\r\n?/g, '\n');
 const pdfName = name => PDFLib.PDFName.of(name);
 const single = values => values[0] ?? '';
@@ -98,7 +100,74 @@ function checkText(font, value) {
   for (const line of value.split('\n')) font.encodeText(line.replace(/\t/g, ' '));
 }
 
-function applyChoice(field, model, value, font, doc) {
+const canEncode = (font, value) => { try { checkText(font, value); return true; } catch { return false; } };
+
+// Stage 1.51: a value the standard PDF font cannot show (Arabic, for example) is drawn with the bundled fonts.
+// The field stays a real field and its value is stored as typed; only its picture on the page is made here.
+async function drawValue(doc, field, value, font, fonts) {
+  const get = async name => { if (!fonts.has(name)) fonts.set(name, await embedPdfFont(doc, name)); return fonts.get(name); };
+  const choiceField = field instanceof PDFLib.PDFDropdown;
+  // Making the background writes a font size worked out for an empty field, so the form's own settings are put back.
+  const kept = [field.acroField, ...field.acroField.getWidgets()].map(owner => [owner.dict, owner.dict.get(pdfName('DA'))]);
+  // The field's own background and border first, without text.
+  const provider = choiceField ? PDFLib.defaultDropdownAppearanceProvider : PDFLib.defaultTextFieldAppearanceProvider;
+  field.updateAppearances(font, (original, widget, own) => {
+    const empty = Object.create(original);
+    empty.getText = () => ''; empty.getSelected = () => [];
+    return provider(empty, widget, own);
+  });
+  for (const [dict, look] of kept) if (look) dict.set(pdfName('DA'), look); else dict.delete(pdfName('DA'));
+  const multiline = !choiceField && field.isMultiline();
+  for (const widget of field.acroField.getWidgets()) {
+    const { width, height } = widget.getRectangle();
+    const turn = ((widget.getAppearanceCharacteristics()?.getRotation() || 0) % 360 + 360) % 360;
+    const [w, h] = turn % 180 ? [height, width] : [width, height];
+    const look = widget.getDefaultAppearance?.() || field.acroField.getDefaultAppearance() || '';
+    const inks = /((?:[\d.]+\s+){1,4})(g|rg|k)\b/.exec(look), ink = inks ? inks[1].trim().split(/\s+/).map(Number) : [0];
+    const color = inks?.[2] === 'rg' && ink.length === 3 ? PDFLib.rgb(...ink) : inks?.[2] === 'k' && ink.length === 4 ? PDFLib.cmyk(...ink) : PDFLib.grayscale(ink[0] || 0);
+    const fixed = Number(/([\d.]+)\s+Tf/.exec(look)?.[1]) || 0;
+    const name = /ti(mes|ro)|serif/i.test(look) ? 'Times-Roman' : 'Helvetica';
+    const pad = 2 + (widget.getBorderStyle()?.getWidth() ?? 1), room = Math.max(1, w - pad * 2);
+    const lay = text => layoutLine([{ t: text, name }], get);
+    const wrap = async size => {
+      const lines = [];
+      for (const paragraph of value.replace(/\t/g, ' ').split('\n')) {
+        let line = '';
+        for (const word of multiline ? paragraph.split(' ') : [paragraph]) {
+          const longer = line ? line + ' ' + word : word;
+          if (line && (await lay(longer)).width * size > room) { lines.push(line); line = word; } else line = longer;
+        }
+        lines.push(line);
+      }
+      return Promise.all(lines.map(async text => ({ ...await lay(text), right: isRtlLine(text) })));
+    };
+    let size = fixed || (multiline ? 12 : Math.min(12, Math.max(4, (h - pad) * 0.7)));
+    let lines = await wrap(size);
+    // Long text gets smaller to fit its field.
+    while (size > 4 && (lines.some(line => line.width * size > room) || (multiline && lines.length * size * 1.25 > h - pad))) { size -= 0.5; lines = await wrap(size); }
+    const sheet = doc.addPage([w, h]);
+    const align = choiceField ? 0 : field.getAlignment();
+    let base = multiline ? h - pad - size : (h - size * 0.7) / 2;
+    for (const line of lines) {
+      const free = room - line.width * size;
+      let x = pad + (align === 1 ? free / 2 : align === 2 || line.right ? free : 0);
+      for (const piece of line.pieces) { drawPiece(sheet, piece, { x, y: base, size, color }); x += piece.width * size; }
+      base -= size * 1.25;
+    }
+    const words = doc.context.register(doc.context.formXObject(sheet.getContentStream().operators.slice(), {
+      BBox: doc.context.obj([0, 0, w, h]), Resources: sheet.node.Resources() }));
+    doc.removePage(doc.getPageCount() - 1);
+    const normal = widget.getNormalAppearance();
+    const picture = normal instanceof PDFLib.PDFRef ? doc.context.lookup(normal) : normal;
+    const resources = picture.dict.lookupMaybe(pdfName('Resources'), PDFLib.PDFDict) || doc.context.obj({});
+    picture.dict.set(pdfName('Resources'), resources);
+    resources.set(pdfName('XObject'), doc.context.obj({ Words: words }));
+    const place = { 0: [1, 0, 0, 1, 0, 0], 90: [0, 1, -1, 0, width, 0], 180: [-1, 0, 0, -1, width, height], 270: [0, -1, 1, 0, 0, height] }[turn];
+    picture.push(PDFLib.pushGraphicsState(), PDFLib.concatTransformationMatrix(...place), PDFLib.drawObject('Words'), PDFLib.popGraphicsState());
+  }
+}
+
+async function applyChoice(field, model, value, font, doc, fonts) {
   const selected = Array.isArray(value) ? value : value ? [value] : [];
   const labels = selected.map(token => {
     const option = model.options.find(entry => entry.value === token);
@@ -114,6 +183,7 @@ function applyChoice(field, model, value, font, doc) {
   if (indices.length > 1) dict.set(pdfName('I'), doc.context.obj(indices));
   else dict.delete(pdfName('I'));
   const provider = model.dropdown ? PDFLib.defaultDropdownAppearanceProvider : PDFLib.defaultOptionListAppearanceProvider;
+  if (model.dropdown && !labels.every(text => canEncode(font, text))) { await drawValue(doc, field, labels.join(', '), font, fonts); return; }
   (model.dropdown ? labels : model.options.map(option => option.label)).forEach(text => checkText(font, text));
   field.updateAppearances(font, (original, widget, appearanceFont) => {
     const display = Object.create(original);
@@ -135,6 +205,7 @@ export async function applyEdits(doc, edits) {
   const form = doc.getForm();
   const fields = new Map(form.getFields().map(field => [field.getName(), field]));
   let font;
+  const fonts = new Map();
   for (const { model, value } of edits) {
     const field = fields.get(model.name);
     if (!field || field.isReadOnly()) throw Error('The form field “' + model.label + '” is no longer editable.');
@@ -150,10 +221,10 @@ export async function applyEdits(doc, edits) {
       } else {
         font ??= await doc.embedFont(PDFLib.StandardFonts.Helvetica);
         if (model.type === 'text' || model.type === 'textarea') {
-          checkText(font, value);
           field.setText(value);
-          field.updateAppearances(font);
-        } else applyChoice(field, model, value, font, doc);
+          if (canEncode(font, value)) field.updateAppearances(font);
+          else await drawValue(doc, field, value, font, fonts);
+        } else await applyChoice(field, model, value, font, doc, fonts);
       }
     } catch (error) {
       if (/WinAnsi|cannot encode|encode.*character/i.test(error?.message || '')) {

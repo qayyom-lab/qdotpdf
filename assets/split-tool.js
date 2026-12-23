@@ -19,18 +19,45 @@ async function openForRender(bytes, job) {
 import('./icons.js?v=stage-1-48').then(({ icon }) => { for (const node of document.querySelectorAll('[data-icon]')) node.innerHTML = icon(node.dataset.icon, Number(node.dataset.size) || 18); }).catch(() => {});
 const SCISSORS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>';
 const PDF_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="M8.5 15.5h7M8.5 12.5h4"/></svg>';
-const MODE_ICONS = {
-  cuts: SCISSORS.replace('width="16" height="16"', 'width="22" height="22"'),
-  every: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="4" height="14" rx="1"/><rect x="10" y="5" width="4" height="14" rx="1"/><rect x="17" y="5" width="4" height="14" rx="1"/></svg>',
-  single: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7l3 3V20H7z"/><path d="M14 3.5v3h3"/></svg>',
-  oddeven: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h7M4 12h7M4 18h7" opacity=".45"/><path d="M14 6h6M14 12h6M14 18h6"/></svg>'
+// Stage 1.51: picture cards. Teal and amber pages show which pages end up in the same file.
+const sheet = (x, y, n, tone = 'a') => `<g class="sp-art-${tone}"><path d="M${x} ${y + 3}q0-3 3-3h12l7 7v18q0 3-3 3h-16q-3 0-3-3z"/><path d="M${x + 15} ${y}v7h7" fill="none"/></g>` + (n ? `<text x="${x + 11}" y="${y + 21}">${n}</text>` : '');
+const art = (width, body) => `<svg viewBox="0 0 ${width} 54" aria-hidden="true" focusable="false">${body}</svg>`;
+const artArrow = x => `<path class="sp-art-line" d="M${x} 27h18m-5-5 5 5-5 5"/>`;
+const artDots = x => `<text class="sp-art-dots" x="${x}" y="32">…</text>`;
+const artCut = x => `<path class="sp-art-cut" d="M${x} 4v46"/>`;
+const PICTURES = {
+  cuts: () => art(204, sheet(4, 13, 1) + sheet(30, 13, 2) + '<path class="sp-art-cut" d="M60 2v28"/><g class="sp-art-scissors" transform="translate(60 38)"><path d="M-5-12 4 3M5-12-4 3"/><circle cx="-5" cy="6" r="3"/><circle cx="5" cy="6" r="3"/></g>'
+    + sheet(68, 13, 3, 'b') + artArrow(104) + sheet(134, 13) + sheet(140, 17, 2) + sheet(178, 13, 3, 'b')),
+  single: () => art(190, sheet(0, 9) + sheet(4, 13) + sheet(8, 17) + artArrow(42) + sheet(74, 13, 1) + sheet(108, 13, 2, 'b') + sheet(142, 13, 3) + artDots(180)),
+  // Drawn for the number that is set: 1 | 2 | 3, 1 2 | 3 4 | 5 6, 1 2 3 | 4 5 6, then 1 … N | N+1 … 2N.
+  every: n => {
+    let body = '', x = 0;
+    const groups = n === 1 ? 4 : n === 2 ? 3 : 2;
+    for (let group = 0; group < groups; group++) {
+      const tone = group % 2 ? 'b' : 'a', first = group * n + 1;
+      if (n < 4) for (let page = 0; page < n; page++, x += 25) body += sheet(x, 13, first + page, tone);
+      else { body += sheet(x, 13, first, tone) + artDots(x + 34) + sheet(x + 46, 13, first + n - 1, tone); x += 71; }
+      if (group < groups - 1) { body += artCut(x + 5); x += 13; }
+    }
+    return art(x, body);
+  },
+  oddeven: () => art(286, [1, 2, 3, 4, 5, 6].map((n, i) => sheet(i * 21, 13, n, i % 2 ? 'b' : 'a')).join('')
+    + '<path class="sp-art-line" d="M134 27q8 0 8-7t8-7h4m-4-4 4 4-4 4M134 27q8 0 8 7t8 7h4m-4-4 4 4-4 4"/>'
+    + [1, 3, 5].map((n, i) => sheet(164 + i * 25, -2, n)).join('') + [2, 4, 6].map((n, i) => sheet(164 + i * 25, 29, n, 'b')).join('')
+    + '<text class="sp-art-label" x="244" y="16">Odd</text><text class="sp-art-label" x="244" y="47">Even</text>')
 };
-const MODES = [
-  ['cuts', 'By cut points', 'Click between pages to cut'],
-  ['every', 'Every N pages', 'A new file every set number of pages'],
-  ['single', 'One PDF per page', 'Every page becomes its own file'],
-  ['oddeven', 'Odd / even pages', 'One file of odd pages, one of even']
-];
+const MODES = ['cuts', 'single', 'every', 'oddeven'];
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+// The line under each card uses the opened PDF's own page count.
+function modeHint(mode) {
+  const n = state.count;
+  if (mode === 'cuts') return 'Click the scissors to cut';
+  if (mode === 'single') return plural(n, 'page') + ' → ' + plural(n, 'file') + '|, 1 page each';
+  if (mode === 'oddeven') return Math.ceil(n / 2) + ' odd + ' + Math.floor(n / 2) + ' even → 2 files';
+  if (state.every >= n) return 'Choose a number below ' + n;
+  const last = n % state.every;
+  return plural(n, 'page') + ' → ' + plural(Math.ceil(n / state.every), 'file') + (last ? ', last has ' + last : '');
+}
 const MODE_HELP = {
   cuts: 'Click the scissors at a page’s right edge to add or remove a cut. Click a page to name its output file.',
   every: 'The cut lines show where each new file starts. Click a scissors to adjust them yourself.',
@@ -48,6 +75,7 @@ const h = (tag, attrs = {}, ...kids) => {
   return node;
 };
 const sizeText = bytes => bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / 1048576).toFixed(bytes < 10485760 ? 2 : 1) + ' MB';
+const pagesLabel = section => (section.pages.length === 1 ? 'Page ' : 'Pages ') + section.label;
 const range = (from, to) => (from === to ? String(from) : from + '–' + to);
 
 const state = { file: null, bytes: null, count: 0, mode: 'cuts', every: 2, cuts: new Set(), names: new Map(), open: null, thumbs: [] };
@@ -101,6 +129,38 @@ const status = document.getElementById('sp-status');
 const say = (text, level = '') => { status.textContent = text || ''; if (level) status.dataset.level = level; else delete status.dataset.level; };
 let ui;
 
+// A real button covers the whole card; the number box of "Split every N pages" sits above it.
+function modeCard(mode) {
+  const titles = { cuts: 'Manual cut points', single: 'Split every page', oddeven: 'Odd and even pages' };
+  const title = h('span', { class: 'sp-mode-title', id: 'sp-title-' + mode });
+  if (mode === 'every') {
+    const step = (by, text, label) => h('button', { type: 'button', class: 'sp-step-button', 'aria-label': label, onclick: () => setEvery(state.every + by) }, text);
+    title.append(h('span', { text: 'Split every' }), h('span', { class: 'sp-step-number', 'aria-hidden': 'true' }), h('span', { text: 'pages' }));
+    title.append(h('span', { class: 'sp-step' }, step(-1, '−', 'Fewer pages per file'),
+      h('input', { type: 'number', id: 'sp-n', min: 1, step: 1, value: 2, inputmode: 'numeric', 'aria-label': 'Pages per file',
+        onclick: () => { if (state.mode !== 'every') setMode('every'); },
+        oninput: event => { const n = parseInt(event.target.value, 10); if (n >= 1) setEvery(n, true); },
+        onblur: event => { event.target.value = state.every; } }), step(1, '+', 'More pages per file')));
+  } else title.append(titles[mode]);
+  return h('div', { class: 'sp-mode', 'data-mode': mode },
+    h('button', { type: 'button', class: 'sp-mode-pick', role: 'radio', 'aria-checked': 'false', 'aria-describedby': 'sp-hint-' + mode,
+      ...(mode === 'every' ? { 'aria-label': 'Split every set number of pages' } : { 'aria-labelledby': 'sp-title-' + mode }), onclick: () => setMode(mode) }),
+    h('span', { class: 'sp-mode-art' }), h('span', { class: 'sp-mode-text' }, title, h('small', { id: 'sp-hint-' + mode })));
+}
+function setEvery(n, typing = false) {
+  state.every = Math.max(1, Math.min(n, typing ? 99999 : Math.max(1, state.count - 1)));
+  if (!typing) document.getElementById('sp-n').value = state.every;
+  setMode('every');
+}
+function modeKeys(event) {
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
+  if (!step || !event.target.matches('.sp-mode-pick')) return;
+  event.preventDefault();
+  const next = MODES[(MODES.indexOf(state.mode) + step + MODES.length) % MODES.length];
+  setMode(next);
+  ui.modes.querySelector('[data-mode="' + next + '"] .sp-mode-pick').focus();
+}
+
 function build() {
   const pick = document.getElementById('pick');
   const changeInput = h('input', { type: 'file', accept: '.pdf,application/pdf', hidden: true, onchange: () => pickFile(changeInput) });
@@ -109,26 +169,24 @@ function build() {
     controls: h('div', { class: 'sp-job-controls job-reset-group', 'aria-label': 'Current job' },
       h('button', { type: 'button', class: 'btn btn-secondary sp-reset', 'data-job-reset': '', onclick: resetSplit }, 'Reset'),
       h('button', { type: 'button', class: 'btn btn-secondary', 'data-job-start-over': '', onclick: startOverSplit }, 'Start Over')),
-    modes: h('div', { class: 'sp-modes', role: 'radiogroup', 'aria-label': 'Split method' }, MODES.map(([id, title, hint]) =>
-      h('button', { type: 'button', class: 'sp-mode', role: 'radio', 'data-mode': id, onclick: () => setMode(id) }, h('span', { class: 'sp-mode-icon', html: MODE_ICONS[id] }),
-        h('span', { class: 'sp-mode-text' }, h('strong', { text: title }), h('small', { text: hint }))))),
-    every: h('label', { class: 'sp-every', hidden: true }, 'Start a new file every ', h('input', { type: 'number', id: 'sp-n', min: 1, value: 2, 'aria-label': 'Pages per file',
-      oninput: event => { state.every = Math.max(1, parseInt(event.target.value, 10) || 1); refresh(); } }), ' pages'),
+    modes: h('div', { class: 'sp-modes', role: 'radiogroup', 'aria-label': 'Split method', onkeydown: modeKeys }, MODES.map(modeCard)),
     help: h('p', { class: 'sp-help' }),
     zoom: h('label', { class: 'sp-zoom qdot-thumb-zoom' }, h('span', { text: 'Zoom' }), h('input', { type: 'range', min: 100, max: 300, value: matchMedia('(max-width: 560px)').matches ? 120 : 160, 'aria-label': 'Thumbnail zoom', 'aria-controls': 'sp-grid',
       oninput: event => root.style.setProperty('--sp-w', event.target.value + 'px') })),
     grid: h('div', { id: 'sp-grid', class: 'sp-grid' }),
     card: h('div', { id: 'sp-card', class: 'sp-card', role: 'dialog', 'aria-label': 'Section details', hidden: true }),
     list: h('div', { class: 'sp-list' }),
-    run: h('button', { type: 'button', class: 'btn btn-primary sp-run', onclick: run }),
+    run: h('button', { type: 'button', class: 'btn btn-primary sp-run', 'aria-describedby': 'sp-why', onclick: run }),
+    why: h('p', { id: 'sp-why', class: 'sp-why', role: 'status' }),
     done: h('section', { id: 'sp-done', hidden: true })
   };
   ui.changeInput = changeInput;
   const work = h('div', { id: 'sp-work', hidden: true },
-    h('div', { class: 'sp-job-top' }, ui.file, ui.controls), ui.modes, h('div', { class: 'sp-options' }, ui.every, ui.help, ui.zoom),
+    h('div', { class: 'sp-job-top' }, ui.file, ui.controls),
+    ui.modes, h('div', { class: 'sp-options' }, ui.help, ui.zoom, h('div', { class: 'sp-runbar' }, ui.why, ui.run)),
     h('div', { class: 'sp-wrap', id: 'sp-wrap' }, ui.grid, ui.card),
-    h('section', { class: 'sp-summary', 'aria-label': 'Files that will be created' }, h('h2', { id: 'sp-count' }), ui.list, h('div', { class: 'sp-actions' }, ui.run)));
-  root.append(work, status, ui.done);
+    h('section', { class: 'sp-summary', 'aria-label': 'Files that will be created' }, h('h2', { id: 'sp-count' }), ui.list));
+  root.append(status, work, ui.done);
   ui.work = work;
   pick.disabled = false;
   pick.onchange = () => pickFile(pick);
@@ -186,7 +244,7 @@ function resetSplit() {
   if (!confirm('Reset the cuts, split method and output names? Your PDF will stay loaded.')) return;
   closeCard();
   Object.assign(state, { mode: 'cuts', every: 2, cuts: new Set(), names: new Map() });
-  ui.every.querySelector('input').value = 2;
+  document.getElementById('sp-n').value = 2;
   setMode('cuts');
 }
 function startOverSplit() {
@@ -203,7 +261,7 @@ function startOverSplit() {
   Object.assign(state, { file: null, bytes: null, count: 0, mode: 'cuts', every: 2,
     cuts: new Set(), names: new Map(), open: null, thumbs: [] });
   ui.grid.replaceChildren(); ui.list.replaceChildren(); ui.file.replaceChildren();
-  ui.every.querySelector('input').value = 2;
+  document.getElementById('sp-n').value = 2;
   const zoom = ui.zoom.querySelector('input');
   zoom.value = zoom.defaultValue;
   root.style.removeProperty('--sp-w');
@@ -235,7 +293,7 @@ async function load(file) {
     clearResult();
     if (renderDoc) renderDoc.destroy().catch(() => {});
     Object.assign(state, { file, bytes, count: doc.getPageCount(), cuts: new Set(), names: new Map(), open: null, mode: 'cuts', every: 2 });
-    ui.every.querySelector('input').value = 2;
+    document.getElementById('sp-n').value = 2;
     renderDoc = nextRenderDoc;
     ui.file.replaceChildren(h('span', { text: 'Selected: ' }), h('strong', { text: file.name }), h('span', { class: 'sp-dim', text: ' · ' + state.count + ' pages · ' + sizeText(bytes.length) }),
       h('label', { class: 'link-button sp-change-file' }, 'Change file', ui.changeInput));
@@ -326,8 +384,17 @@ const hot = (page, on) => {
 function refresh() {
   const list = sections();
   const cuts = activeCuts();
-  for (const button of ui.modes.children) { const on = button.dataset.mode === state.mode || (state.mode === 'cuts' && button.dataset.mode === 'cuts'); button.setAttribute('aria-checked', String(on)); button.classList.toggle('on', on); }
-  ui.every.hidden = state.mode !== 'every';
+  for (const card of ui.modes.children) {
+    const mode = card.dataset.mode, on = mode === state.mode, pick = card.querySelector('.sp-mode-pick');
+    card.classList.toggle('on', on);
+    pick.setAttribute('aria-checked', String(on));
+    pick.tabIndex = on ? 0 : -1;
+    const drawing = mode === 'every' ? 'every-' + state.every : mode, box = card.querySelector('.sp-mode-art');
+    if (box.dataset.drawing !== drawing) { box.innerHTML = PICTURES[mode](state.every); box.dataset.drawing = drawing; }
+    const [hint, more] = modeHint(mode).split('|');
+    card.querySelector('small').replaceChildren(hint, ...(more ? [h('span', { class: 'sp-hint-more', text: more })] : []));
+  }
+  ui.modes.querySelector('.sp-step-number').textContent = state.every;
   ui.help.textContent = MODE_HELP[state.mode];
   ui.grid.dataset.mode = state.mode;
   const tone = new Map();
@@ -338,7 +405,7 @@ function refresh() {
     cell.className = 'sp-cell t' + (index % 3) + (cell.classList.contains('hot') ? ' hot' : '');
     cell.dataset.section = index;
     const sectionName = cell.querySelector('.sp-section-name');
-    const sectionLabel = state.mode === 'oddeven' ? list[index].label : 'Output · Pages ' + list[index].label;
+    const sectionLabel = state.mode === 'oddeven' ? list[index].label : 'Output · ' + pagesLabel(list[index]);
     sectionName.textContent = sectionLabel;
     sectionName.title = sectionLabel;
     const cut = cell.querySelector('.sp-cut');
@@ -355,14 +422,14 @@ function refresh() {
     const input = h('input', { type: 'text', class: 'sp-name', 'aria-label': 'File name for pages ' + section.label, placeholder: defaultName(section), maxlength: 120, value: state.names.get(section.key) || '',
       oninput: event => { state.names.set(section.key, event.target.value); if (state.open === section.key) { const cardInput = ui.card.querySelector('input'); if (cardInput && cardInput !== event.target) cardInput.value = event.target.value; } } });
     return h('div', { class: 'sp-row t' + (index % 3) }, h('span', { class: 'sp-pdf', html: PDF_ICON }), input, h('span', { class: 'sp-pdf-ext', text: '.pdf' }),
-      h('span', { class: 'sp-range', text: state.mode === 'oddeven' ? section.label : 'Pages ' + section.label }));
+      h('span', { class: 'sp-range', text: state.mode === 'oddeven' ? section.label : pagesLabel(section) }));
   }));
   const blocked = state.mode === 'cuts' && !state.cuts.size;
   ui.run.disabled = blocked || state.mode === 'every' && cuts.size === 0;
   ui.run.textContent = list.length > 1 ? 'Split into ' + list.length + ' PDFs' : 'Split PDF';
-  if (blocked) say('Click a scissors at the right edge of a page to add a cut.', 'warn');
-  else if (state.mode === 'every' && cuts.size === 0) say('That number is not smaller than the page count, so nothing would be split. Try a smaller number.', 'warn');
-  else say('');
+  // The reason sits right above the button it switches off.
+  ui.why.textContent = blocked ? 'Add a cut first: click between two pages.' : ui.run.disabled ? 'Choose a number below ' + state.count + ' to split this PDF.' : '';
+  say('');
 }
 
 async function previewSplitPage(number) {
@@ -484,7 +551,7 @@ function showResult(outputs) {
       h('canvas', { 'aria-label': 'Output page ' + (index + 1) + ', source page ' + sourcePage }),
       h('figcaption', { text: 'Page ' + (index + 1) }))));
     const header = h('div', { class: 'sp-result-head' }, h('div', { class: 'sp-result-text' }, h('strong', { text: output.name }),
-      h('small', { text: (state.mode === 'oddeven' ? output.section.label : 'Pages ' + output.section.label) + ' · ' + sizeText(output.bytes.length) })), link(url, output.name, 'Download'));
+      h('small', { text: (state.mode === 'oddeven' ? output.section.label : pagesLabel(output.section)) + ' · ' + sizeText(output.bytes.length) })), link(url, output.name, 'Download'));
     return h('div', { class: 'sp-result' }, header, strip);
   });
   const heading = h('h2', { tabindex: -1, text: outputs.length > 1 ? outputs.length + ' PDFs are ready!' : 'PDF ready!' });

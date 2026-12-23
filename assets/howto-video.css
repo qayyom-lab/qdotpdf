@@ -27,6 +27,13 @@
 .howto-dialog .howto-dialog-close:hover { background: var(--hover, #eaf3f4); }
 .howto-dialog video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; background: #000; }
 .howto-dialog-note { margin: 8px 2px 0; font-size: .88rem; color: var(--ink-2, #51636f); }
+.howto-dialog-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin: 10px 2px 0; }
+.howto-dialog-foot .howto-dialog-note { margin: 0; }
+.howto-youtube { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; color: var(--accent-ink, #0a6a66); font-size: .92rem; font-weight: 650; text-decoration: none; }
+.howto-youtube:hover { text-decoration: underline; }
+.howto-youtube:focus-visible { outline: 3px solid var(--accent-edge, #ffc83d); outline-offset: 2px; border-radius: 6px; }
+.howto-youtube svg { width: 25px; height: 18px; flex: none; }
+.howto-video > .howto-youtube { margin-top: 10px; }
 @media (prefers-reduced-motion: reduce) { .howto-video-player img, .howto-play { transition: none; } }
 
 /* Stage 1.44: video card with a still frame (tool pages). */
