@@ -1,0 +1,28 @@
+/* Contact page: feedback choices. Uses the site's colour variables. */
+.contact-main{--cd:#fff;--ln:#d6e3e1;--mu:#51636f;padding-bottom:36px}
+:root[data-theme=dark] .contact-main{--cd:#183242;--ln:#35505c;--mu:#a9c0c8}
+.contact-main .static-lead{margin:0 0 22px}
+.contact-main svg{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.contact-main svg .am{stroke:var(--brand-pop,#e58b1e)}
+.fb-list{list-style:none;margin:0;padding:0;border:1px solid var(--ln);border-radius:16px;background:var(--cd);overflow:hidden}
+.fb-list li{margin:0}
+.fb-list li+li{border-top:1px solid var(--ln)}
+.contact-main .fb-list a{display:flex;align-items:center;gap:16px;padding:15px 18px;color:var(--ink,#102b3d);font-weight:400;text-decoration:none;transition:background .15s}
+.contact-main .fb-list a:hover{background:var(--accent-soft,#e5f6f4)}
+.contact-main .fb-list a:focus-visible{outline:3px solid var(--accent,#0c8584);outline-offset:-3px;border-radius:15px}
+.fb-icon{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:13px;background:var(--accent-soft,#e5f6f4);color:var(--accent-ink,#087c79)}
+.fb-text{flex:1;min-width:0;display:grid;gap:1px;line-height:1.4}
+.fb-text b{font-size:17px}
+.fb-text small{font-size:15px;color:var(--mu)}
+.fb-go{color:var(--accent-ink,#087c79)}
+.fb-mail{display:flex;align-items:center;gap:16px;margin-top:18px;padding:14px 18px;border:1px solid var(--ln);border-radius:16px;background:var(--cd)}
+.fb-mail>svg{width:48px;height:22px;color:var(--accent-ink,#087c79)}
+.fb-addr{flex:1;min-width:0;display:grid;font-size:14.5px;line-height:1.45;color:var(--mu)}
+.contact-main .fb-addr a{font-size:17px;font-weight:700;color:var(--ink,#102b3d);text-decoration:none;justify-self:start}
+.contact-main .fb-addr a:hover{text-decoration:underline}
+.fb-copy{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:158px;min-height:44px;padding:0 16px;border:1.5px solid var(--accent,#0c8584);border-radius:10px;background:transparent;color:var(--accent-ink,#087c79);font:inherit;font-size:15px;font-weight:700;line-height:1;cursor:pointer}
+.fb-copy:hover{background:var(--accent-soft,#e5f6f4)}
+.fb-copy:focus-visible{outline:3px solid var(--accent,#0c8584);outline-offset:2px}
+.contact-main .fb-note{margin:18px 0 0;font-size:15px;color:var(--mu)}
+@media(max-width:600px){.contact-main h1{font-size:1.75rem}.contact-main .fb-list a{padding:13px 14px;gap:13px}.fb-mail{flex-wrap:wrap}.fb-mail>svg{width:22px}.fb-copy{width:100%}}
+@media(prefers-reduced-motion:reduce){.contact-main .fb-list a{transition:none}}
