@@ -607,7 +607,7 @@ build();
 if (new URLSearchParams(location.search).has('transfer')) {
   (async () => {
     try {
-      const { takeSplitHandoff } = await import('./split-handoff.js');
+      const { takeSplitHandoff } = await import('./split-handoff.js?v=stage-1-52');
       const file = await takeSplitHandoff();
       if (file && !state.file && !busy) await load(file);
     } catch {

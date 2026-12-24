@@ -1,5 +1,5 @@
 // Stage 1.47c: the page editor shared by Text to PDF (light toolbar) and Create PDF (full toolbar).
-import { DOC_FONTS, PAGE_LABELS, MARGIN_PRESETS, DEFAULT_SETTINGS, pageBox, stylePaper, cssFamily, setDirections, cleanHtml, textToHtml, markdownToHtml, layoutPages, countWords } from './doc-engine.js?v=stage-1-51b';
+import { DOC_FONTS, PAGE_LABELS, MARGIN_PRESETS, DEFAULT_SETTINGS, pageBox, stylePaper, cssFamily, setDirections, cleanHtml, textToHtml, markdownToHtml, layoutPages, countWords } from './doc-engine.js?v=stage-1-52';
 import { fontLabel } from './font-catalog.js?v=stage-1-51b';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -150,7 +150,12 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     if (!paper.firstElementChild && !paper.textContent.trim()) paper.innerHTML = '<p><br></p>';
     // Loose text typed straight into the paper goes into a paragraph.
     for (const n of [...paper.childNodes]) {
-      if (n.nodeType === 3 && n.textContent.trim()) { const p = h('p'); n.replaceWith(p); p.append(n); }
+      if (n.nodeType === 3 && n.textContent.trim()) {
+        // Stage 1.52: moving the text would leave the cursor behind, so put it back where it was.
+        const sel = getSelection(), at = sel.anchorNode === n && sel.isCollapsed ? sel.anchorOffset : -1;
+        const p = h('p'); n.replaceWith(p); p.append(n);
+        if (at >= 0) sel.collapse(n, at);
+      }
       else if (n.nodeType === 1 && n.tagName === 'DIV') { const p = h('p'); p.innerHTML = n.innerHTML; for (const a of n.attributes) p.setAttribute(a.name, a.value); n.replaceWith(p); }
       else if (n.nodeType === 1 && n.tagName === 'P' && n.querySelector(':scope > ul, :scope > ol')) n.replaceWith(...[...n.childNodes].filter(c => c.nodeType === 1 || c.textContent.trim()).map(c => c.nodeType === 1 ? c : Object.assign(h('p'), { textContent: c.textContent })));
       else if (n.nodeType === 1 && n.tagName === 'FONT') { const s = h('span'); s.innerHTML = n.innerHTML; n.replaceWith(s); }

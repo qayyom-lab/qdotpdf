@@ -43,7 +43,7 @@ body[data-mode='finish'] { overflow-x:clip; }
 .live-page-label { min-width:82px; text-align:center; color:var(--ink-2); font-size:.875rem; }
 .live-preview-status { min-height:1.2em; margin:8px 0 0; color:var(--ink-2); font-size:.82rem; }
 .result-preview-nav { margin:12px 0 4px; }
-.crop-live-stage { position:relative; width:min(100%,760px); min-width:0; margin:10px auto; touch-action:none; user-select:none; }
+.crop-live-stage { position:relative; width:min(100%,760px); min-width:0; margin:10px auto; touch-action:none; -webkit-user-select:none;user-select:none; }
 .crop-live-stage .live-preview-canvas { width:100%; margin:0; }
 .crop-selection { position:absolute; box-sizing:border-box; border:2px dashed var(--accent); background:#13b88920; cursor:move; touch-action:none; }
 .crop-selection.crop-full { background:transparent; }
@@ -67,7 +67,7 @@ body[data-mode='finish'] { overflow-x:clip; }
 .live-preview-stage { touch-action:pan-y; }
 .watermark-preview-overlay { position:absolute; inset:0; z-index:2; pointer-events:none; }
 .watermark-preview-overlay[hidden] { display:none; }
-.watermark-preview-text { position:absolute; max-width:96%; padding:3px 7px; border:1px dashed color-mix(in srgb,var(--accent) 68%,transparent); border-radius:5px; background:color-mix(in srgb,var(--surface) 35%,transparent); font-weight:700; line-height:1.1; white-space:nowrap; text-align:center; cursor:move; user-select:none; touch-action:none; pointer-events:auto; transform-origin:center; }
+.watermark-preview-text { position:absolute; max-width:96%; padding:3px 7px; border:1px dashed color-mix(in srgb,var(--accent) 68%,transparent); border-radius:5px; background:color-mix(in srgb,var(--surface) 35%,transparent); font-weight:700; line-height:1.1; white-space:nowrap; text-align:center; cursor:move; -webkit-user-select:none;user-select:none; touch-action:none; pointer-events:auto; transform-origin:center; }
 .watermark-preview-text:focus { outline:2px solid var(--select); outline-offset:3px; }
 .watermark-rotate-handle { position:absolute; z-index:3; width:30px; height:30px; display:grid; place-items:center; padding:0; border:1px solid var(--line); border-radius:50%; background:var(--surface); color:var(--accent-ink); box-shadow:0 2px 8px #0003; font-size:19px; line-height:1; cursor:grab; touch-action:none; pointer-events:auto; transform:translate(-50%,-50%); }
 .watermark-rotate-handle:active { cursor:grabbing; }

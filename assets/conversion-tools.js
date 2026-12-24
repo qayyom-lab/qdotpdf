@@ -223,7 +223,14 @@ function zipStore(entries) {
   u32(ev, 0, 0x06054b50); u16(ev, 4, 0); u16(ev, 6, 0); u16(ev, 8, entries.length); u16(ev, 10, entries.length); u32(ev, 12, centralSize); u32(ev, 16, offset); u16(ev, 20, 0);
   return new Blob([...local, ...central, end], { type: 'application/zip' });
 }
-function canvasBlob(canvas, type, quality) {
+async function canvasBlob(canvas, type, quality) {
+  const blob = await browserBlob(canvas, type, quality);
+  // Stage 1.52: Safari can't make WebP and quietly returns a PNG, so our own encoder makes the WebP there.
+  if (type !== 'image/webp' || blob.type === type) return blob;
+  const { encodeWebp } = await import('./webp-encode.js?v=stage-1-52');
+  return encodeWebp(canvas);
+}
+function browserBlob(canvas, type, quality) {
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(Error('This browser could not create the requested image format.')), type, quality));
 }
 async function imageCanvas(file) {

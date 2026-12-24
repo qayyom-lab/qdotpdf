@@ -136,7 +136,7 @@ body[data-mode='workspace'] .thumb .thumbnail-preview { height: 115px; }
 .object-commands button { padding: 5px 7px; font-size: .8125rem; }
 #object-layer, #alignment-guides { position: absolute; inset: 0; pointer-events: none; }
 #object-layer.placing .edit-object { pointer-events: none; }
-.edit-object { position: absolute; inset: auto; transform-origin: top left; pointer-events: auto; touch-action: none; cursor: move; user-select: none; white-space: nowrap; }
+.edit-object { position: absolute; inset: auto; transform-origin: top left; pointer-events: auto; touch-action: none; cursor: move; -webkit-user-select: none;user-select: none; white-space: nowrap; }
 .edit-object.text, .edit-object.stamp .object-text-content { font-family: Arial, sans-serif; line-height: 1; }
 /* Stage 1.46: added text uses the same 1.2 line spacing and baseline as the saved PDF (what you see is what you get). */
 .edit-object.text { line-height: 1.2; }

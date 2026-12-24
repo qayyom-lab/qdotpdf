@@ -1,37 +1,15 @@
-# QdotPDF Stage 1.51 (22 Dec 2026, updated 23 Dec), test copy, not published
+# QdotPDF Stage 1.52 (23 Dec 2026), test copy, not published
 
-Arabic typing and editing. To test: double-click Start-QdotPDF.cmd in this folder.
+Fixes for Safari, iPhone and older browsers. To test: double-click Start-QdotPDF.cmd in this folder.
 
-- Edit PDF and Sign PDF: Arabic you type is saved with its words in the right order. Mixed Arabic, English and numbers also work.
-- Edit PDF: an Arabic line already in the PDF can be edited. It keeps its right edge and grows to the left.
-- New on 23 Dec: many Arabic PDFs made with Word store wrong letters behind the page, so Edit showed mixed-up words. Edit PDF now takes the letters from the PDF's own font. Stretched lines, vowel signs and brackets are read correctly too. If a letter is still not certain, a note asks you to check the line.
-- New on 23 Dec: an edited Arabic line starts at a size that keeps it about as wide as the original.
-- Fill PDF Forms: Arabic works in form boxes (it starts at the right) and in real fillable fields, which used to refuse it.
-- Create PDF and Text to PDF: Arabic paragraphs, lists and table cells start at the right by themselves. The Left, Centre and Right buttons still work.
-- Watermark: Arabic text works, also mixed with English.
-- Two Arabic fonts added (IBM Plex Sans Arabic and Amiri). The right one is picked to match the chosen font.
-- Create PDF: lists pasted from other places keep their bullets and numbers (they lost them before).
+- Create PDF: Arabic and English on the same line no longer print on top of each other when the PDF is made in Safari.
+- PDF to WebP: Safari now gives real WebP pictures. Before, they were PNG pictures with a .webp name.
+- Safari Private Browsing: a file chosen on the homepage, "Continue with this PDF" and the new Fill PDF Forms screen now receive the file.
+- Older browsers: PDFs now open in Safari before 17.4 and Firefox before 121.
+- Protect PDF: the page no longer slides sideways on a phone.
+- iPhone: tapping the option boxes should no longer zoom the page (needs a check on a real iPhone).
+- iPhone and Mac: dragging objects should no longer select text (needs a check on a real device).
+- The extension link is hidden in Safari, Firefox and iPhone browsers, which can't use it. Chrome and Edge still show it.
+- Create PDF: typing above a table at the top of the page keeps the letters in order (all browsers).
 
-## Split PDF (23 Dec, stage 1.51d)
-
-- The four split methods are now picture cards in a row at the top. Only the chosen card is highlighted.
-- "One PDF per page" is now called "Split every page" and is the second card.
-- The number for "Split every N pages" is set inside its own card, and the drawing follows it.
-- Each card shows how many files you will get from the opened PDF.
-- The Split button is next to Zoom, above the pages, and stays in view while you scroll. On phones it is fixed at the bottom.
-- The Split how-to video on the tool page and in the guide is re-recorded with the new cards (19 seconds).
-- The method names on the Split PDF page and in the Split guide match the cards.
-
-## How-to videos (23 Dec)
-
-- Under each how-to video (11 tool pages and the guides) there is now a "Watch on YouTube" link. Our own video still plays on the page, so it stays fast and nothing from YouTube loads.
-
-## Contact page (23 Dec, stage 1.51e)
-
-- The Contact page now shows four choices: Something isn't working, Suggest a new tool or feature, Make a tool better, Share your experience.
-- Each one opens your email app with the address, subject and a few short questions filled in.
-- "Something isn't working" also fills in the browser and device. The visitor sees it and can delete it before sending.
-- A "Copy address" button for people without an email app.
-- The footer link "Contact" is now "Contact & feedback" on every page.
-
-Not included: Arabic OCR, Arabic website pages, a button to change the direction by hand, table columns running from right to left.
+Not included: Arabic OCR.

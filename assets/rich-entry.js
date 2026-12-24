@@ -6,7 +6,7 @@ import { applyRange, insertText, rangeStyle, tidy } from './rich-text.js?v=stage
 
 const css = document.createElement('link');
 css.rel = 'stylesheet';
-css.href = new URL('./rich-entry.css?v=stage-1-51b', import.meta.url);
+css.href = new URL('./rich-entry.css?v=stage-1-52', import.meta.url);
 document.head.append(css);
 
 const toHex = color => '#' + color.map(channel => Math.round(channel * 255).toString(16).padStart(2, '0')).join('');
