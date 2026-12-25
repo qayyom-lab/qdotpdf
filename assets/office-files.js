@@ -1,7 +1,7 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { WIDTHS } from './office-fonts.js?v=stage-1-53b';
-import { NUMERIC } from './office-reader.js?v=stage-1-53b';
+import { WIDTHS } from './office-fonts.js?v=stage-1-53c';
+import { NUMERIC } from './office-reader.js?v=stage-1-53c';
 
 const enc = new TextEncoder();
 const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
@@ -137,6 +137,7 @@ export async function makeWord({ pages, running }, title) {
     if (align !== 'left' || heading) ppr += '<w:jc w:val="' + align + '"/>';
     return '<w:p><w:pPr>' + ppr + (sect || '') + '</w:pPr>' + hang + runs.map(p.rtl ? run => runXml({ ...run, rtl: true }) : runXml).join('') + '</w:p>';
   };
+  const gapXml = (high, breakPage) => sect => '<w:p><w:pPr>' + (breakPage ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="' + Math.max(20, tw(high)) + '" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr>' + (sect || '') + '</w:pPr></w:p>';
   const spacer = (before, breakPage) => sect => '<w:p><w:pPr>' + (breakPage ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="' + tw(Math.max(0, before - 1)) + '" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr>' + (sect || '') + '</w:pPr></w:p>';
 
   // A coloured panel or line is one coloured dot, stretched.
@@ -176,7 +177,7 @@ export async function makeWord({ pages, running }, title) {
     const id = ++ids, w = Math.max(0.01, box.x1 - box.x0), h = Math.max(0.01, box.y1 - box.y0);
     return '<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="' + (id + 1) + '" behindDoc="' + (behind ? 1 : 0) + '" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>' + Math.round(box.x0 * 12700) + '</wp:posOffset></wp:positionH><wp:positionV relativeFrom="' + from + '"><wp:posOffset>' + Math.round(y * 12700) + '</wp:posOffset></wp:positionV><wp:extent cx="' + Math.round(w * 12700) + '" cy="' + Math.round(h * 12700) + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + id + '" name="Shape ' + id + '"/><wp:cNvGraphicFramePr/><a:graphic ' + DRAWN + '><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp>' + inner(Math.round(w * 12700), Math.round(h * 12700)) + '</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice></mc:AlternateContent></w:r>';
   };
-  const textBox = (box, paras, { vert = 'horz', behind = false } = {}) => drawn(box, (w, h) => '<wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + w + '" cy="' + h + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr><wps:txbx><w:txbxContent>' + paras + '</w:txbxContent></wps:txbx><wps:bodyPr rot="0" vert="' + vert + '" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:noAutofit/></wps:bodyPr>', { behind });
+  const textBox = (box, paras, { vert = 'horz', behind = false, wrap = 'none' } = {}) => drawn(box, (w, h) => '<wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + w + '" cy="' + h + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr><wps:txbx><w:txbxContent>' + paras + '</w:txbxContent></wps:txbx><wps:bodyPr rot="0" vert="' + vert + '" wrap="' + wrap + '" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:noAutofit/></wps:bodyPr>', { behind });
   const ruleShape = (b, at) => {
     const across = b.x1 - b.x0 >= b.y1 - b.y0, thick = Math.max(0.4, across ? b.y1 - b.y0 : b.x1 - b.x0), mid = across ? (b.y0 + b.y1) / 2 : (b.x0 + b.x1) / 2;
     if (!b.dash) return drawn(across ? { x0: b.x0, x1: b.x1, y0: mid - thick / 2, y1: mid + thick / 2 } : { x0: mid - thick / 2, x1: mid + thick / 2, y0: b.y0, y1: b.y1 }, (w, h) => '<wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + w + '" cy="' + h + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="' + b.color + '"/></a:solidFill><a:ln><a:noFill/></a:ln></wps:spPr><wps:bodyPr/>', { behind: true, ...at });
@@ -392,7 +393,7 @@ export async function makeWord({ pages, running }, title) {
     // A little spare width on the free side, so a slightly wider font never wraps.
     const spare = Math.max(4, (box.x1 - box.x0) * (first.rtl ? 0.35 : 0.12)), x0 = box.x0 - (align === 'left' ? 0 : align === 'right' ? spare : spare / 2), x1 = box.x1 + (align === 'right' ? 0 : align === 'left' ? spare : spare / 2);
     const top = first.y - (packed ? pitch - (natural - rise) : rise);
-    return textBox({ x0, x1, y0: top, y1: box.lines.at(-1).y - rise + natural + 1 }, paras);
+    return textBox({ x0, x1, y0: top, y1: box.lines.at(-1).y - rise + natural + 1 }, paras, { wrap: align === 'left' ? 'none' : 'square' }); // Word lines up right and centre only inside a fixed box
   };
   const exactPage = (page, breakPage) => '<w:p><w:pPr>' + (breakPage ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>'
     + page.exact.shapes.map(s => floatingPicture(s)).join('') + page.exact.pictures.map(i => floatingPicture(i)).join('') + page.turned.map(turnedText).join('') + page.exact.boxes.map(exactBox).join('') + '</w:p>';
@@ -454,7 +455,10 @@ export async function makeWord({ pages, running }, title) {
         if (b.type === 'para') {
           const { height } = lineOf(b);
           const topLine = b.y - height * 0.8, before = Math.max(0, Math.min(500, topLine - cursor));
-          open.out.push({ xml: paraXml(b, left, right, before, { breakPage, hang: attached(b, topLine) }), para: true });
+          const hang = attached(b, topLine);
+          // Word and LibreOffice measure from different points when a paragraph has space above it, so that space stands on its own.
+          if (hang && before > 1) { open.out.push({ xml: gapXml(before, breakPage), para: true }); breakPage = false; }
+          open.out.push({ xml: paraXml(b, left, right, hang && before > 1 ? 0 : before, { breakPage, hang }), para: true });
           cursor += before + height * b.lines;
         } else if (b.type === 'image') {
           const before = Math.max(0, b.y0 - cursor);
@@ -566,6 +570,7 @@ export function valueOf(raw, dates) {
   if (plus) return { number, format: '+' + one + ';-' + one + ';' + one };
   return { number, format: one === '0' ? 'General' : /^\(|\($|\(/.test(text) ? one + ';(' + one + ')' : one };
 }
+const palest = color => !!color && [0, 2, 4].every(i => parseInt(color.slice(i, i + 2), 16) > 200);
 const columnName = n => { let s = ''; for (n++; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; };
 const plain = p => p.runs.map(r => r.tab ? '\t' : r.text).join('').trim();
 
@@ -584,12 +589,31 @@ export function makeSheets({ pages }, { everything = false, single = false, join
     return a && b && sameColumns(a, b);
   };
   let tables = 0;
-  const add = name => { const sheet = { name, rows: [], widths: [], merges: [] }; sheets.push(sheet); return sheet; };
+  const add = name => { const sheet = { name, rows: [], widths: [], merges: [], pictures: [] }; sheets.push(sheet); return sheet; };
   let one, before;
   for (const [i, page] of pages.entries()) {
     const goes = join && !single && !everything && follows(page, i);
     const sheet = single ? (one ||= add('PDF data')) : goes ? sheets.at(-1) : add('Page ' + page.number);
     if (goes) { sheet.from ||= pages[i - 1].number; sheet.name = 'Pages ' + sheet.from + '-' + page.number; }
+    const left = page.box.x0, wide = Math.max(1, page.box.x1 - left), main = tablesOf(page.blocks).sort((a, b) => b.xs.length - a.xs.length)[0];
+    let shots = (page.shots || []).filter(s => s.x1 - s.x0 > 10 && s.y1 - s.y0 > 10 && (s.x1 - s.x0) * (s.y1 - s.y0) < page.width * page.height * 0.6).sort((a, b) => a.y0 - b.y0);
+    const inBox = (s, b) => { const x = (s.x0 + s.x1) / 2, y = (s.y0 + s.y1) / 2; return x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1; };
+    const standing = shots.filter(s => tablesOf(page.blocks).some(t => t.cells.some(c => inBox(s, c.box))));
+    // Logos and pictures outside the tables get a row of their own, at the same side of the page.
+    const flushPictures = until => {
+      let ready = shots.filter(s => !standing.includes(s) && (s.y0 + s.y1) / 2 < until);
+      shots = shots.filter(s => !ready.includes(s));
+      if (goes) return; // the same letterhead again on every page of one list
+      const known = s => sheet.pictures.some(p => p.image.bytes.length === s.bytes.length && Math.abs(p.image.x0 - s.x0) < 2 && Math.abs(p.image.y0 - s.y0) < 2);
+      ready = ready.filter(s => !known(s));
+      while (ready.length) {
+        const band = ready.filter(s => s.y0 < ready[0].y1), row = [];
+        ready = ready.filter(s => !band.includes(s));
+        row.high = Math.min(220, Math.max(...band.map(s => s.y1 - s.y0)) + 6);
+        for (const image of band) sheet.pictures.push({ image, row: sheet.rows.length, at: (image.x0 - left) / wide });
+        sheet.rows.push(row);
+      }
+    };
     const addTable = t => {
       tables++;
       const C = t.xs.length - 1, R = t.ys.length - 1;
@@ -608,6 +632,12 @@ export function makeSheets({ pages }, { everything = false, single = false, join
       const base = sheet.rows.length - skip;
       sheet.rows.push(...rows.slice(skip));
       for (const cell of t.cells) if ((cell.r1 > cell.r0 || cell.c1 > cell.c0) && cell.r0 >= skip) sheet.merges.push([base + cell.r0, cell.c0, base + cell.r1, cell.c1]);
+      for (const cell of t.cells) if (cell.r0 >= skip) for (const image of shots.filter(s => inBox(s, cell.box) && !cell.inner?.some(n => inBox(s, n)))) {
+        const row = sheet.rows[base + cell.r0], need = Math.min(300, image.y1 - image.y0 + 6 + (cell.text ? 15 : 0));
+        if (cell.r0 === cell.r1) row.high = Math.max(row.high || 0, need);
+        sheet.pictures.push({ image, row: base + cell.r0, col: cell.c0, last: cell.c1, below: !!cell.text });
+      }
+      if (sheet.head === undefined) sheet.head = R > 5 ? base : -1;
       t.xs.slice(1).forEach((x, i) => { sheet.widths[i] = Math.max(sheet.widths[i] || 0, (x - t.xs[i]) / 5.4); });
       for (const cell of t.cells) for (const inner of cell.inner || []) addTable(inner);
       before = { C, page, head: goesOn ? before.head : key(rows[0]), t };
@@ -624,6 +654,7 @@ export function makeSheets({ pages }, { everything = false, single = false, join
     const walk = blocks => {
       let under = null, bottom = 0;
       for (const b of blocks) {
+        if (blocks === page.blocks) flushPictures(b.type === 'para' ? b.y : b.type === 'columns' ? Infinity : b.y0);
         if (b.type === 'para' && under && b.y - bottom < 60 && addTotal(under, b)) { bottom = b.y; continue; }
         under = b.type === 'table' && b.ys.length > 2 ? b : null; if (under) bottom = b.y1;
         if (b.type === 'table') addTable(b);
@@ -631,14 +662,24 @@ export function makeSheets({ pages }, { everything = false, single = false, join
         else if (everything && b.type === 'para') {
           if (sheet.rows.length && sheet.lastTable) sheet.rows.push([]);
           const look = b.runs.find(r => r.text) || {};
-          sheet.rows.push(plain(b).split('\t').map(s => ({ ...valueOf(s, order), raw: s, bold: b.bold, color: look.color, loose: true })));
+          const fill = b.panel || undefined, style = { bold: b.bold, color: fill || !palest(look.color) ? look.color : undefined, fill, loose: true };
+          let words = plain(b).split('\t'), spots = words.map((_, i) => i);
+          if (words.length > 1 && words.some(s => !/[\p{L}\p{N}]/u.test(s))) { words = [words.join('   ')]; spots = [0]; }
+          else if (b.segs && main && words.length === b.segs.length) { // as far across as on the page
+            let least = 0;
+            spots = b.segs.map((s, i) => { const c = Math.max(0, main.xs.findLastIndex(x => x <= s.x0 + 4)); return least = Math.max(i ? least + 1 : 0, Math.min(c, main.xs.length - 2)); });
+          }
+          const row = Array.from({ length: Math.max(spots.at(-1) + 1, fill && main ? main.xs.length - 1 : 1) }, () => fill ? { text: '', ...style } : null);
+          words.forEach((s, i) => { row[spots[i]] = { ...valueOf(s, order), raw: s, ...style }; });
+          sheet.rows.push(row);
         }
         sheet.lastTable = b.type === 'table';
       }
     };
     walk(page.blocks);
+    flushPictures(Infinity);
   }
-  return { sheets: sheets.filter(s => s.rows.length), tables, dates: found };
+  return { sheets: sheets.filter(s => s.rows.some(r => r.length)), tables, dates: found };
 }
 export async function makeExcel(sheets, title) {
   const fonts = ['<font><sz val="11"/><name val="Calibri"/></font>'], fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'], formats = [], xfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'];
@@ -650,12 +691,30 @@ export async function makeExcel(sheets, title) {
     const align = cell.align === 'center' || cell.align === 'right' ? ' horizontal="' + cell.align + '"' : '';
     return index(xfs, '<xf numFmtId="' + format + '" fontId="' + font + '" fillId="' + fill + '" borderId="' + (cell.border ? 1 : 0) + '" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="' + (cell.loose ? 'bottom' : 'center') + '"' + align + (cell.loose ? '' : ' wrapText="1"') + '/></xf>');
   };
+  // Pictures: each is stored once and stands in its cell, or at its side of the page in a row of its own.
+  const media = [], names = new Map(), drawings = [];
+  const drawingOf = (sheet, widths) => {
+    const across = widths.map(w => (w * 7 + 5) * 0.75), total = across.reduce((a, b) => a + b, 0), used = [];
+    const marks = sheet.pictures.map((p, i) => {
+      const { image } = p, key = image.bytes.length + ':' + crc32(image.bytes);
+      if (!names.has(key)) { const name = 'image' + (media.length + 1) + (image.mime === 'image/jpeg' ? '.jpg' : '.png'); media.push(['xl/media/' + name, image.bytes]); names.set(key, name); }
+      if (!used.includes(names.get(key))) used.push(names.get(key));
+      const start = p.col == null ? 0 : across.slice(0, p.col).reduce((a, b) => a + b, 0), room = p.col == null ? total : across.slice(p.col, p.last + 1).reduce((a, b) => a + b, 0);
+      const high = (sheet.rows[p.row]?.high || 300) - 6 - (p.below ? 15 : 0), scale = Math.min(1, (room - 4) / (image.x1 - image.x0), high / (image.y1 - image.y0));
+      const w = (image.x1 - image.x0) * scale, h = (image.y1 - image.y0) * scale;
+      let x = start + (p.col == null ? Math.max(2, Math.min(total - w - 2, p.at * total)) : (room - w) / 2), col = 0;
+      while (col < across.length - 1 && x >= across[col]) x -= across[col++];
+      return '<xdr:oneCellAnchor><xdr:from><xdr:col>' + col + '</xdr:col><xdr:colOff>' + Math.round(x * 12700) + '</xdr:colOff><xdr:row>' + p.row + '</xdr:row><xdr:rowOff>' + Math.round((p.below ? 18 : 3) * 12700) + '</xdr:rowOff></xdr:from><xdr:ext cx="' + emu(w) + '" cy="' + emu(h) + '"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="' + (i + 2) + '" name="Picture ' + (i + 1) + '"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId' + (used.indexOf(names.get(key)) + 1) + '"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + emu(w) + '" cy="' + emu(h) + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>';
+    }).join('');
+    return { xml: XML + '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" ' + DRAWN + ' xmlns:r="' + REL + '">' + marks + '</xdr:wsDr>', used };
+  };
   const parts = sheets.map(sheet => {
     const wide = Math.max(1, ...sheet.rows.map(r => r.length));
     const widths = Array.from({ length: wide }, (_, c) => {
-      const longest = Math.max(0, ...sheet.rows.map(r => r[c] && !r[c].loose ? Math.max(...(r[c].raw || '').split('\n').map(s => s.length)) : 0));
+      const longest = Math.max(0, ...sheet.rows.map(r => r[c] && (!r[c].loose || r[c].number != null) ? Math.max(...(r[c].raw || '').split('\n').map(s => s.length)) : 0));
       return Math.min(60, Math.max(9, Math.min(longest * 1.15 + 2, Math.max(sheet.widths[c] || 0, 14, r1(longest)))));
     });
+    if (sheet.pictures?.length) drawings.push([sheets.indexOf(sheet) + 1, drawingOf(sheet, widths)]);
     const rows = sheet.rows.map((row, r) => {
       const cells = row.map((cell, c) => {
         if (!cell) return '';
@@ -664,23 +723,29 @@ export async function makeExcel(sheets, title) {
         return cell.text ? '<c r="' + at + '"' + s + ' t="inlineStr"><is><t xml:space="preserve">' + esc(cell.text.slice(0, 32000)) + '</t></is></c>' : '<c r="' + at + '"' + s + '/>';
       }).join('');
       const lines = Math.max(1, ...row.map((cell, c) => !cell || cell.loose ? 1 : (cell.raw || '').split('\n').reduce((n, s) => n + Math.max(1, Math.ceil(s.length * 1.05 / widths[c])), 0)));
-      return cells ? '<row r="' + (r + 1) + '"' + (lines > 1 ? ' ht="' + Math.min(400, lines * 15) + '" customHeight="1"' : '') + '>' + cells + '</row>' : '';
+      const high = Math.max(row.high || 0, lines > 1 ? Math.min(400, lines * 15) : 0);
+      return cells || high ? '<row r="' + (r + 1) + '"' + (high ? ' ht="' + high.toFixed(1) + '" customHeight="1"' : '') + '>' + cells + '</row>' : '';
     }).join('');
-    return XML + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetFormatPr defaultRowHeight="15"/><cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w.toFixed(1) + '" customWidth="1"/>').join('') + '</cols><sheetData>' + rows + '</sheetData>'
+    return XML + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="' + REL + '"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetFormatPr defaultRowHeight="15"/><cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w.toFixed(1) + '" customWidth="1"/>').join('') + '</cols><sheetData>' + rows + '</sheetData>'
       + (sheet.merges.length ? '<mergeCells count="' + sheet.merges.length + '">' + sheet.merges.map(([a, b, c, d]) => '<mergeCell ref="' + columnName(b) + (a + 1) + ':' + columnName(d) + (c + 1) + '"/>').join('') + '</mergeCells>' : '')
-      + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="' + (widths.reduce((a, b) => a + b, 0) > 105 ? 'landscape' : 'portrait') + '" fitToWidth="1" fitToHeight="0"/></worksheet>'; // prints one page wide
+      + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="' + (widths.reduce((a, b) => a + b, 0) > 105 ? 'landscape' : 'portrait') + '" fitToWidth="1" fitToHeight="0"/>' // prints one page wide
+      + (sheet.pictures?.length ? '<drawing r:id="rId1"/>' : '') + '</worksheet>';
   });
+  // The heading row of a long list is printed again on every page.
+  const repeated = sheets.map((s, i) => s.head >= 0 && s.rows.length > 30 ? '<definedName name="_xlnm.Print_Titles" localSheetId="' + i + '">\'' + esc(s.name) + '\'!$' + (s.head + 1) + ':$' + (s.head + 1) + '</definedName>' : '').join('');
+  const titles = repeated ? '<definedNames>' + repeated + '</definedNames>' : '';
   const line = s => '<' + s + ' style="thin"><color rgb="FF9AA7AD"/></' + s + '>';
   const styles = XML + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + (formats.length ? '<numFmts count="' + formats.length + '">' + formats.map((f, i) => '<numFmt numFmtId="' + (164 + i) + '" formatCode="' + esc(f) + '"/>').join('') + '</numFmts>' : '')
     + '<fonts count="' + fonts.length + '">' + fonts.join('') + '</fonts><fills count="' + fills.length + '">' + fills.join('') + '</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>' + ['left', 'right', 'top', 'bottom'].map(line).join('') + '<diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="' + xfs.length + '">' + xfs.join('') + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   const kind = (part, name) => '<Override PartName="' + part + '" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.' + name + '+xml"/>';
   return zip([
-    ['[Content_Types].xml', XML + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + kind('/xl/workbook.xml', 'sheet.main') + kind('/xl/styles.xml', 'styles') + parts.map((_, i) => kind('/xl/worksheets/sheet' + (i + 1) + '.xml', 'worksheet')).join('')
+    ['[Content_Types].xml', XML + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + (media.length ? '<Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/>' : '') + drawings.map(([n]) => '<Override PartName="/xl/drawings/drawing' + n + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>').join('') + kind('/xl/workbook.xml', 'sheet.main') + kind('/xl/styles.xml', 'styles') + parts.map((_, i) => kind('/xl/worksheets/sheet' + (i + 1) + '.xml', 'worksheet')).join('')
       + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>'],
     ['_rels/.rels', rootRels('xl/workbook.xml')],
-    ['xl/workbook.xml', XML + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="' + REL + '"><sheets>' + sheets.map((s, i) => '<sheet name="' + esc(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>'],
+    ['xl/workbook.xml', XML + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="' + REL + '"><sheets>' + sheets.map((s, i) => '<sheet name="' + esc(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets>' + titles + '</workbook>'],
     ['xl/_rels/workbook.xml.rels', relsXml([...sheets.map((_, i) => ({ id: 'rId' + (i + 1), type: 'worksheet', target: 'worksheets/sheet' + (i + 1) + '.xml' })), { id: 'rId' + (sheets.length + 1), type: 'styles', target: 'styles.xml' }])],
-    ['xl/styles.xml', styles], ...parts.map((p, i) => ['xl/worksheets/sheet' + (i + 1) + '.xml', p]), ...props(title)
+    ['xl/styles.xml', styles], ...parts.map((p, i) => ['xl/worksheets/sheet' + (i + 1) + '.xml', p]), ...media,
+    ...drawings.flatMap(([n, d]) => [['xl/worksheets/_rels/sheet' + n + '.xml.rels', relsXml([{ id: 'rId1', type: 'drawing', target: '../drawings/drawing' + n + '.xml' }])], ['xl/drawings/drawing' + n + '.xml', d.xml], ['xl/drawings/_rels/drawing' + n + '.xml.rels', relsXml(d.used.map((name, i) => ({ id: 'rId' + (i + 1), type: 'image', target: '../media/' + name })))]]), ...props(title)
   ], 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
 const r1 = n => Math.min(32, n * 1.15 + 2);
@@ -695,7 +760,7 @@ export function makeCsv(sheets) {
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   };
   // The first mark tells Excel the file holds all kinds of letters.
-  return new Blob(['\uFEFF' + sheets.map(s => s.rows.map(row => row.map(cell).join(',')).join('\r\n')).join('\r\n\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+  return new Blob(['\uFEFF' + sheets.map(s => s.rows.filter(row => row.length || !row.high).map(row => row.map(cell).join(',')).join('\r\n')).join('\r\n\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
 }
 
 /* ---------- quick look on the finish page ---------- */
@@ -744,7 +809,7 @@ export function quickSheets(sheets) {
   const box = document.createDocumentFragment();
   for (const sheet of sheets.filter(s => s.rows.length).slice(0, 3)) {
     const table = node('table'), wide = Math.min(12, Math.max(1, ...sheet.rows.map(r => r.length)));
-    for (const cells of sheet.rows.slice(0, 20)) {
+    for (const cells of sheet.rows.filter(r => r.length || !r.high).slice(0, 20)) {
       const row = node('tr');
       for (let c = 0; c < wide; c++) { const cell = cells[c], made = node('td', cell ? cell.raw ?? cell.text ?? '' : ''); if (cell?.number != null) made.className = 'num'; row.append(made); }
       table.append(row);

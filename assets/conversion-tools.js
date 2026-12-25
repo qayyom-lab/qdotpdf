@@ -59,6 +59,7 @@ const formContent = () => {
     note('Best for simple documents such as letters, reports, contracts and invoices. For forms and busy designs, choose “Exact look”.')];
   if (kind === 'excel') return [row(pages(), pf('Save as', select('format', [['xlsx', 'Excel (.xlsx)'], ['csv', 'CSV (.csv)']], 'xlsx')),
     pf('What to take', select('content', [['tables', 'Tables only'], ['all', 'Everything on the page']], 'tables')),
+    pf('Pictures', select('pictures', [['yes', 'Keep pictures and logos'], ['no', 'Leave them out']], 'yes'), 'A CSV file cannot hold pictures.'),
     pf('Sheets', select('sheets', [['join', 'Join long lists'], ['pages', 'One sheet per page'], ['single', 'All on one sheet']], 'join'), 'A list that runs over several pages becomes one sheet. A CSV file is always one sheet.'),
     pf('Dates like 05/06/2026', select('dates', [['auto', 'Find out from the PDF'], ['dmy', 'Day first'], ['mdy', 'Month first'], ['text', 'Keep as text']], 'auto'), 'Real dates can be sorted and counted in Excel.'), scans()),
     note('Best for clear tables such as invoices, price lists and bank statements. Check the totals before you rely on the figures.')];
@@ -480,12 +481,12 @@ async function process(PDFLib, bytes, setProgress, job) {
   if (kind === 'word' || kind === 'excel') {
     const selected = [...pageRange(fields.range.value, state.pageCount)].sort((a, b) => a - b);
     if (!selected.length) throw Error('Choose at least one page to convert.');
-    const [{ readDocument }, files] = await Promise.all([import('./office-reader.js?v=stage-1-53b'), import('./office-files.js?v=stage-1-53b')]);
+    const [{ readDocument }, files] = await Promise.all([import('./office-reader.js?v=stage-1-53c'), import('./office-files.js?v=stage-1-53c')]);
     const word = kind === 'word', pdf = await viewPdf(bytes);
     let doc, source;
     try {
       doc = await readDocument(pdf, selected, {
-        ocr: fields.scans.value === 'read', pictures: word && fields.pictures.value === 'yes', running: word, exact: word && fields.look.value === 'exact', signal: job?.signal,
+        ocr: fields.scans.value === 'read', pictures: fields.pictures.value === 'yes' && (word || fields.format.value !== 'csv' && 'copy'), running: word, exact: word && fields.look.value === 'exact', signal: job?.signal,
         source: () => source ||= PDFLib.PDFDocument.load(bytes, { updateMetadata: false }),
         step: (done, total, label) => step(label, done, total)
       });

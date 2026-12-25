@@ -18,6 +18,9 @@ Improved after the first test (25 Dec):
 - Word: logos, stamps, signatures and unread writing in scans are kept as pictures.
 - Arabic: Calibri documents from Word are read with the right letters. Mixed Arabic and English cells keep their order.
 - Excel: a list over several pages becomes one sheet, a total under a table is taken with it, +10 is a number, dates have a day-first or month-first choice, and sheets print one page wide.
+- Excel (25 Dec, second round): new "Pictures" choice, on as standard. A picture inside a table stands on its own cell and the row is made high enough. Logos get a row of their own above the table. A logo repeated on every page of a joined list appears once. CSV files cannot hold pictures.
+- Excel (second round): with "Everything on the page", title bars keep their colour, dates are wide enough, and the heading row of a long list prints on every page.
+- Word (second round): coloured bars and lines are placed so that Word and LibreOffice agree, and Arabic text in "Exact look" lines up on the right.
 
 Known limits: "Easy to edit" can still move things in complex designs. A few Arabic letters can be wrong in other fonts, and scanned Arabic is kept as a picture, not as text. Bold is not seen in scans. Not tested in Safari and Firefox.
 

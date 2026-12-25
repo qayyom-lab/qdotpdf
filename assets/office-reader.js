@@ -3,9 +3,9 @@
 // All positions are in PDF points from the top left of the page as it is seen.
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51b';
-import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53b';
-import { startOcr } from './office-ocr.js?v=stage-1-53b';
-import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-53b';
+import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53c';
+import { startOcr } from './office-ocr.js?v=stage-1-53c';
+import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-53c';
 
 const { OPS, Util } = pdfjs;
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g;
@@ -827,7 +827,7 @@ function finishParagraph(p) {
   const width = p.R - p.L;
   const ends = p.lines.slice(0, -1);
   return {
-    type: 'para', runs, rtl, size: p.size, bold: p.bold, x0: first.x0, left, first: first.x0 - left, L: p.L, R: p.R, edge, edge0: Math.min(...p.lines.map(l => l.x0)),
+    type: 'para', panel: first.seg.parts[0]?.panel, runs, rtl, size: p.size, bold: p.bold, x0: first.x0, left, first: first.x0 - left, L: p.L, R: p.R, edge, edge0: Math.min(...p.lines.map(l => l.x0)),
     // Where the words after a bullet or number start.
     textAt: p.number && (p.level && rest.length || !rest.length && first.seg.parts[0].str !== p.number) ? null : p.list || p.number ? (rest.length ? left : !p.strip && p.number && first.seg.parts[1] ? first.seg.parts[1].x0 : p.strip ? (first.seg.parts[1]?.x0 && first.seg.parts[0].str.length < 3 ? first.seg.parts[1].x0 : first.x0 + 14) : first.x0 + (p.list ? 0 : 18)) : null,
     align: p.center ? 'center' : p.right ? 'right' : ends.length >= 2 && ends.every(l => near(l.x1, p.R, Math.max(2, width * 0.012))) ? 'both' : rtl ? 'right' : 'left',
@@ -1042,7 +1042,7 @@ async function readPage(pdf, number, index, options) {
     for (const box of pictures) {
       if (drawing.images.some(i => area(i) >= width * height * 0.15 && overlapArea(i, box) > 0.7 * area(box))) continue;
       try { out.pictures.push({ type: 'image', x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1, ...await cropOf(page, box) }); } catch { continue; }
-      box.words.forEach(p => { p.used = true; });
+      if (options.pictures !== 'copy') box.words.forEach(p => { p.used = true; }); // a spreadsheet keeps every word as well
     }
     for (const image of drawing.images) {
       const w = image.x1 - image.x0, h = image.y1 - image.y0;
@@ -1156,6 +1156,7 @@ function arrange(page, exact) {
   if (rules.length <= 40) flat.push(...rules);
   page.floating = [...flat.map(b => ({ ...b, color: b.color || '000000', plain: true, behind: true })), ...page.pictures.filter(i => i.floats)];
   page.turned = page.pieces.filter(p => p.turned && !p.used);
+  page.shots = page.pictures;
   delete page.pieces; delete page.drawing; delete page.pictures;
   return page;
 }
