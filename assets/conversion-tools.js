@@ -81,7 +81,7 @@ const info = h('div', { class: 'finish-file conversion-toolbar', hidden: true })
 const makeButton = (text, onClick, attrs = {}) => h('button', { type: 'button', class: 'btn btn-secondary', text, onclick: onClick, ...attrs });
 const changePick = h('input', { type: 'file', accept: config.accept, multiple: config.multiple || false, hidden: true });
 const addPick = h('input', { type: 'file', accept: config.accept, multiple: true, hidden: true });
-const thumbTitle = h('h2', { text: kind === 'images' ? 'Image order' : kind === 'textpdf' ? 'PDF preview' : 'Page thumbnails' });
+const thumbTitle = h('h2', { text: kind === 'images' ? 'Image order' : kind === 'textpdf' ? 'PDF preview' : kind === 'word' || kind === 'excel' ? 'Document preview' : 'Page thumbnails' });
 const thumbStatus = h('p', { role: 'status' });
 const thumbGrid = h('div', { class: ['crop', 'resize'].includes(kind) ? 'conversion-strip' : 'conversion-grid', 'aria-label': 'Thumbnails' });
 if (thumbGrid.classList.contains('conversion-strip')) thumbGrid.tabIndex = 0;
@@ -481,7 +481,7 @@ async function process(PDFLib, bytes, setProgress, job) {
   if (kind === 'word' || kind === 'excel') {
     const selected = [...pageRange(fields.range.value, state.pageCount)].sort((a, b) => a - b);
     if (!selected.length) throw Error('Choose at least one page to convert.');
-    const [{ readDocument }, files, views] = await Promise.all([import('./office-reader.js?v=stage-1-53h'), import('./office-files.js?v=stage-1-53h'), import('./office-view.js?v=stage-1-53h')]);
+    const [{ readDocument }, files, views] = await Promise.all([import('./office-reader.js?v=stage-1-53i'), import('./office-files.js?v=stage-1-53i'), import('./office-view.js?v=stage-1-53i')]);
     const word = kind === 'word', csv = !word && fields.format.value === 'csv', same = !word && !csv && fields.content.value === 'same', pdf = await viewPdf(bytes);
     let doc, source;
     try {
