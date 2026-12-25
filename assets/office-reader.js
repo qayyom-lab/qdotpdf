@@ -3,9 +3,9 @@
 // All positions are in PDF points from the top left of the page as it is seen.
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51b';
-import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53c';
-import { startOcr } from './office-ocr.js?v=stage-1-53c';
-import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-53c';
+import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53d';
+import { startOcr } from './office-ocr.js?v=stage-1-53d';
+import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-53d';
 
 const { OPS, Util } = pdfjs;
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g;
@@ -827,7 +827,7 @@ function finishParagraph(p) {
   const width = p.R - p.L;
   const ends = p.lines.slice(0, -1);
   return {
-    type: 'para', panel: first.seg.parts[0]?.panel, runs, rtl, size: p.size, bold: p.bold, x0: first.x0, left, first: first.x0 - left, L: p.L, R: p.R, edge, edge0: Math.min(...p.lines.map(l => l.x0)),
+    type: 'para', panel: first.seg.parts[0]?.panel, bar: first.seg.parts[0]?.bar, runs, rtl, size: p.size, bold: p.bold, x0: first.x0, left, first: first.x0 - left, L: p.L, R: p.R, edge, edge0: Math.min(...p.lines.map(l => l.x0)),
     // Where the words after a bullet or number start.
     textAt: p.number && (p.level && rest.length || !rest.length && first.seg.parts[0].str !== p.number) ? null : p.list || p.number ? (rest.length ? left : !p.strip && p.number && first.seg.parts[1] ? first.seg.parts[1].x0 : p.strip ? (first.seg.parts[1]?.x0 && first.seg.parts[0].str.length < 3 ? first.seg.parts[1].x0 : first.x0 + 14) : first.x0 + (p.list ? 0 : 18)) : null,
     align: p.center ? 'center' : p.right ? 'right' : ends.length >= 2 && ends.every(l => near(l.x1, p.R, Math.max(2, width * 0.012))) ? 'both' : rtl ? 'right' : 'left',
@@ -1012,7 +1012,7 @@ async function readPage(pdf, number, index, options) {
   }
   // Words on a coloured box stay apart from words beside it.
   const panels = drawing.fills.filter(f => area(f) < 0.4 * width * height && f.y1 - f.y0 > 6);
-  for (const p of pieces) if (!p.turned) { const at = panels.findLastIndex(f => (p.x0 + p.x1) / 2 > f.x0 && (p.x0 + p.x1) / 2 < f.x1 && p.y - p.size * 0.3 > f.y0 && p.y - p.size * 0.3 < f.y1); p.panel = at < 0 || panels[at].color === 'FFFFFF' ? '' : panels[at].color; }
+  for (const p of pieces) if (!p.turned) { const at = panels.findLastIndex(f => (p.x0 + p.x1) / 2 > f.x0 && (p.x0 + p.x1) / 2 < f.x1 && p.y - p.size * 0.3 > f.y0 && p.y - p.size * 0.3 < f.y1); p.panel = at < 0 || panels[at].color === 'FFFFFF' ? '' : panels[at].color; if (p.panel) p.bar = [panels[at].x0, panels[at].x1]; }
   // Underlines belong to their words.
   drawing.h = drawing.h.filter(l => {
     const over = pieces.filter(p => !p.turned && l.y - p.y > -0.5 && l.y - p.y < 0.28 * p.size && Math.min(l.x1, p.x1) - Math.max(l.x0, p.x0) > 0.7 * (p.x1 - p.x0));

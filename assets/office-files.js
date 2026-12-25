@@ -1,7 +1,7 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { WIDTHS } from './office-fonts.js?v=stage-1-53c';
-import { NUMERIC } from './office-reader.js?v=stage-1-53c';
+import { WIDTHS } from './office-fonts.js?v=stage-1-53d';
+import { NUMERIC } from './office-reader.js?v=stage-1-53d';
 
 const enc = new TextEncoder();
 const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
@@ -135,7 +135,9 @@ export async function makeWord({ pages, running }, title) {
     ppr += '<w:spacing w:before="' + tw(before) + '" w:after="0" w:line="' + (fixed ? tw(exact || p.pitch) : Math.round(240 * ratio)) + '" w:lineRule="' + (fixed ? 'exact' : 'auto') + '"/>' + indent;
     const align = p.rtl ? { left: 'right', right: 'left', center: 'center', both: 'both' }[p.align] : p.align;
     if (align !== 'left' || heading) ppr += '<w:jc w:val="' + align + '"/>';
-    return '<w:p><w:pPr>' + ppr + (sect || '') + '</w:pPr>' + hang + runs.map(p.rtl ? run => runXml({ ...run, rtl: true }) : runXml).join('') + '</w:p>';
+    // Word measures the end mark and the tabs of a line as well, so they get the size of the words.
+    const size = '<w:rPr><w:sz w:val="' + Math.round(p.size * 2) + '"/><w:szCs w:val="' + Math.round(p.size * 2) + '"/></w:rPr>';
+    return '<w:p><w:pPr>' + ppr + size + (sect || '') + '</w:pPr>' + hang + runs.map(p.rtl ? run => runXml({ ...run, rtl: true }) : runXml).join('').replaceAll('<w:r><w:tab/></w:r>', '<w:r>' + size + '<w:tab/></w:r>') + '</w:p>';
   };
   const gapXml = (high, breakPage) => sect => '<w:p><w:pPr>' + (breakPage ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="' + Math.max(20, tw(high)) + '" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr>' + (sect || '') + '</w:pPr></w:p>';
   const spacer = (before, breakPage) => sect => '<w:p><w:pPr>' + (breakPage ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="' + tw(Math.max(0, before - 1)) + '" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr>' + (sect || '') + '</w:pPr></w:p>';
@@ -585,14 +587,20 @@ export function makeSheets({ pages }, { everything = false, single = false, join
   const sameColumns = (a, b) => a.xs.length === b.xs.length && (titlesOf(a) === titlesOf(b) && /\p{L}/u.test(titlesOf(a)) || a.xs.every((x, k) => Math.abs(x - b.xs[k]) < (a.ruled ? 8 : k && k < a.xs.length - 1 ? 14 : 30)));
   // A list that runs over several pages is one list: same columns at the same places.
   const follows = (page, i) => {
-    const a = i && tablesOf(pages[i - 1].blocks).at(-1), b = tablesOf(page.blocks)[0];
+    const a = page && i && tablesOf(pages[i - 1].blocks).at(-1), b = page && tablesOf(page.blocks)[0];
     return a && b && sameColumns(a, b);
   };
   let tables = 0;
   const add = name => { const sheet = { name, rows: [], widths: [], merges: [], pictures: [] }; sheets.push(sheet); return sheet; };
   let one, before;
   for (const [i, page] of pages.entries()) {
-    const goes = join && !single && !everything && follows(page, i);
+    const goes = join && !single && follows(page, i), goesNext = join && !single && follows(pages[i + 1], i + 1);
+    // Letterheads and page numbers are the same on every page: a joined list has them once.
+    const mark = (b, at) => Math.round(b.y / 3) + ':' + plain(b).replace(new RegExp('\\b' + pages[at].number + '\\b', 'g'), '#');
+    const marks = at => new Set(pages[at].blocks.filter(b => b.type === 'para').map(b => mark(b, at)));
+    const earlier = goes ? marks(i - 1) : null, later = goesNext ? marks(i + 1) : null;
+    const lastTable = page.blocks.findLastIndex(b => b.type === 'table'), firstTable = page.blocks.findIndex(b => b.type === 'table');
+    const again = b => { const at = page.blocks.indexOf(b); return at >= 0 && (at < firstTable && earlier?.has(mark(b, i)) || at > lastTable && later?.has(mark(b, i))); };
     const sheet = single ? (one ||= add('PDF data')) : goes ? sheets.at(-1) : add('Page ' + page.number);
     if (goes) { sheet.from ||= pages[i - 1].number; sheet.name = 'Pages ' + sheet.from + '-' + page.number; }
     const left = page.box.x0, wide = Math.max(1, page.box.x1 - left), main = tablesOf(page.blocks).sort((a, b) => b.xs.length - a.xs.length)[0];
@@ -601,7 +609,7 @@ export function makeSheets({ pages }, { everything = false, single = false, join
     const standing = shots.filter(s => tablesOf(page.blocks).some(t => t.cells.some(c => inBox(s, c.box))));
     // Logos and pictures outside the tables get a row of their own, at the same side of the page.
     const flushPictures = until => {
-      let ready = shots.filter(s => !standing.includes(s) && (s.y0 + s.y1) / 2 < until);
+      let ready = shots.filter(s => !standing.includes(s) && (until.type ? s.y0 < until.y : (s.y0 + s.y1) / 2 < until)); // a logo beside its name comes first
       shots = shots.filter(s => !ready.includes(s));
       if (goes) return; // the same letterhead again on every page of one list
       const known = s => sheet.pictures.some(p => p.image.bytes.length === s.bytes.length && Math.abs(p.image.x0 - s.x0) < 2 && Math.abs(p.image.y0 - s.y0) < 2);
@@ -626,7 +634,7 @@ export function makeSheets({ pages }, { everything = false, single = false, join
       const key = row => row.map(c => c?.raw || '').join('|');
       let skip = 0;
       // On one sheet, a table that goes on over the page continues without repeating its title row.
-      const goesOn = (single || goes) && before && before.C === C && before.page !== page && !everything && (before.head === key(rows[0]) || sameColumns(before.t, t));
+      const goesOn = (single && !everything || goes) && before && before.C === C && before.page !== page && (before.head === key(rows[0]) || sameColumns(before.t, t));
       if (goesOn && before.head === key(rows[0])) skip = 1;
       if (!goesOn && sheet.rows.length) sheet.rows.push([]);
       const base = sheet.rows.length - skip;
@@ -637,7 +645,10 @@ export function makeSheets({ pages }, { everything = false, single = false, join
         if (cell.r0 === cell.r1) row.high = Math.max(row.high || 0, need);
         sheet.pictures.push({ image, row: base + cell.r0, col: cell.c0, last: cell.c1, below: !!cell.text });
       }
-      if (sheet.head === undefined) sheet.head = R > 5 ? base : -1;
+      if (sheet.head === undefined) { // only a real heading is printed again: no figures in it, and bold or coloured unlike the rows below
+        const named = R > 5 && rows[0].every(c => !c || c.number == null) && rows[0].some(c => c?.raw) && (rows[0].every(c => !c?.raw || c.bold) || rows.slice(1, 5).every(row => row[0]?.fill !== rows[0][0]?.fill));
+        sheet.head = named ? base : -1;
+      }
       t.xs.slice(1).forEach((x, i) => { sheet.widths[i] = Math.max(sheet.widths[i] || 0, (x - t.xs[i]) / 5.4); });
       for (const cell of t.cells) for (const inner of cell.inner || []) addTable(inner);
       before = { C, page, head: goesOn ? before.head : key(rows[0]), t };
@@ -654,12 +665,12 @@ export function makeSheets({ pages }, { everything = false, single = false, join
     const walk = blocks => {
       let under = null, bottom = 0;
       for (const b of blocks) {
-        if (blocks === page.blocks) flushPictures(b.type === 'para' ? b.y : b.type === 'columns' ? Infinity : b.y0);
+        if (blocks === page.blocks) flushPictures(b.type === 'para' ? b : b.type === 'columns' ? Infinity : b.y0);
         if (b.type === 'para' && under && b.y - bottom < 60 && addTotal(under, b)) { bottom = b.y; continue; }
         under = b.type === 'table' && b.ys.length > 2 ? b : null; if (under) bottom = b.y1;
         if (b.type === 'table') addTable(b);
         else if (b.type === 'columns') b.columns.forEach(c => walk(c.blocks));
-        else if (everything && b.type === 'para') {
+        else if (everything && b.type === 'para' && !again(b)) {
           if (sheet.rows.length && sheet.lastTable) sheet.rows.push([]);
           const look = b.runs.find(r => r.text) || {};
           const fill = b.panel || undefined, style = { bold: b.bold, color: fill || !palest(look.color) ? look.color : undefined, fill, loose: true };
@@ -669,7 +680,10 @@ export function makeSheets({ pages }, { everything = false, single = false, join
             let least = 0;
             spots = b.segs.map((s, i) => { const c = Math.max(0, main.xs.findLastIndex(x => x <= s.x0 + 4)); return least = Math.max(i ? least + 1 : 0, Math.min(c, main.xs.length - 2)); });
           }
-          const row = Array.from({ length: Math.max(spots.at(-1) + 1, fill && main ? main.xs.length - 1 : 1) }, () => fill ? { text: '', ...style } : null);
+          // A coloured bar is as wide as on the page.
+          const bar = fill && main ? main.xs.slice(1).map((x, k) => { const mid = (x + main.xs[k]) / 2; return !b.bar || mid > b.bar[0] && mid < b.bar[1]; }) : [];
+          if (bar.some(Boolean) && spots.length === 1) spots = [bar.indexOf(true)];
+          const row = Array.from({ length: Math.max(spots.at(-1) + 1, bar.lastIndexOf(true) + 1, 1) }, (_, k) => bar[k] ? { text: '', ...style } : null);
           words.forEach((s, i) => { row[spots[i]] = { ...valueOf(s, order), raw: s, ...style }; });
           sheet.rows.push(row);
         }
