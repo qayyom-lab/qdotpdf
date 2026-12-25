@@ -28,7 +28,7 @@ Changed after the second test (25 Dec, afternoon). Where this differs from the l
 - Excel: the date choice is gone. Dates keep the look they have in the PDF, and unclear dates such as 05/06/2026 stay as text.
 - Scans: short words, single numbers and lines that were missed are now read. Letter sizes, bold, fonts and coloured cells are kept. What cannot be read stays in its place as a picture, and the finish page says so. Nothing is written twice.
 - Word: "Exact look" with pictures is the standard choice.
-- Both tools: one slim card holds the file name, all settings as small buttons and the Convert button. The line under it explains the choice you just made.
+- Both tools: one slim card holds the file name, all settings as small buttons and the Convert button. The line under it explains the choice you just made. Excel shows its six settings in one row, each with its options under each other.
 - Finish page of both tools: all pages are shown and can be scrolled and made larger. "Continue with the original PDF" opens the PDF in another tool. The ring shows real progress, also inside one page, and does not play a second time (all tools). DOCX, XLSX and CSV stand in the middle of the orange band.
 - All tools with settings remember the last ones on this device: also Split, Protect (allowed actions, never the password), Page numbers, Watermark, Compress, Resize, Crop, Booklet, Pages per sheet, Compare, Redact quality and the preview sizes.
 

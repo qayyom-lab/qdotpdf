@@ -218,13 +218,21 @@ body:is([data-finish='word'],[data-finish='excel']) .conversion-reset-group butt
 .os-foot{grid-column:1 / -1;display:flex;align-items:center;gap:8px;min-height:38px;box-sizing:border-box;padding:8px 20px;border-top:1px solid var(--line,#dce7e5);background:color-mix(in srgb,var(--accent,#0a7d73) 4%,var(--surface,#fff));font-size:12.5px;line-height:1.4;color:var(--ink-2)}
 .os-foot svg{flex:none;color:var(--accent)}
 .os-out{margin-left:auto;white-space:nowrap}.os-out b{color:var(--ink)}
-.os-excel .os-sets{display:grid;grid-template-columns:repeat(3,max-content)}
-.os-excel .os-set:nth-child(4){padding-left:0;border-left-color:transparent}
+/* Excel has six settings: one column each, options under each other */
+@media (min-width:641px){
+  .os-excel .os-sets{display:grid;grid-template-columns:repeat(6,max-content);align-items:stretch;gap:14px 0}
+  .os-excel .os-set{padding:0 clamp(9px,1.4vw,22px)}
+  .os-excel .os-set:first-child{padding-left:0}
+  .os-excel .os-row{display:grid;grid-template-columns:minmax(0,1fr)}
+  .os-excel .os-seg{place-items:center start;min-height:28px}
+  .os-excel .os-pages{width:0;min-width:100%}
+}
 body:is([data-finish='word'],[data-finish='excel']) .conversion-thumb-head h2{order:-1;margin-right:12px}
-@media (max-width:1000px) and (min-width:641px){.os-excel .os-set:nth-child(4){padding-left:18px;border-left-color:var(--line,#dce7e5)}}
-@media (max-width:1000px){.os-layout{grid-template-columns:minmax(0,1fr)}.os-sets{display:grid;grid-template-columns:repeat(2,max-content);padding-right:0}.os-layout .os-set:nth-child(odd){padding-left:0;border-left-color:transparent}.os-layout>.bar{padding:0 20px 16px!important}.os-layout>.bar .finish-run{width:100%}}
+@media (max-width:1140px) and (min-width:641px){.os-excel{grid-template-columns:minmax(0,1fr)}.os-excel>.bar{padding:0 20px 16px!important}.os-excel>.bar .finish-run{width:100%}}
+@media (max-width:860px) and (min-width:641px){.os-excel .os-sets{grid-template-columns:repeat(3,max-content)}.os-excel .os-set:nth-child(4){padding-left:0;border-left-color:transparent}}
+@media (max-width:1000px){.os-layout{grid-template-columns:minmax(0,1fr)}.os-layout:not(.os-excel) .os-sets{display:grid;grid-template-columns:repeat(2,max-content);padding-right:0}.os-layout:not(.os-excel) .os-set:nth-child(odd){padding-left:0;border-left-color:transparent}.os-layout>.bar{padding:0 20px 16px!important}.os-layout>.bar .finish-run{width:100%}}
 @media (max-width:640px){
-  .os-sets,.os-excel .os-sets{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px}
+  .os-layout.os-layout .os-sets{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:14px}
   .os-layout .os-set.os-set{margin:0;padding:0;border:0}
   body:is([data-finish='word'],[data-finish='excel']) .conversion-reset-group{padding:0;border:0}
   body:is([data-finish='word'],[data-finish='excel']) .os-file{flex:1 1 0}
