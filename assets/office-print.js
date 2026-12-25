@@ -149,6 +149,11 @@ export async function inkPictures(clean, original, scale, words, width, height) 
       boxes.splice(j, 1); again = true;
     }
   }
+  // A comma or full stop that was not read belongs to the word before it.
+  for (let i = boxes.length; i--;) {
+    const b = boxes[i], w = b.x1 - b.x0, h = b.y1 - b.y0, p = words.find(p => /[\p{L}\p{N})]$/u.test(p.str) && w < 0.5 * p.size && h < 0.62 * p.size && b.x0 > p.x1 - 0.3 * p.size && b.x0 - p.x1 < 0.3 * p.size && b.y0 > p.y - 0.35 * p.size && b.y0 < p.y + 0.1 * p.size);
+    if (p) { p.str += b.y1 > p.y + 0.06 * p.size ? ',' : '.'; boxes.splice(i, 1); }
+  }
   for (const b of boxes.sort((a, b) => b.ink - a.ink).slice(0, 80)) {
     const x = Math.max(0, Math.floor((b.x0 - 0.5) * scale)), y = Math.max(0, Math.floor((b.y0 - 0.5) * scale)), cut = document.createElement('canvas');
     cut.width = Math.min(clean.width - x, Math.ceil((b.x1 - b.x0 + 1) * scale)); cut.height = Math.min(clean.height - y, Math.ceil((b.y1 - b.y0 + 1) * scale));
@@ -164,8 +169,7 @@ export async function inkPictures(clean, original, scale, words, width, height) 
           if (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) < 34) data[i] = data[i + 1] = data[i + 2] = 255;
         }
       }
-      // Without words behind it a picture keeps its paper: some programs print see-through pictures on black.
-      if (inside.length) for (let i = 0; i < data.length; i += 4) if (data[i] > 234 && data[i + 1] > 234 && data[i + 2] > 234) { data[i] = data[i + 1] = data[i + 2] = 255; data[i + 3] = 1; } // almost clear, not fully: fully clear dots turn black and leave a dark edge
+      for (let i = 0; i < data.length; i += 4) if (data[i] > 234 && data[i + 1] > 234 && data[i + 2] > 234) { data[i] = data[i + 1] = data[i + 2] = 255; data[i + 3] = 1; } // almost clear, not fully: fully clear dots turn black and leave a dark edge
       // the paper is see-through, so words and colours behind it show
       c.putImageData(image, 0, 0);
     }

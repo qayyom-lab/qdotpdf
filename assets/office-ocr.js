@@ -1,6 +1,6 @@
 // Stage 1.53: reads scanned pages for PDF to Word and PDF to Excel with the local English OCR engine (no upload).
 // It also finds the lines of printed tables in the page picture.
-import { skewOf, takeTints, inkBoxes, atEdge, inkPictures, spaced, lookAt, styleLines } from './office-print.js?v=stage-1-53g';
+import { skewOf, takeTints, inkBoxes, atEdge, inkPictures, spaced, lookAt, styleLines } from './office-print.js?v=stage-1-53h';
 const vendorOcr = new URL('./vendor/ocr/', import.meta.url);
 function loadScript() {
   if (globalThis.Tesseract) return Promise.resolve();
@@ -272,6 +272,8 @@ export async function startOcr(signal, onLoad) {
             if ((p.sure < 75 || p.trust < 80 || p.str.length < 4 && p.sure < 92 && !/^\d+$/.test(p.str)) && x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1) pieces.splice(i, 1);
           }
         }
+        // A dark block without words that touches a picture is a piece of that logo.
+        lines.bands = lines.bands.filter(b => pieces.some(p => p.x0 > b.x0 - 2 && p.x1 < b.x1 + 2 && p.y > b.y0 && p.y - p.size * 0.4 < b.y1) || !pictures.some(i => i.x0 < b.x1 + 6 && i.x1 > b.x0 - 6 && i.y0 < b.y1 + 6 && i.y1 > b.y0 - 6));
         for (const p of pieces) { delete p.line; delete p.stem; }
         return { pieces, pictures, ...lines, bands: [...tints, ...lines.bands] };
       } finally { canvas.width = canvas.height = original.width = original.height = 0; }

@@ -1,7 +1,7 @@
 /** "Same as the PDF" for Excel: the page becomes one grid of columns and rows, taken from its own tables, lines and words.
  *  Everything stands in the cells that cover its place on the page, with its own font, colours, borders and size.
  */
-import { makeLines, runsOf } from './office-reader.js?v=stage-1-53g';
+import { makeLines, runsOf } from './office-reader.js?v=stage-1-53h';
 const near = (a, b, by) => Math.abs(a - b) <= by;
 const SPREAD = 1.04; // a little room, because letters are never exactly as wide on another computer
 const TALL = 1.08; // Excel prints columns a little wider than it says, so the rows go along
@@ -28,7 +28,7 @@ function piecesOf(page) {
   const loosen = (cell, within) => {
     for (const line of makeLines(cell.pieces)) for (const seg of line.segs) {
       const { runs, rtl } = runsOf(seg), size = seg.size || line.size;
-      if (textOf(runs).trim()) items.push({ runs, rtl, within, x0: seg.x0, x1: seg.x1, top: line.y - 0.74 * size, bottom: line.y + 0.2 * size, y: line.y, lines: 1, size, align: /^[\d.,()+-]+%?$/.test(textOf(runs).trim()) && cell.paras[0]?.align !== 'center' && cell.box.x1 - seg.x1 < seg.x0 - cell.box.x0 || !within && cell.paras[0]?.align === 'right' || within && cell.box.x1 - seg.x1 < 9 && seg !== line.segs[0] ? 'right' : 'left' });
+      if (textOf(runs).trim()) items.push({ runs, rtl, within, x0: seg.x0, x1: seg.x1, top: line.y - 0.74 * size, bottom: line.y + 0.2 * size, y: line.y, lines: 1, size, align: /^[\d.,()+-]+%?$/.test(textOf(runs).trim()) && cell.paras[0]?.align !== 'center' && cell.box.x1 - seg.x1 < Math.min(14, seg.x0 - cell.box.x0) || !within && cell.paras[0]?.align === 'right' && cell.box.x1 - seg.x1 < 14 || within && cell.box.x1 - seg.x1 < 9 && seg !== line.segs[0] ? 'right' : 'left' });
     }
   };
   const table = t => {
@@ -228,6 +228,7 @@ function gridOf(parts, name, valueOf) {
       indent = steps(i.x0 - X[first]);
       while (!wideEnough() && nextFree()) c1++;
     }
+    if (align === 'left' && !multi && !i.rtl && indent > 12 && X[c1 + 1] - i.x1 < i.x0 - X[first]) { align = 'right'; indent = steps(X[c1 + 1] - i.x1); } // a page number at the right
     // One line of words may run over the empty cells beside it, so its cells stay single.
     const single = !multi && align === 'left' && !number;
     if (single && r1 === r0) { write([r0, c0, r0, c0], i.runs, { align, indent, vertical: 'center', wrap: false }, i); claim(r0, c0, r0, c1); }
