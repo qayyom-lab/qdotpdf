@@ -55,11 +55,12 @@ const formContent = () => {
     note('This extracts selectable text. Scanned pages without a text layer require OCR, which is not included.')];
   const scans = () => pf('Scanned pages', select('scans', [['read', 'Read them (English)'], ['skip', 'Skip them']], 'read'), 'Only used for pages that are pictures. About 10 to 20 seconds a page.');
   const pages = () => pf('Pages', input('range', { type: 'text', placeholder: 'All pages, or e.g. 1-3, 5' }), 'Leave empty to convert every page.');
-  if (kind === 'word') return [row(pages(), pf('Pictures', select('pictures', [['yes', 'Keep pictures and logos'], ['no', 'Text and tables only']], 'yes')), scans()),
-    note('Best for simple documents such as letters, reports, contracts and invoices. Brochures and pages with a busy design will need some tidying in Word.')];
+  if (kind === 'word') return [row(pages(), pf('Result', select('look', [['edit', 'Easy to edit'], ['exact', 'Exact look']], 'edit'), 'Easy to edit: normal paragraphs and tables. Exact look: every line stays where it is in the PDF, in text boxes. Good for forms and designs with small changes.'), pf('Pictures', select('pictures', [['yes', 'Keep pictures and logos'], ['no', 'Text and tables only']], 'yes')), scans()),
+    note('Best for simple documents such as letters, reports, contracts and invoices. For forms and busy designs, choose “Exact look”.')];
   if (kind === 'excel') return [row(pages(), pf('Save as', select('format', [['xlsx', 'Excel (.xlsx)'], ['csv', 'CSV (.csv)']], 'xlsx')),
     pf('What to take', select('content', [['tables', 'Tables only'], ['all', 'Everything on the page']], 'tables')),
-    pf('Sheets', select('sheets', [['pages', 'One sheet per page'], ['single', 'All on one sheet']], 'pages'), 'A CSV file is always one sheet.'), scans()),
+    pf('Sheets', select('sheets', [['join', 'Join long lists'], ['pages', 'One sheet per page'], ['single', 'All on one sheet']], 'join'), 'A list that runs over several pages becomes one sheet. A CSV file is always one sheet.'),
+    pf('Dates like 05/06/2026', select('dates', [['auto', 'Find out from the PDF'], ['dmy', 'Day first'], ['mdy', 'Month first'], ['text', 'Keep as text']], 'auto'), 'Real dates can be sorted and counted in Excel.'), scans()),
     note('Best for clear tables such as invoices, price lists and bank statements. Check the totals before you rely on the figures.')];
   if (kind === 'textpdf') return [pf('Text', fields.text = h('textarea', { id: 'f-text', rows: 10, placeholder: 'Type or paste text here…', 'aria-label': 'Text to convert' }), 'You can also choose a .txt file above. Western Latin characters are supported.'),
     row(pf('Page size', select('size', [['a4', 'A4'], ['letter', 'US Letter']], 'a4')), pf('Font size (pt)', input('fontSize', { type: 'number', min: 6, max: 48, value: 12 })), pf('Margins (mm)', input('margin', { type: 'number', min: 5, max: 50, value: 20 })))];
@@ -479,12 +480,12 @@ async function process(PDFLib, bytes, setProgress, job) {
   if (kind === 'word' || kind === 'excel') {
     const selected = [...pageRange(fields.range.value, state.pageCount)].sort((a, b) => a - b);
     if (!selected.length) throw Error('Choose at least one page to convert.');
-    const [{ readDocument }, files] = await Promise.all([import('./office-reader.js?v=stage-1-53'), import('./office-files.js?v=stage-1-53')]);
+    const [{ readDocument }, files] = await Promise.all([import('./office-reader.js?v=stage-1-53b'), import('./office-files.js?v=stage-1-53b')]);
     const word = kind === 'word', pdf = await viewPdf(bytes);
     let doc, source;
     try {
       doc = await readDocument(pdf, selected, {
-        ocr: fields.scans.value === 'read', pictures: word && fields.pictures.value === 'yes', running: word, signal: job?.signal,
+        ocr: fields.scans.value === 'read', pictures: word && fields.pictures.value === 'yes', running: word, exact: word && fields.look.value === 'exact', signal: job?.signal,
         source: () => source ||= PDFLib.PDFDocument.load(bytes, { updateMetadata: false }),
         step: (done, total, label) => step(label, done, total)
       });
@@ -502,16 +503,18 @@ async function process(PDFLib, bytes, setProgress, job) {
     const name = 'converted_' + baseName(state.primary);
     if (word) {
       const blob = await files.makeWord(doc, baseName(state.primary));
-      notes.push('Open it in Word, Google Docs or LibreOffice to edit. Fonts you don’t have are replaced with similar ones.');
+      notes.push((fields.look.value === 'exact' ? 'Open it in Word or LibreOffice; the text stands in text boxes.' : 'Open it in Word, Google Docs or LibreOffice to edit.') + ' Fonts you don’t have are replaced with similar ones.');
       return { ...fileBlob(name + '.docx', blob), notes, quick: files.quickLook(doc), count: ['Pages', doc.pages.length] };
     }
     const csv = fields.format.value === 'csv', single = csv || fields.sheets.value === 'single';
-    let everything = fields.content.value === 'all', made = files.makeSheets(doc, { everything, single });
+    const options = { single, join: fields.sheets.value === 'join', dates: fields.dates.value };
+    let everything = fields.content.value === 'all', made = files.makeSheets(doc, { ...options, everything });
     if (!everything && !made.tables) {
-      made = files.makeSheets(doc, { everything: true, single });
+      made = files.makeSheets(doc, { ...options, everything: true });
       notes.unshift('No clear table was found, so all the text was taken instead.');
     }
     const blob = csv ? files.makeCsv(made.sheets) : await files.makeExcel(made.sheets, baseName(state.primary));
+    if (fields.dates.value === 'auto' && made.dates === 'unsure') notes.push('Dates such as 05/06/2026 were kept as text, because this PDF does not show if the day or the month comes first. Choose “Day first” or “Month first” to get real dates.');
     notes.push('Check the totals before you rely on the figures.');
     return { ...fileBlob(name + (csv ? '.csv' : '.xlsx'), blob), notes, quick: files.quickSheets(made.sheets), count: made.tables ? ['Tables', made.tables] : ['Sheets', made.sheets.length] };
   }

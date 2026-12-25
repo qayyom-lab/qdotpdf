@@ -1,6 +1,7 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { NUMERIC } from './office-reader.js?v=stage-1-53';
+import { WIDTHS } from './office-fonts.js?v=stage-1-53b';
+import { NUMERIC } from './office-reader.js?v=stage-1-53b';
 
 const enc = new TextEncoder();
 const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
@@ -56,6 +57,10 @@ const emu = points => Math.max(1, Math.round(points * 12700));
 // Height of one line for each font, as a multiple of the letter size (Word's "single" spacing).
 const LINE = { Calibri: 1.22, Cambria: 1.17, Arial: 1.15, 'Times New Roman': 1.15, 'Courier New': 1.13, Verdana: 1.215, Tahoma: 1.207, Georgia: 1.136, 'Segoe UI': 1.33, 'Open Sans': 1.36, Aptos: 1.28, Poppins: 1.5, Montserrat: 1.22 };
 
+// Height of the letters above the line they stand on.
+const RISE = { Calibri: 0.952, Cambria: 0.95, Arial: 0.905, 'Times New Roman': 0.891, 'Courier New': 0.833, Verdana: 1.005, Tahoma: 1, Georgia: 0.917, 'Segoe UI': 1.079 };
+const DRAWN = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
+
 export async function makeWord({ pages, running }, title) {
   const rels = [], media = [], links = new Map(), store = new Map();
   let ids = 0, usesList = false;
@@ -78,20 +83,22 @@ export async function makeWord({ pages, running }, title) {
     const size = Math.max(2, Math.round(r.size * 2)), rtl = hasRtl(r.text || '');
     return '<w:rPr><w:rFonts w:ascii="' + r.family + '" w:hAnsi="' + r.family + '" w:cs="' + r.family + '" w:eastAsia="' + r.family + '"/>'
       + (r.bold ? '<w:b/><w:bCs/>' : '<w:b w:val="0"/><w:bCs w:val="0"/>') + (r.italic ? '<w:i/><w:iCs/>' : '')
-      + '<w:color w:val="' + (r.color || '000000') + '"/>' + (r.narrow ? '<w:w w:val="' + r.narrow + '"/>' : '') + '<w:sz w:val="' + size + '"/><w:szCs w:val="' + size + '"/>'
+      + '<w:color w:val="' + (r.color || '000000') + '"/>' + (r.space ? '<w:spacing w:val="' + r.space + '"/>' : '') + (r.narrow ? '<w:w w:val="' + r.narrow + '"/>' : '') + '<w:sz w:val="' + size + '"/><w:szCs w:val="' + size + '"/>'
       + (r.underline ? '<w:u w:val="single"/>' : '') + (r.up ? '<w:vertAlign w:val="' + r.up + 'script"/>' : '') + (rtl ? '<w:rtl/>' : '') + '</w:rPr>';
   };
   const text = s => '<w:t xml:space="preserve">' + esc(s) + '</w:t>';
   const runXml = r => {
     if (r.tab) return '<w:r><w:tab/></w:r>';
-    const xml = '<w:r>' + runProps(r) + text(r.text) + '</w:r>';
+    // A date such as 23-10-2025 inside Arabic writing would be shown back to front without a direction sign.
+    const say = r.rtl ? r.text.replace(/(^|[^\d-])(?=\d+(?:-\d+)+)/g, '$1\u200E') : r.text;
+    const xml = '<w:r>' + runProps(r) + text(say) + '</w:r>';
     if (!r.href) return xml;
     if (!links.has(r.href)) links.set(r.href, rel('hyperlink', r.href, true));
     return '<w:hyperlink r:id="' + links.get(r.href) + '">' + xml + '</w:hyperlink>';
   };
   const lineOf = p => { const natural = (LINE[p.runs.find(r => r.text)?.family] || 1.2) * p.size; const ratio = p.pitch ? Math.min(2.6, Math.max(0.85, p.pitch / natural)) : p.tight > 0 && p.tight < natural ? Math.max(0.8, p.tight / natural) : 1; return { ratio, height: ratio * natural }; };
   /** One paragraph. `left`/`right` are the edges it is measured from, `before` the space above it. */
-  const paraXml = (p, left, right, before, { inCell = false, breakPage = false } = {}) => sect => {
+  const paraXml = (p, left, right, before, { inCell = false, breakPage = false, exact = 0, hang = '' } = {}) => sect => {
     const { ratio } = lineOf(p);
     const text = p.runs.map(r => r.text || '').join('');
     let ppr = '';
@@ -119,15 +126,16 @@ export async function makeWord({ pages, running }, title) {
     if (tabs) ppr += '<w:tabs>' + tabs + '</w:tabs>';
     if (p.rtl) ppr += '<w:bidi/>';
     if (p.lines > 1 || p.align === 'right' || p.align === 'center') {
-      const spare = Math.max(0, right - p.R - (p.align === 'right' ? 0 : p.align === 'center' ? 1 : 2.5));
-      if (!inCell && spare > 2) indent = indent ? indent.replace('/>', ' w:right="' + tw(spare) + '"/>') : '<w:ind' + (p.align === 'center' && p.L - left > 2 ? ' w:left="' + tw(p.L - left) + '"' : '') + ' w:right="' + tw(spare) + '"/>';
+      const spare = inCell ? Math.min(8, right - p.edge, Math.max(0, p.edge0 - left - 3)) : Math.max(0, right - p.R - (p.align === 'right' ? 0 : p.align === 'center' ? 1 : 2.5));
+      if ((!inCell || p.align === 'right') && spare > (inCell ? 0.8 : 2)) indent = indent ? indent.replace('/>', ' w:right="' + tw(spare) + '"/>') : '<w:ind' + (p.align === 'center' && p.L - left > 2 ? ' w:left="' + tw(p.L - left) + '"' : '') + ' w:right="' + tw(spare) + '"/>';
     }
     // Arabic fonts come with tall lines; keep the line distance of the PDF so the page does not grow.
-    const fixed = p.rtl && p.lines > 1 && p.pitch > 0;
-    ppr += '<w:spacing w:before="' + tw(before) + '" w:after="0" w:line="' + (fixed ? tw(p.pitch) : Math.round(240 * ratio)) + '" w:lineRule="' + (fixed ? 'exact' : 'auto') + '"/>' + indent;
+    const fixed = exact > 0 || p.rtl && p.lines > 1 && p.pitch > 0;
+    if (p.rtl) indent = indent.replace(/w:(left|right)=/g, (all, side) => side === 'left' ? 'w:right=' : 'w:left='); // Word counts from the side where the writing starts
+    ppr += '<w:spacing w:before="' + tw(before) + '" w:after="0" w:line="' + (fixed ? tw(exact || p.pitch) : Math.round(240 * ratio)) + '" w:lineRule="' + (fixed ? 'exact' : 'auto') + '"/>' + indent;
     const align = p.rtl ? { left: 'right', right: 'left', center: 'center', both: 'both' }[p.align] : p.align;
     if (align !== 'left' || heading) ppr += '<w:jc w:val="' + align + '"/>';
-    return '<w:p><w:pPr>' + ppr + (sect || '') + '</w:pPr>' + runs.map(runXml).join('') + '</w:p>';
+    return '<w:p><w:pPr>' + ppr + (sect || '') + '</w:pPr>' + hang + runs.map(p.rtl ? run => runXml({ ...run, rtl: true }) : runXml).join('') + '</w:p>';
   };
   const spacer = (before, breakPage) => sect => '<w:p><w:pPr>' + (breakPage ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="' + tw(Math.max(0, before - 1)) + '" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr>' + (sect || '') + '</w:pPr></w:p>';
 
@@ -163,11 +171,62 @@ export async function makeWord({ pages, running }, title) {
     return '<w:p><w:pPr>' + (breakPage ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="' + tw(before) + '" w:after="0" w:line="240" w:lineRule="auto"/>'
       + (centered ? '<w:jc w:val="center"/>' : start > 2 ? '<w:ind w:left="' + tw(start) + '"/>' : '') + (sect || '') + '</w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + emu(w) + '" cy="' + emu(h) + '"/>' + doc + body + '</wp:inline></w:drawing></w:r></w:p>';
   };
-  const floatingPicture = image => {
+  /** A shape or text box drawn by Word itself, at an exact place. */
+  const drawn = (box, inner, { behind = false, from = 'page', y = box.y0 } = {}) => {
+    const id = ++ids, w = Math.max(0.01, box.x1 - box.x0), h = Math.max(0.01, box.y1 - box.y0);
+    return '<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="' + (id + 1) + '" behindDoc="' + (behind ? 1 : 0) + '" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>' + Math.round(box.x0 * 12700) + '</wp:posOffset></wp:positionH><wp:positionV relativeFrom="' + from + '"><wp:posOffset>' + Math.round(y * 12700) + '</wp:posOffset></wp:positionV><wp:extent cx="' + Math.round(w * 12700) + '" cy="' + Math.round(h * 12700) + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + id + '" name="Shape ' + id + '"/><wp:cNvGraphicFramePr/><a:graphic ' + DRAWN + '><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp>' + inner(Math.round(w * 12700), Math.round(h * 12700)) + '</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice></mc:AlternateContent></w:r>';
+  };
+  const textBox = (box, paras, { vert = 'horz', behind = false } = {}) => drawn(box, (w, h) => '<wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + w + '" cy="' + h + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr><wps:txbx><w:txbxContent>' + paras + '</w:txbxContent></wps:txbx><wps:bodyPr rot="0" vert="' + vert + '" wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:noAutofit/></wps:bodyPr>', { behind });
+  const ruleShape = (b, at) => {
+    const across = b.x1 - b.x0 >= b.y1 - b.y0, thick = Math.max(0.4, across ? b.y1 - b.y0 : b.x1 - b.x0), mid = across ? (b.y0 + b.y1) / 2 : (b.x0 + b.x1) / 2;
+    if (!b.dash) return drawn(across ? { x0: b.x0, x1: b.x1, y0: mid - thick / 2, y1: mid + thick / 2 } : { x0: mid - thick / 2, x1: mid + thick / 2, y0: b.y0, y1: b.y1 }, (w, h) => '<wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + w + '" cy="' + h + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="' + b.color + '"/></a:solidFill><a:ln><a:noFill/></a:ln></wps:spPr><wps:bodyPr/>', { behind: true, ...at });
+    const line = across ? { x0: b.x0, x1: b.x1, y0: mid, y1: mid } : { x0: mid, x1: mid, y0: b.y0, y1: b.y1 };
+    return drawn(line, (w, h) => '<wps:cNvCnPr/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + (across ? w : 0) + '" cy="' + (across ? 0 : h) + '"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom><a:ln w="' + emu(thick) + '"><a:solidFill><a:srgbClr val="' + b.color + '"/></a:solidFill><a:prstDash val="' + (b.dash === 'dot' ? 'sysDash' : 'dash') + '"/></a:ln></wps:spPr><wps:bodyPr/>', { behind: true, ...at });
+  };
+  /** Slanted words, such as a DRAFT watermark, become one see-through picture behind the writing: every app shows that the same way. */
+  const slantedText = t => {
+    const a = t.angle * Math.PI / 180, up = t.size, down = t.size * 0.35;
+    const corners = [[0, -up], [t.w, -up], [0, down], [t.w, down]].map(([x, y]) => [t.at[0] + x * Math.cos(a) - y * Math.sin(a), t.at[1] + x * Math.sin(a) + y * Math.cos(a)]);
+    const xs = corners.map(c => c[0]), ys = corners.map(c => c[1]), box = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+    const canvas = document.createElement('canvas'), scale = Math.min(3, 1600 / Math.max(box.x1 - box.x0, box.y1 - box.y0));
+    canvas.width = Math.ceil((box.x1 - box.x0) * scale); canvas.height = Math.ceil((box.y1 - box.y0) * scale);
+    const context = canvas.getContext('2d');
+    context.scale(scale, scale); context.translate(t.at[0] - box.x0, t.at[1] - box.y0); context.rotate(a);
+    context.globalAlpha = t.alpha; context.fillStyle = '#' + t.pure;
+    context.font = (t.italic ? 'italic ' : '') + (t.bold ? 'bold ' : '') + t.size + 'px "' + t.family + '", sans-serif';
+    context.fillText(t.str, 0, 0, t.w * 1.01);
+    const bytes = Uint8Array.from(atob(canvas.toDataURL('image/png').split(',')[1]), c => c.charCodeAt(0));
+    canvas.width = canvas.height = 0;
+    return floatingPicture({ ...box, bytes, mime: 'image/png', behind: true });
+  };
+  /** Upright words (side notes) stand in a turned text box at their own place. */
+  const turnedText = t => {
+    if (Math.abs(Math.abs(t.angle) - 90) >= 3) return slantedText(t);
+    const a = t.angle * Math.PI / 180, w = t.w * 1.02 + 1, h = t.size * (LINE[t.family] || 1.2);
+    const lift = h / 2 - (h - t.size * (RISE[t.family] || 0.95)), cx = t.at[0] + Math.cos(a) * t.w / 2 + Math.sin(a) * lift, cy = t.at[1] + Math.sin(a) * t.w / 2 - Math.cos(a) * lift;
+    const [bw, bh] = [h, w], rtl = hasRtl(t.str);
+    const para = '<w:p><w:pPr>' + (rtl ? '<w:bidi/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r>' + runProps({ ...t, text: t.str }) + text(t.str) + '</w:r></w:p>';
+    return textBox({ x0: cx - bw / 2, x1: cx + bw / 2, y0: cy - bh / 2, y1: cy + bh / 2 }, para, { vert: t.angle < 0 ? 'vert270' : 'vert', behind: t.size > 24 });
+  };
+  const floatingPicture = (image, at) => {
+    if (image.dash || image.plain && Math.min(image.x1 - image.x0, image.y1 - image.y0) < 3) return ruleShape(image, at);
     const w = image.x1 - image.x0, h = image.y1 - image.y0, [doc, body] = graphic(image, w, h);
-    return '<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="' + (ids + 1) + '" behindDoc="' + (image.behind ? 1 : 0) + '" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>' + Math.round(image.x0 * 12700) + '</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>' + Math.round(image.y0 * 12700) + '</wp:posOffset></wp:positionV><wp:extent cx="' + emu(w) + '" cy="' + emu(h) + '"/><wp:wrapNone/>' + doc + body + '</wp:anchor></w:drawing></w:r>';
+    return '<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="' + (ids + 1) + '" behindDoc="' + (image.behind ? 1 : 0) + '" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="' + (at?.x != null ? 'column' : 'page') + '"><wp:posOffset>' + Math.round((at?.x ?? image.x0) * 12700) + '</wp:posOffset></wp:positionH><wp:positionV relativeFrom="' + (at?.from || 'page') + '"><wp:posOffset>' + Math.round((at ? at.y : image.y0) * 12700) + '</wp:posOffset></wp:positionV><wp:extent cx="' + emu(w) + '" cy="' + emu(h) + '"/><wp:wrapNone/>' + doc + body + '</wp:anchor></w:drawing></w:r>';
   };
 
+  // Pictures that stand in a table cell stay in that cell, also when a row above grows.
+  let loosePictures = [];
+  const cellPictures = (cell, topLine) => {
+    let xml = '';
+    loosePictures = loosePictures.filter(f => {
+      const cx = (f.x0 + f.x1) / 2, cy = (f.y0 + f.y1) / 2, b = cell.box, holds = o => cx > o.x0 && cx < o.x1 && cy > o.y0 && cy < o.y1;
+      if (!holds(b) || f.y0 < b.y0 - 6 || cell.inner?.some(holds)) return true;
+      placed.add(f); xml += floatingPicture(f, { from: 'line', y: f.y0 - topLine, x: f.x0 - b.x0 - 2 });
+      return false;
+    });
+    return xml;
+  };
+  let placed = new Set();
   const tableXml = (t, left) => {
     const C = t.xs.length - 1, R = t.ys.length - 1, widths = t.xs.slice(1).map((x, i) => Math.max(40, tw(x - t.xs[i])));
     const line = t.ruled ? 'w:val="single" w:sz="' + Math.max(2, Math.min(24, Math.round((t.thick || 0.5) * 8))) + '" w:space="0" w:color="' + (t.color || '000000') + '"' : 'w:val="nil"';
@@ -180,15 +239,24 @@ export async function makeWord({ pages, running }, title) {
     for (let r = 0; r < R; r++) {
       const height = t.ys[r + 1] - t.ys[r];
       const header = r === 0 && R > 2 && byRow[0].every(c => c.r1 === 0 && (!c.paras.length || c.fill || c.paras.every(p => p.bold)));
-      xml += '<w:tr><w:trPr>' + (height < 160 ? '<w:cantSplit/>' : '') + '<w:trHeight w:val="' + tw(height) + '" w:hRule="atLeast"/>' + (header ? '<w:tblHeader/>' : '') + '</w:trPr>';
+      xml += '<w:tr><w:trPr>' + (height < 160 ? '<w:cantSplit/>' : '') + '<w:trHeight w:val="' + tw(R > 20 ? height - Math.min(0.4, height * 0.03) : height) + '" w:hRule="atLeast"/>' + (header ? '<w:tblHeader/>' : '') + '</w:trPr>';
       for (const cell of byRow[r].sort((a, b) => a.c0 - b.c0)) {
         const span = cell.c1 - cell.c0 + 1, wide = widths.slice(cell.c0, cell.c1 + 1).reduce((a, b) => a + b, 0);
         let pr = '<w:tcW w:w="' + wide + '" w:type="dxa"/>' + (span > 1 ? '<w:gridSpan w:val="' + span + '"/>' : '') + (cell.r1 > cell.r0 ? (r === cell.r0 ? '<w:vMerge w:val="restart"/>' : '<w:vMerge/>') : '');
         let borders = '';
+        const edge = (name, skip) => {
+          const real = cell.sides[name];
+          if (skip || !real) return '<w:' + name + ' w:val="nil"/>';
+          if (!real.dash && (real.color || '000000') === (t.color || '000000') && Math.abs((real.thick || 0.5) - (t.thick || 0.5)) < 0.3) return '';
+          return '<w:' + name + ' w:val="' + (real.dash === 'dot' ? 'dotted' : real.dash ? 'dashed' : 'single') + '" w:sz="' + Math.max(2, Math.min(24, Math.round((real.thick || 0.5) * 8))) + '" w:space="0" w:color="' + (real.color || '000000') + '"/>';
+        };
+        if (cell.sides) borders = edge('top', cell.noTop || r > cell.r0) + edge('left') + edge('bottom', cell.noBottom || r < cell.r1) + edge('right');
+        else {
         if (cell.noTop) borders += '<w:top w:val="nil"/>';
         const under = !t.ruled && t.rowLines?.some(y => Math.abs(y - t.ys[r + 1]) < Math.max(5, height * 0.45)), over = !t.ruled && r === 0 && t.rowLines?.some(y => Math.abs(y - t.ys[0]) < 7);
         if (over) borders += '<w:top ' + thin + '/>';
         if (cell.noBottom) borders += '<w:bottom w:val="nil"/>'; else if (under) borders += '<w:bottom ' + thin + '/>';
+        }
         if (borders) pr += '<w:tcBorders>' + borders + '</w:tcBorders>';
         if (cell.fill) pr += '<w:shd w:val="clear" w:color="auto" w:fill="' + cell.fill + '"/>';
         const x0 = cell.box.x0 + 2, x1 = cell.box.x1 - 2;
@@ -196,15 +264,23 @@ export async function makeWord({ pages, running }, title) {
         const first = cell.paras[0], topGap = first && !cell.middle ? Math.max(0, first.y - cell.box.y0 - lineOf(first).height * 0.8) : 0;
         pr += '<w:vAlign w:val="' + (cell.middle ? 'center' : 'top') + '"/>';
         xml += '<w:tc><w:tcPr>' + pr + '</w:tcPr>';
-        if ((!first && !cell.inner) || r > cell.r0) xml += '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:rPr><w:sz w:val="4"/></w:rPr></w:pPr></w:p>';
+        const inside = r > cell.r0 || !first && cell.inner ? '' : cellPictures(cell, first ? first.y - lineOf(first).height * 0.8 : cell.box.y0);
+        if ((!first && !cell.inner) || r > cell.r0) xml += '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:rPr><w:sz w:val="4"/></w:rPr></w:pPr>' + inside + '</w:p>';
         else {
           let end = null;
           const inner = [...(cell.inner || [])].sort((a, b) => a.y0 - b.y0);
           const nest = until => { while (inner.length && inner[0].y0 < until) { const t = inner.shift(); xml += '<w:p><w:pPr><w:spacing w:before="' + tw(Math.max(0, t.y0 - (end ?? t.y0) - 4)) + '" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>' + tableXml(t, x0); end = t.y1; if (!inner.length && until === Infinity) xml += '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>'; } };
+          // Lines a little taller than the row would make every row grow and push the end of the page over.
+          const room = cell.box.y1 - cell.box.y0 - 0.6, lead = topGap;
+          let need = lead, count = 0, at = null, gaps = 0;
+          for (const p of cell.paras) { const lh = lineOf(p); if (at != null) gaps += Math.max(0, p.y - at - lh.height); need += lh.height * p.lines; count += p.lines; at = p.y1 + 0; }
+          need += gaps;
+          const tight = !cell.inner && need * 1.06 > room, high = tight ? (room - gaps) / count : 0;
           for (const p of cell.paras) {
             nest(p.y);
-            const lh = lineOf(p), gap = end == null ? (topGap < 14 ? topGap : 0) : Math.max(0, p.y - end - lh.height);
-            xml += paraXml(p, x0, x1, gap, { inCell: true })();
+            const lh = lineOf(p), exact = tight ? Math.max(p.size * 1.04, Math.min(lh.height, high)) : 0;
+            const gap = end == null ? (tight ? Math.max(0, Math.min(lead, room - gaps - exact * count)) : lead) : Math.max(0, p.y - end - lh.height);
+            xml += paraXml(p, x0, x1, gap, { inCell: true, exact, hang: p === first ? inside : '' })();
             end = p.y1;
           }
           nest(Infinity);
@@ -281,6 +357,46 @@ export async function makeWord({ pages, running }, title) {
     + (columns ? '<w:cols w:num="' + columns.length + '" w:equalWidth="0">' + columns.map((c, i) => '<w:col w:w="' + tw(c.x1 - c.x0) + '"' + (i < columns.length - 1 ? ' w:space="' + tw(Math.max(4, columns[i + 1].x0 - c.x1)) + '"' : '') + '/>').join('') + '</w:cols>' : '<w:cols w:space="720"/>')
     + (opening && m.first ? '<w:titlePg/>' : '') + '</w:sectPr>';
 
+  /** Extra space between letters that makes a line exactly as wide as in the PDF, when this device has the font. */
+  const pen = document.createElement('canvas').getContext('2d'), installed = new Map();
+  const has = family => {
+    if (!installed.has(family)) {
+      const wide = other => { pen.font = '100px "' + family + '", ' + other; return pen.measureText('mWil1,.Qa').width; };
+      installed.set(family, wide('monospace') === wide('serif'));
+    }
+    return installed.get(family);
+  };
+  const fitted = line => {
+    const runs = line.runs.filter(r => r.text), count = runs.reduce((n, r) => n + r.text.length, 0);
+    const arabic = runs.some(r => hasRtl(r.text));
+    if (count < 2 || runs.some(r => r.up || !has(r.family))) return line.runs;
+    const width = runs.reduce((n, r) => { pen.font = (r.italic ? 'italic ' : '') + (r.bold ? 'bold ' : '') + '100px "' + r.family + '"'; return n + pen.measureText(r.text).width * r.size / 100; }, 0);
+    if (arabic || line.rtl) { // letters are joined, so the letters themselves become a little narrower
+      const fit = Math.round((line.x1 - line.x0) / width * 100);
+      return fit < 97 ? line.runs.map(r => ({ ...r, narrow: Math.max(65, fit) })) : line.runs;
+    }
+    const each = (line.x1 - line.x0 - width) / count;
+    return Math.abs(each) < 0.15 * line.size && Math.abs(each) >= 0.025 ? line.runs.map(r => ({ ...r, space: Math.round(each * 20) || undefined, narrow: undefined })) : line.runs;
+  };
+  const exactBox = box => {
+    const first = box.lines[0], family = first.runs.find(r => r.text)?.family, natural = first.size * (LINE[family] || 1.2), rise = first.size * (RISE[family] || 0.95);
+    const align = box.align || (first.rtl ? 'right' : 'left');
+    let end = null;
+    const packed = box.lines.some((l, i) => i && l.y - box.lines[i - 1].y < natural), pitch = packed ? (box.lines.at(-1).y - first.y) / (box.lines.length - 1) : 0;
+    const paras = box.lines.map(line => {
+      const gap = end == null ? 0 : line.y - end - natural;
+      end = line.y;
+      const jc = line.rtl ? { left: 'right', right: 'left', center: 'center' }[align] : align;
+      return '<w:p><w:pPr>' + (line.rtl ? '<w:bidi/>' : '') + '<w:spacing w:before="' + (packed ? 0 : Math.max(0, tw(gap))) + '" w:after="0" w:line="' + (packed ? tw(pitch) + '" w:lineRule="exact"' : '240" w:lineRule="auto"') + '/>' + (jc !== 'left' ? '<w:jc w:val="' + jc + '"/>' : '') + '</w:pPr>' + fitted(line).map(r => runXml(line.rtl ? { ...r, rtl: true } : r)).join('') + '</w:p>';
+    }).join('');
+    // A little spare width on the free side, so a slightly wider font never wraps.
+    const spare = Math.max(4, (box.x1 - box.x0) * (first.rtl ? 0.35 : 0.12)), x0 = box.x0 - (align === 'left' ? 0 : align === 'right' ? spare : spare / 2), x1 = box.x1 + (align === 'right' ? 0 : align === 'left' ? spare : spare / 2);
+    const top = first.y - (packed ? pitch - (natural - rise) : rise);
+    return textBox({ x0, x1, y0: top, y1: box.lines.at(-1).y - rise + natural + 1 }, paras);
+  };
+  const exactPage = (page, breakPage) => '<w:p><w:pPr>' + (breakPage ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>'
+    + page.exact.shapes.map(s => floatingPicture(s)).join('') + page.exact.pictures.map(i => floatingPicture(i)).join('') + page.turned.map(turnedText).join('') + page.exact.boxes.map(exactBox).join('') + '</w:p>';
+
   // The body: a list of pieces, so that a section mark can be placed in the last paragraph of a section.
   const sections = [];
   let open;
@@ -289,7 +405,26 @@ export async function makeWord({ pages, running }, title) {
   for (const page of pages) {
     const m = sizes.get(page.key);
     let breakPage = false;
+    if (page.exact) {
+      if (!open || open.m !== m) begin(m, null, 'nextPage'); else breakPage = true;
+      const made = exactPage(page, breakPage);
+      open.out.push({ para: true, xml: sect => sect ? made.replace('<w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>', '<w:rPr><w:sz w:val="2"/></w:rPr>' + sect + '</w:pPr>') : made });
+      continue;
+    }
     if (!open || open.m !== m || open.columns) begin(m, null, 'nextPage'); else if (open.out.length) breakPage = true; else if (sections.length > 1) open.type = 'nextPage';
+    // Coloured bars and lines that belong to a line of words hang on that line, so they stay together.
+    placed = new Set(); loosePictures = page.floating.filter(f => !f.plain);
+    const attached = (b, topLine) => {
+      let xml = '';
+      const x0 = Math.min(b.x0, b.left), y0 = b.y - b.size, y1 = b.y1 + b.size * 0.3;
+      for (const f of page.floating) {
+        if (!f.plain || placed.has(f) || f.x1 < x0 - 40 || f.x0 > b.R + 40) continue;
+        const flat = f.y1 - f.y0 < 3, fits = flat ? f.y0 > y0 - 0.5 * b.size && f.y1 < y1 + 0.9 * b.size : f.y0 < b.y - 0.2 * b.size && f.y1 > b.y - 0.4 * b.size;
+        if (!fits) continue;
+        placed.add(f); xml += floatingPicture(f, { from: 'line', y: f.y0 - topLine });
+      }
+      return xml;
+    };
     let cursor = m.top; // where Word's next line starts, in points from the top of the page
     const place = (blocks, left, right) => {
       for (const b of blocks) {
@@ -319,7 +454,7 @@ export async function makeWord({ pages, running }, title) {
         if (b.type === 'para') {
           const { height } = lineOf(b);
           const topLine = b.y - height * 0.8, before = Math.max(0, Math.min(500, topLine - cursor));
-          open.out.push({ xml: paraXml(b, left, right, before, { breakPage }), para: true });
+          open.out.push({ xml: paraXml(b, left, right, before, { breakPage, hang: attached(b, topLine) }), para: true });
           cursor += before + height * b.lines;
         } else if (b.type === 'image') {
           const before = Math.max(0, b.y0 - cursor);
@@ -328,7 +463,8 @@ export async function makeWord({ pages, running }, title) {
         } else if (b.type === 'table') {
           const before = Math.max(0, b.y0 - cursor);
           if (breakPage || before > 1 || !last()?.para) { open.out.push({ xml: spacer(before, breakPage), para: true }); }
-          open.out.push({ xml: () => tableXml(b, left) });
+          const made = tableXml(b, left);
+          open.out.push({ xml: () => made });
           cursor = Math.max(cursor, b.y1);
         }
         breakPage = false;
@@ -339,11 +475,10 @@ export async function makeWord({ pages, running }, title) {
     if (breakPage) { open.out.push({ xml: spacer(0, true), para: true }); breakPage = false; }
     if (page.floating.length || page.turned.length) {
       // Floating pictures hang on the first paragraph of their page.
-      const pics = page.floating.map(floatingPicture).join('');
+      const pics = page.floating.filter(f => !placed.has(f)).map(f => floatingPicture(f)).join('') + page.turned.map(turnedText).join('');
       const home = anchorAt.section.out[anchorAt.index];
       if (home?.para) { const xml = home.xml; home.xml = sect => xml(sect).replace('</w:pPr>', '</w:pPr>' + pics); }
       else anchorAt.section.out.splice(anchorAt.index, 0, { para: true, xml: sect => spacer(0)(sect).replace('</w:p>', pics + '</w:p>') });
-      for (const t of page.turned) open.out.push({ para: true, xml: sect => '<w:p><w:pPr><w:spacing w:before="60" w:after="0"/>' + (sect || '') + '</w:pPr><w:r><w:rPr><w:sz w:val="' + Math.round(t.size * 2) + '"/></w:rPr>' + text(t.str) + '</w:r></w:p>' });
     }
   }
   const filled = sections.filter((s, i) => s.out.length || i === sections.length - 1);
@@ -362,7 +497,7 @@ export async function makeWord({ pages, running }, title) {
   const styles = XML + '<w:styles ' + W + '><w:docDefaults><w:rPrDefault><w:rPr>' + fontSet(bodyFont) + '<w:sz w:val="' + Math.round(bodySize * 2) + '"/><w:szCs w:val="' + Math.round(bodySize * 2) + '"/><w:lang w:val="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>'
     + style('Normal', 'Normal', '') + [1, 2, 3].map(n => style('Heading' + n, 'heading ' + n, '<w:rPr><w:sz w:val="' + Math.round((ranks[n - 1] || bodySize * 1.2) * 2) + '"/></w:rPr>', '<w:pPr><w:keepNext/><w:outlineLvl w:val="' + (n - 1) + '"/></w:pPr>')).join('') + '</w:styles>';
   const numbering = XML + '<w:numbering ' + W + '><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="360" w:hanging="280"/></w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/></w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>';
-  const main = XML + '<w:document ' + W + ' xmlns:r="' + REL + '" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>' + body + '</w:body></w:document>';
+  const main = XML + '<w:document ' + W + ' xmlns:r="' + REL + '" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><w:body>' + body + '</w:body></w:document>';
   const type = (part, kind) => '<Override PartName="' + part + '" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.' + kind + '+xml"/>';
   const files = [
     ['[Content_Types].xml', XML + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/>'
@@ -379,9 +514,17 @@ export async function makeWord({ pages, running }, title) {
 
 /* ---------- Excel ---------- */
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-/** Turns text into a real number, percentage or date only when there is no doubt. Codes, phone numbers and 01/02/2026 stay text. */
+const SHORT_DATE = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})$/;
+const shortDate = text => { const m = text.trim().match(SHORT_DATE); return m && (m[4].length === 4 || m[2] === '/') && +m[1] && +m[3] && Math.min(+m[1], +m[3]) <= 12 && Math.max(+m[1], +m[3]) <= 31 ? m : null; };
+/** Which comes first in dates such as 05/06/2026? One 25/06/2026 in the document answers it for all; otherwise nobody can tell. */
+function dateOrder(texts) {
+  let day = 0, month = 0, any = 0;
+  for (const text of texts) { const m = shortDate(text); if (!m) continue; any++; if (+m[1] > 12) day++; if (+m[3] > 12) month++; }
+  return !any ? '' : day && !month ? 'dmy' : month && !day ? 'mdy' : 'unsure';
+}
+/** Turns text into a real number, percentage or date only when there is no doubt. Codes and phone numbers stay text. `dates`: 'dmy' or 'mdy' when that order is known. */
 const CURRENCIES = new Set('AED SAR QAR OMR BHD KWD USD EUR GBP INR PKR BDT LKR NPR JPY CNY HKD SGD MYR THB PHP IDR KRW TWD AUD NZD CAD CHF SEK NOK DKK PLN CZK HUF RON TRY EGP JOD LBP ILS ZAR NGN KES GHS BRL MXN ARS CLP COP RUB UAH'.split(' '));
-export function valueOf(raw) {
+export function valueOf(raw, dates) {
   const text = raw.trim();
   if (!text || text.length > 40) return { text: raw };
   let m = text.match(/^(\d{4})-(\d{2})-(\d{2})$/), y, mo, d;
@@ -391,7 +534,14 @@ export function valueOf(raw) {
     mo = MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1; d = +day; y = +year < 100 ? 2000 + +year : +year;
     if (!/^(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)$/i.test(name)) mo = 0;
   }
-  if (mo >= 1 && mo <= 12 && d >= 1 && d <= new Date(Date.UTC(y, mo, 0)).getUTCDate() && y >= 1901 && y < 2200) return { number: Date.UTC(y, mo - 1, d) / 86400000 + 25569, format: /^\d{4}/.test(text) ? 'yyyy-mm-dd' : 'dd mmm yyyy' };
+  const short = (dates === 'dmy' || dates === 'mdy') && shortDate(text);
+  let shown;
+  if (short) {
+    [d, mo] = dates === 'dmy' ? [+short[1], +short[3]] : [+short[3], +short[1]]; y = +short[4] < 100 ? 2000 + +short[4] : +short[4];
+    const sep = short[2] === '/' ? '\\/' : short[2] === '-' ? '\\-' : '.', year = short[4].length === 2 ? 'yy' : 'yyyy';
+    shown = (dates === 'dmy' ? ['dd', 'mm', year] : ['mm', 'dd', year]).join(sep);
+  }
+  if (mo >= 1 && mo <= 12 && d >= 1 && d <= new Date(Date.UTC(y, mo, 0)).getUTCDate() && y >= 1901 && y < 2200) return { number: Date.UTC(y, mo - 1, d) / 86400000 + 25569, format: shown ? shown : /^\d{4}/.test(text) ? 'yyyy-mm-dd' : 'dd mmm yyyy' };
   if (!NUMERIC.test(text)) return { text: raw };
   const symbol = text.match(/[$€£¥₹]|\b[A-Z]{3}\b/)?.[0];
   if (symbol?.length === 3 && !CURRENCIES.has(symbol)) return { text: raw }; // "VAT 5%" keeps its word
@@ -400,43 +550,59 @@ export function valueOf(raw) {
   let digits = text.replace(/[A-Z$€£¥₹%()\s+-]/g, '');
   if (/\d\s+\d/.test(text) && !/^\D*\d{1,3}(\s\d{3})+([.,]\d+)?\D*$/.test(text)) return { text: raw }; // two numbers, or a phone number
   if (/^\d{1,3}(,\d{2,3})*(,\d{3})(\.\d+)?$|^\d+(\.\d+)?$/.test(digits)) digits = digits.replace(/,/g, '');
-  else if (/^\d{1,3}(\.\d{3})+,\d+$|^\d+,\d{1,2}$/.test(digits)) digits = digits.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+,\d+$|^\d+,\d{1,2}$|^0,\d+$/.test(digits)) digits = digits.replace(/\./g, '').replace(',', '.');
   else return { text: raw };
   const whole = digits.split('.')[0], places = digits.split('.')[1]?.length || 0;
-  if ((whole.length > 1 && whole[0] === '0') || whole.length + places > 15 || /^\+/.test(text)) return { text: raw };
+  if ((whole.length > 1 && whole[0] === '0') || whole.length + places > 15) return { text: raw };
   if (whole.length > 10 && !/[,.]/.test(text)) return { text: raw }; // account and card numbers
+  const plus = /^\+/.test(text);
+  if (plus && (whole.length > 6 || symbol || /\s/.test(text.slice(1)))) return { text: raw }; // a phone number
   let number = Number(digits) * (minus ? -1 : 1);
   if (percent) number = Number((number / 100).toPrecision(15));
   const base = (/[,\s]\d{3}/.test(text) || /\.\d{3},/.test(text) ? '#,##0' : '0') + (places ? '.' + '0'.repeat(places) : '');
   const cash = !symbol ? '' : text.indexOf(symbol) < text.search(/\d/) ? 'pre' : 'post';
   const quoted = symbol ? '"' + symbol + (symbol.length > 1 && cash === 'pre' ? ' ' : '') + '"' : '';
   const one = percent ? base + '%' : cash === 'pre' ? quoted + base : cash === 'post' ? base + '" ' + symbol + '"' : base;
+  if (plus) return { number, format: '+' + one + ';-' + one + ';' + one };
   return { number, format: one === '0' ? 'General' : /^\(|\($|\(/.test(text) ? one + ';(' + one + ')' : one };
 }
 const columnName = n => { let s = ''; for (n++; n; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; };
 const plain = p => p.runs.map(r => r.tab ? '\t' : r.text).join('').trim();
 
 /** Tables and, when wanted, all other text of the pages as sheets of cells. */
-export function makeSheets({ pages }, { everything = false, single = false } = {}) {
-  const sheets = [];
+export function makeSheets({ pages }, { everything = false, single = false, join = false, dates = 'auto' } = {}) {
+  const sheets = [], texts = [];
+  const gather = blocks => { for (const b of blocks) if (b.type === 'table') for (const c of b.cells) { texts.push(c.text || ''); if (c.inner) gather(c.inner); } else if (b.type === 'columns') b.columns.forEach(c => gather(c.blocks)); else if (b.type === 'para') texts.push(...plain(b).split('\t')); };
+  pages.forEach(p => gather(p.blocks));
+  const found = dateOrder(texts), order = dates === 'auto' ? found : dates;
+  const tablesOf = blocks => blocks.flatMap(b => b.type === 'table' ? [b] : b.type === 'columns' ? b.columns.flatMap(c => tablesOf(c.blocks)) : []);
+  const titlesOf = t => t.cells.filter(c => c.r0 === 0).sort((a, b) => a.c0 - b.c0).map(c => c.text || '').join('|');
+  const sameColumns = (a, b) => a.xs.length === b.xs.length && (titlesOf(a) === titlesOf(b) && /\p{L}/u.test(titlesOf(a)) || a.xs.every((x, k) => Math.abs(x - b.xs[k]) < (a.ruled ? 8 : k && k < a.xs.length - 1 ? 14 : 30)));
+  // A list that runs over several pages is one list: same columns at the same places.
+  const follows = (page, i) => {
+    const a = i && tablesOf(pages[i - 1].blocks).at(-1), b = tablesOf(page.blocks)[0];
+    return a && b && sameColumns(a, b);
+  };
   let tables = 0;
   const add = name => { const sheet = { name, rows: [], widths: [], merges: [] }; sheets.push(sheet); return sheet; };
   let one, before;
-  for (const page of pages) {
-    const sheet = single ? (one ||= add('PDF data')) : add('Page ' + page.number);
+  for (const [i, page] of pages.entries()) {
+    const goes = join && !single && !everything && follows(page, i);
+    const sheet = single ? (one ||= add('PDF data')) : goes ? sheets.at(-1) : add('Page ' + page.number);
+    if (goes) { sheet.from ||= pages[i - 1].number; sheet.name = 'Pages ' + sheet.from + '-' + page.number; }
     const addTable = t => {
       tables++;
       const C = t.xs.length - 1, R = t.ys.length - 1;
       const rows = Array.from({ length: R }, () => Array(C).fill(null));
       for (const cell of t.cells) {
         const look = cell.paras[0]?.runs.find(r => r.text) || {};
-        const made = { ...valueOf(cell.text), raw: cell.text, bold: cell.paras.length > 0 && cell.paras.every(p => p.bold), color: look.color, fill: cell.fill, border: t.ruled, align: cell.paras[0]?.align };
+        const made = { ...valueOf(cell.text, order), raw: cell.text, bold: cell.paras.length > 0 && cell.paras.every(p => p.bold), color: look.color, fill: cell.fill, border: t.ruled, align: cell.paras[0]?.align };
         for (let r = cell.r0; r <= cell.r1; r++) for (let c = cell.c0; c <= cell.c1; c++) rows[r][c] = r === cell.r0 && c === cell.c0 ? made : { text: '', fill: cell.fill, border: t.ruled };
       }
       const key = row => row.map(c => c?.raw || '').join('|');
       let skip = 0;
       // On one sheet, a table that goes on over the page continues without repeating its title row.
-      const goesOn = single && before && before.C === C && before.page !== page && !everything && (before.head === key(rows[0]) || before.xs.every((x, i) => Math.abs(x - t.xs[i]) < 8));
+      const goesOn = (single || goes) && before && before.C === C && before.page !== page && !everything && (before.head === key(rows[0]) || sameColumns(before.t, t));
       if (goesOn && before.head === key(rows[0])) skip = 1;
       if (!goesOn && sheet.rows.length) sheet.rows.push([]);
       const base = sheet.rows.length - skip;
@@ -444,23 +610,35 @@ export function makeSheets({ pages }, { everything = false, single = false } = {
       for (const cell of t.cells) if ((cell.r1 > cell.r0 || cell.c1 > cell.c0) && cell.r0 >= skip) sheet.merges.push([base + cell.r0, cell.c0, base + cell.r1, cell.c1]);
       t.xs.slice(1).forEach((x, i) => { sheet.widths[i] = Math.max(sheet.widths[i] || 0, (x - t.xs[i]) / 5.4); });
       for (const cell of t.cells) for (const inner of cell.inner || []) addTable(inner);
-      before = { C, page, head: goesOn ? before.head : key(rows[0]), xs: t.xs };
+      before = { C, page, head: goesOn ? before.head : key(rows[0]), t };
+    };
+    // A total printed just under a table belongs to its columns.
+    const addTotal = (t, p) => {
+      if (!p.segs || p.segs.length > t.xs.length - 1 || !NUMERIC.test(p.segs.at(-1).text) || p.segs[0].x0 < t.xs[0] - 6 || p.segs.at(-1).x1 > t.xs.at(-1) + 6) return false;
+      if (NUMERIC.test(p.segs[0].text) || !/\p{L}/u.test(p.segs[0].text)) return false;
+      const look = p.runs.find(r => r.text) || {}, cells = Array(t.xs.length - 1).fill('');
+      for (const s of p.segs) { let c = t.xs.findIndex((x, k) => k && (s.x0 + s.x1) / 2 < x) - 1; if (c < 0) c = cells.length - 1; cells[c] += (cells[c] ? ' ' : '') + s.text; }
+      sheet.rows.push(cells.map(s => s ? { ...valueOf(s, order), raw: s, bold: p.bold, color: look.color, border: false, align: NUMERIC.test(s) ? 'right' : undefined } : null));
+      return true;
     };
     const walk = blocks => {
+      let under = null, bottom = 0;
       for (const b of blocks) {
+        if (b.type === 'para' && under && b.y - bottom < 60 && addTotal(under, b)) { bottom = b.y; continue; }
+        under = b.type === 'table' && b.ys.length > 2 ? b : null; if (under) bottom = b.y1;
         if (b.type === 'table') addTable(b);
         else if (b.type === 'columns') b.columns.forEach(c => walk(c.blocks));
         else if (everything && b.type === 'para') {
           if (sheet.rows.length && sheet.lastTable) sheet.rows.push([]);
           const look = b.runs.find(r => r.text) || {};
-          sheet.rows.push(plain(b).split('\t').map(s => ({ ...valueOf(s), raw: s, bold: b.bold, color: look.color, loose: true })));
+          sheet.rows.push(plain(b).split('\t').map(s => ({ ...valueOf(s, order), raw: s, bold: b.bold, color: look.color, loose: true })));
         }
         sheet.lastTable = b.type === 'table';
       }
     };
     walk(page.blocks);
   }
-  return { sheets: sheets.filter(s => s.rows.length), tables };
+  return { sheets: sheets.filter(s => s.rows.length), tables, dates: found };
 }
 export async function makeExcel(sheets, title) {
   const fonts = ['<font><sz val="11"/><name val="Calibri"/></font>'], fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'], formats = [], xfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'];
@@ -488,8 +666,9 @@ export async function makeExcel(sheets, title) {
       const lines = Math.max(1, ...row.map((cell, c) => !cell || cell.loose ? 1 : (cell.raw || '').split('\n').reduce((n, s) => n + Math.max(1, Math.ceil(s.length * 1.05 / widths[c])), 0)));
       return cells ? '<row r="' + (r + 1) + '"' + (lines > 1 ? ' ht="' + Math.min(400, lines * 15) + '" customHeight="1"' : '') + '>' + cells + '</row>' : '';
     }).join('');
-    return XML + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetFormatPr defaultRowHeight="15"/><cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w.toFixed(1) + '" customWidth="1"/>').join('') + '</cols><sheetData>' + rows + '</sheetData>'
-      + (sheet.merges.length ? '<mergeCells count="' + sheet.merges.length + '">' + sheet.merges.map(([a, b, c, d]) => '<mergeCell ref="' + columnName(b) + (a + 1) + ':' + columnName(d) + (c + 1) + '"/>').join('') + '</mergeCells>' : '') + '</worksheet>';
+    return XML + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetFormatPr defaultRowHeight="15"/><cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w.toFixed(1) + '" customWidth="1"/>').join('') + '</cols><sheetData>' + rows + '</sheetData>'
+      + (sheet.merges.length ? '<mergeCells count="' + sheet.merges.length + '">' + sheet.merges.map(([a, b, c, d]) => '<mergeCell ref="' + columnName(b) + (a + 1) + ':' + columnName(d) + (c + 1) + '"/>').join('') + '</mergeCells>' : '')
+      + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="' + (widths.reduce((a, b) => a + b, 0) > 105 ? 'landscape' : 'portrait') + '" fitToWidth="1" fitToHeight="0"/></worksheet>'; // prints one page wide
   });
   const line = s => '<' + s + ' style="thin"><color rgb="FF9AA7AD"/></' + s + '>';
   const styles = XML + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + (formats.length ? '<numFmts count="' + formats.length + '">' + formats.map((f, i) => '<numFmt numFmtId="' + (164 + i) + '" formatCode="' + esc(f) + '"/>').join('') + '</numFmts>' : '')

@@ -208,7 +208,58 @@ export function correctLetters(list, letters) {
   return changed;
 }
 
-function correctFont(PDFLib, context, font) {
+/* Calibri draws some Arabic letter pairs as one shape without dots, and the dots as shapes of their own. Word lists
+   these shapes as a single wrong letter. Each gets a stand-in here (unused letters U+0750 to U+0760), and
+   joinedLetters() turns the stand-ins back into words once the reading order is known. */
+const DOTS = new Map([[6247, '\u0750'], [6248, '\u0751'], [6251, '\u0752'], [6293, '\u0753'], [6292, '\u0754'], [6301, '\u0755']]);
+const PAIRS = new Map([[6338, '\u0758'], [6339, '\u0759'], [6340, '\u0759'], [6341, '\u075A'], [6342, '\u075A'], [6348, '\u075B'], [6349, '\u075C'], [6350, '\u075C'], [6355, '\u075D'], [6359, '\u075E'], [6362, '\u075F'], [6363, '\u075F'], [6368, '\u0760'], [6370, '\u0760']]);
+function standIns(list) {
+  if ([...LISTED].filter(([code, text]) => list.has(code) && list.get(code) !== text).length) return false;
+  let changed = false;
+  for (const [code, sign] of [...DOTS, ...PAIRS]) if (list.has(code)) { list.set(code, sign); changed = true; }
+  return changed;
+}
+
+// These numbers only hold for the Calibri that Word lists in this very way.
+const LISTED = new Map([[6338, 'ي'], [6339, 'سر'], [6340, 'ش'], [6341, 'ض'], [6342, 'صر'], [6348, 'ي'], [6349, 'ب'], [6350, 'ت'], [6355, 'س'], [6359, 'ط'], [6362, 'ف'], [6363, 'ق'], [6368, 'لى'], [6370, 'لى']]);
+const isSign = char => char >= '\u0750' && char <= '\u0755', isPair = char => char >= '\u0758' && char <= '\u0760';
+/** Two letters for a stand-in, chosen by the dots that were drawn with it. */
+function lettersOf(pair, signs) {
+  const has = sign => signs.includes(sign), above = signs.filter(s => s === '\u0750').length;
+  const tooth = spare => has('\u0753') ? 'ي' : has('\u0754') ? 'ب' : has('\u0751') ? 'ت' : has('\u0752') ? 'ث' : above > spare ? 'ن' : 'ي', last = has('\u0755') ? 'ي' : 'ى';
+  switch (pair) {
+    case '\u0758': return tooth(0) + 'ر';
+    case '\u0759': return has('\u0752') ? 'شر' : 'سر';
+    case '\u075A': return above ? 'ضر' : 'صر';
+    case '\u075B': return tooth(1) + 'ن';
+    case '\u075C': return tooth(0) + last;
+    case '\u075D': return (has('\u0752') ? 'ش' : 'س') + last;
+    case '\u075E': return (above ? 'ظ' : 'ط') + last;
+    case '\u075F': return (has('\u0751') ? 'ق' : 'ف') + last;
+    default: return 'ل' + last;
+  }
+}
+/** Turns the stand-ins of correctedPage(…, { joined: true }) into letters. pieces: [{ str, x0, x1, y, size }], changed in place. */
+export function joinedLetters(pieces) {
+  const signs = [], pairs = [];
+  for (const piece of pieces) {
+    const chars = [...piece.str];
+    if (!chars.some(c => isSign(c) || isPair(c))) continue;
+    const spot = i => piece.x1 - (i + 0.5) / chars.length * (piece.x1 - piece.x0); // right to left
+    chars.forEach((c, i) => { if (isSign(c)) signs.push({ c, x: spot(i), y: piece.y, size: piece.size }); else if (isPair(c)) pairs.push({ piece, i, c, x: spot(i), signs: [] }); });
+    piece.chars = chars.map(c => isSign(c) ? '' : c);
+  }
+  for (const sign of signs) {
+    const home = pairs.filter(p => Math.abs(p.piece.y - sign.y) < sign.size && sign.x > p.piece.x0 - sign.size && sign.x < p.piece.x1 + sign.size)
+      .sort((a, b) => Math.abs(a.x - sign.x) - Math.abs(b.x - sign.x))[0];
+    if (home && Math.abs(home.x - sign.x) < 1.6 * sign.size) home.signs.push(sign.c);
+
+  }
+  for (const pair of pairs) pair.piece.chars[pair.i] = lettersOf(pair.c, pair.signs);
+  for (const piece of pieces) if (piece.chars) { piece.str = piece.chars.join(''); delete piece.chars; }
+}
+
+function correctFont(PDFLib, context, font, joined) {
   const { PDFName, PDFDict, PDFArray, PDFRawStream, decodePDFRawStream } = PDFLib;
   const read = stream => stream instanceof PDFRawStream ? decodePDFRawStream(stream).decode() : null;
   const stored = read(font.lookup(PDFName.of('ToUnicode')));
@@ -224,13 +275,14 @@ function correctFont(PDFLib, context, font) {
     const file = about instanceof PDFDict && read(about.lookup(PDFName.of('FontFile2')));
     if (file && (!order || String(order) === '/Identity')) letters = fontLetters(file);
   }
-  if (!correctLetters(letterList.list, letters)) return false;
+  const calibri = joined && /^\/([A-Z]{6}\+)?Calibri(-Bold)?$/.test(String(font.get(PDFName.of('BaseFont')))) && standIns(letterList.list);
+  if (!correctLetters(letterList.list, letters) && !calibri) return false;
   font.set(PDFName.of('ToUnicode'), context.register(context.flateStream(writeLetterList(letterList))));
   return true;
 }
 
 /** A copy of one page (as PDF bytes) whose Arabic letters read correctly, or null when nothing was wrong. */
-export async function correctedPage(PDFLib, source, index) {
+export async function correctedPage(PDFLib, source, index, { joined = false } = {}) {
   const { PDFDocument, PDFName, PDFDict } = PDFLib;
   const copy = await PDFDocument.create({ updateMetadata: false });
   const [page] = await copy.copyPages(source, [index]);
@@ -239,7 +291,7 @@ export async function correctedPage(PDFLib, source, index) {
   let changed = false;
   for (const [, object] of context.enumerateIndirectObjects()) {
     if (!(object instanceof PDFDict) || !object.has(PDFName.of('ToUnicode'))) continue;
-    try { if (correctFont(PDFLib, context, object)) changed = true; } catch { /* this font stays as it is */ }
+    try { if (correctFont(PDFLib, context, object, joined)) changed = true; } catch { /* this font stays as it is */ }
   }
   return changed ? copy.save({ updateFieldAppearances: false }) : null;
 }

@@ -2,14 +2,16 @@
 // Everything happens on this device. Scanned pages are read with the same local English OCR engine as OCR PDF.
 // All positions are in PDF points from the top left of the page as it is seen.
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { hasRtl, isRtlLine, readingOrder } from './text-layout.js?v=stage-1-51b';
-import { correctedPage, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-51b';
-import { startOcr } from './office-ocr.js?v=stage-1-53';
+import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51b';
+import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53b';
+import { startOcr } from './office-ocr.js?v=stage-1-53b';
+import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-53b';
 
 const { OPS, Util } = pdfjs;
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g;
 const BULLET = /^[\u2022\u2023\u25AA\u25AB\u25CF\u25CB\u25E6\u25A0\u25A1\u2043\u2219\u00B7\u27A2\u2713\u2714\uF0B7\uF0A7\uF0D8\uF0FC\uF076\uF0A8]\s*/;
 const NUMBERED = /^(\(?(?:\d{1,3}|[a-zA-Z]|[ivxIVX]{1,5})[.)])\s+/;
+const ARABIC_POINT = /^\(?[\u0621-\u064A\u0660-\u0669]{1,2}\s?[.)-]\s/;
 const NUMERIC = /^[-+(]?\s*(?:[$€£¥₹]|[A-Z]{3})?\s*[-(]?\d[\d.,\s]*\)?\s*(?:%|[A-Z]{3}|CR|DR|Cr|Dr)?$/;
 const median = values => { const sorted = [...values].sort((a, b) => a - b); return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0; };
 const near = (a, b, by) => Math.abs(a - b) <= by;
@@ -26,19 +28,41 @@ const KNOWN_FONTS = [
   [/centurygothic/, 'Century Gothic'], [/consolas/, 'Consolas'], [/candara/, 'Candara'], [/corbel/, 'Corbel'], [/constantia/, 'Constantia'],
   [/aptos/, 'Aptos'], [/opensans/, 'Open Sans'], [/roboto/, 'Roboto'], [/lato/, 'Lato'], [/montserrat/, 'Montserrat'], [/poppins/, 'Poppins']
 ];
-function fontOf(page, styles, name) {
+/** Looks inside fonts whose name says nothing. The answers are kept by the font's name in the PDF. */
+async function learnFonts(page, drawing, options) {
+  for (const [id, glyphs] of drawing.glyphs) {
+    let loaded;
+    try { if (page.commonObjs.has(id)) loaded = page.commonObjs.get(id); } catch { /* not ready */ }
+    if (!loaded?.name || loaded.name in options.looks) continue;
+    const key = loaded.name.replace(/^[A-Z]{6}\+/, '').toLowerCase().replace(/[^a-z]/g, '');
+    if (KNOWN_FONTS.some(([pattern]) => pattern.test(key))) continue;
+    const look = options.looks[loaded.name] = {};
+    if (/^(cidfont|tt|f|t|font|g|c)*$|^[a-z]*font[a-z]?$|^.{0,2}$/.test(key) && options.source) {
+      try {
+        const own = fontFiles(globalThis.PDFLib, await options.source()).get(loaded.name);
+        if (own?.name) look.name = own.name;
+        if (own?.weight >= 600 || own?.style & 1) look.bold = true;
+        if (own?.style & 2) look.italic = true;
+        if (own?.name && own.weight) continue;
+      } catch { /* measured below */ }
+    }
+    if (!loaded.isType3Font && loaded.loadedName) try { Object.assign(look, measureFont(loaded.loadedName, glyphs)); } catch { /* the name decides */ }
+  }
+}
+function fontOf(page, styles, name, looks = {}) {
   let loaded;
   try { if (page.commonObjs.has(name)) loaded = page.commonObjs.get(name); } catch { /* not ready */ }
-  const real = String(loaded?.name || '').replace(/^[A-Z]{6}\+/, '');
+  const learned = looks[loaded?.name] || {};
+  const real = learned.name || String(loaded?.name || '').replace(/^[A-Z]{6}\+/, '');
   const css = String(styles?.[name]?.fontFamily || '').toLowerCase();
   const key = real.toLowerCase().replace(/[^a-z]/g, '');
   let family = KNOWN_FONTS.find(([pattern]) => pattern.test(key))?.[1];
-  if (!family) family = /mono|consol|typewriter/.test(key + css) ? 'Courier New'
-    : loaded?.isSerifFont || /serif/.test(css.replace('sans-serif', '')) || /roman|serif|cmr|minion/.test(key) && !/sans/.test(key) ? 'Times New Roman' : 'Arial';
+  if (!family) family = learned.family || (/mono|consol|typewriter/.test(key + css) ? 'Courier New'
+    : loaded?.isSerifFont || /serif/.test(css.replace('sans-serif', '')) || /roman|serif|cmr|minion/.test(key) && !/sans/.test(key) ? 'Times New Roman' : 'Arial');
   return {
     family,
-    bold: Boolean(loaded?.bold || loaded?.black) || /bold|black|heavy|demi|medi$|[-,](bd|blk|hv|md|sb)/i.test(real),
-    italic: Boolean(loaded?.italic) || /ital|obli|[-,](bd|b)?(it|ob|i)$/i.test(real)
+    bold: Boolean(learned.bold || loaded?.bold || loaded?.black) || /bold|black|heavy|demi|medi$|[-,](bd|blk|hv|md|sb)/i.test(real),
+    italic: Boolean(learned.italic || loaded?.italic) || /ital|obli|[-,](bd|b)?(it|ob|i)$/i.test(real)
   };
 }
 
@@ -57,13 +81,16 @@ function boxOf(matrix, x0, y0, x1, y1) {
   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
 }
 function readDrawing(page, list, base) {
-  const out = { h: [], v: [], fills: [], vectors: [], images: [], inks: [] };
+  const out = { h: [], v: [], fills: [], vectors: [], images: [], inks: [], bits: [], glyphs: new Map() };
   const stack = [];
-  let g = { ctm: base, fill: '000000', stroke: '000000', width: 1, font: null, size: 1, tc: 0, tw: 0, th: 1, leading: 0, rise: 0, mode: 0 };
+  let g = { ctm: base, fill: '000000', stroke: '000000', width: 1, font: null, size: 1, tc: 0, tw: 0, th: 1, leading: 0, rise: 0, mode: 0, alpha: 1, lineAlpha: 1, dash: false };
+  const tint = (color, alpha) => alpha > 0.97 ? color : hex(...[0, 2, 4].map(i => 255 - (255 - parseInt(color.slice(i, i + 2), 16)) * alpha));
   let tm = [1, 0, 0, 1, 0, 0], lm = [1, 0, 0, 1, 0, 0], path = [];
   const line = (a, b, color, thick) => {
-    if (near(a[1], b[1], 0.8) && Math.abs(a[0] - b[0]) >= 4) out.h.push({ y: (a[1] + b[1]) / 2, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), color, thick });
-    else if (near(a[0], b[0], 0.8) && Math.abs(a[1] - b[1]) >= 4) out.v.push({ x: (a[0] + b[0]) / 2, y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]), color, thick });
+    const dash = g.dash || undefined;
+    if (near(a[1], b[1], 0.8) && Math.abs(a[0] - b[0]) >= 4) out.h.push({ y: (a[1] + b[1]) / 2, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), color, thick, dash });
+    else if (near(a[0], b[0], 0.8) && Math.abs(a[1] - b[1]) >= 4) out.v.push({ x: (a[0] + b[0]) / 2, y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]), color, thick, dash });
+    else if (Math.abs(a[0] - b[0]) < 4 && Math.abs(a[1] - b[1]) < 4 && (near(a[0], b[0], 0.3) || near(a[1], b[1], 0.3))) { out.bits.push({ x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]), color, thick }); return false; }
     else return false;
     return true;
   };
@@ -78,7 +105,8 @@ function readDrawing(page, list, base) {
       if (square && filled) {
         if (h <= 2.5 && w >= 4) out.h.push({ y: (box.y0 + box.y1) / 2, x0: box.x0, x1: box.x1, color: g.fill, thick: h });
         else if (w <= 2.5 && h >= 4) out.v.push({ x: (box.x0 + box.x1) / 2, y0: box.y0, y1: box.y1, color: g.fill, thick: w });
-        else if (w > 2.5 && h > 2.5) out.fills.push({ ...box, color: g.fill });
+        else if (w <= 2.5 && h <= 4 || h <= 2.5 && w <= 4) out.bits.push({ ...box, color: g.fill, thick: Math.min(w, h) });
+        else if (w > 2.5 && h > 2.5) out.fills.push({ ...box, color: tint(g.fill, g.alpha) });
       }
       if (stroked && !sub.curves) {
         let odd = false;
@@ -110,12 +138,15 @@ function readDrawing(page, list, base) {
     if (!Array.isArray(glyphs)) return;
     const at = Util.transform(g.ctm, Util.transform(tm, [1, 0, 0, 1, 0, g.rise]));
     let advance = 0;
+    let letters = out.glyphs.get(g.font);
+    if (!letters) out.glyphs.set(g.font, letters = new Map());
     for (const glyph of glyphs) {
+      if (glyph?.unicode && glyph.fontChar && !letters.has(glyph.unicode)) letters.set(glyph.unicode, { char: glyph.fontChar, width: glyph.width });
       if (typeof glyph === 'number') advance -= glyph * g.size / 1000 * g.th;
       else if (glyph) advance += ((glyph.width || 0) * g.size / 1000 + g.tc + (glyph.isSpace ? g.tw : 0)) * g.th;
     }
     const end = Util.applyTransform([advance, 0], at);
-    out.inks.push({ x0: Math.min(at[4], end[0]), x1: Math.max(at[4], end[0]), y: at[5], color: g.mode === 3 ? '000000' : g.mode === 1 ? g.stroke : g.fill, hidden: g.mode === 3 });
+    out.inks.push({ x0: Math.min(at[4], end[0]), x1: Math.max(at[4], end[0]), y: at[5], at: [at[4], at[5]], color: g.mode === 3 ? '000000' : g.mode === 1 ? g.stroke : tint(g.fill, g.alpha), hidden: g.mode === 3, pure: g.fill, alpha: g.alpha });
     tm = Util.transform(tm, [1, 0, 0, 1, advance, 0]);
   };
   const { fnArray, argsArray } = list;
@@ -127,6 +158,8 @@ function readDrawing(page, list, base) {
       case OPS.transform: g.ctm = Util.transform(g.ctm, args); break;
       case OPS.paintFormXObjectBegin: stack.push({ ...g }); if (args[0]) g.ctm = Util.transform(g.ctm, args[0]); break;
       case OPS.paintFormXObjectEnd: if (stack.length) g = stack.pop(); break;
+      case OPS.setGState: for (const [key, value] of args[0] || []) { if (key === 'ca') g.alpha = value; if (key === 'D') g.dash = value?.[0]?.length > 0; } break;
+      case OPS.setDash: g.dash = args[0]?.length > 0; break;
       case OPS.setLineWidth: g.width = args[0]; break;
       case OPS.setFillRGBColor: g.fill = colorOf(args); break;
       case OPS.setStrokeRGBColor: g.stroke = colorOf(args); break;
@@ -156,7 +189,42 @@ function readDrawing(page, list, base) {
       default:
     }
   }
+  chainDashes(out);
   return out;
+}
+/** Dotted and dashed lines are often drawn as many tiny pieces in a row: they become one line again. */
+function chainDashes(out) {
+  if (out.bits.length + out.h.length + out.v.length < 4 || out.bits.length > 60000) return;
+  const join = (list, across, from, to, mid) => {
+    const rows = new Map(), used = new Set();
+    for (const b of list) { const key = Math.round(b[mid] / 0.8); for (const k of [key]) { if (!rows.has(k)) rows.set(k, []); rows.get(k).push(b); } }
+    const made = [];
+    for (const [key, row] of rows) {
+      const all = [...row, ...(rows.get(key + 1) || []).filter(b => b[mid] - (key + 0.5) * 0.8 < 0.4)].filter(b => !used.has(b)).sort((a, b) => a[from] - b[from]);
+      let chain = [];
+      const close = () => {
+        const gaps = chain.slice(1).filter((b, i) => b[from] - chain[i][to] > 0.35).length;
+        if (chain.length >= 5 && chain.at(-1)[to] - chain[0][from] > 12) {
+          chain.forEach(b => used.add(b));
+          made.push({ [across]: median(chain.map(b => b[mid])), [from]: chain[0][from], [to]: Math.max(...chain.map(b => b[to])), color: chain[0].color, thick: median(chain.map(b => b.thick || 0.5)), dash: gaps > chain.length * 0.4 ? 'dot' : undefined });
+        }
+        chain = [];
+      };
+      for (const b of all) { if (chain.length && b[from] - chain.at(-1)[to] > 6) close(); chain.push(b); }
+      close();
+    }
+    return { made, used };
+  };
+  const short = (list, from, to) => list.filter(l => l[to] - l[from] < 14 && !l.dash);
+  const hs = [...out.bits.filter(b => b.y1 - b.y0 <= 2.5).map(b => ({ ...b, bit: b, my: (b.y0 + b.y1) / 2 })), ...short(out.h, 'x0', 'x1').map(l => ({ ...l, line: l, my: l.y }))];
+  const across = join(hs, 'y', 'x0', 'x1', 'my');
+  const taken = new Set([...across.used].map(b => b.bit).filter(Boolean));
+  const vs = [...out.bits.filter(b => b.x1 - b.x0 <= 2.5 && !taken.has(b)).map(b => ({ ...b, mx: (b.x0 + b.x1) / 2 })), ...short(out.v, 'y0', 'y1').map(l => ({ ...l, line: l, mx: l.x }))];
+  const down = join(vs, 'x', 'y0', 'y1', 'mx');
+  const goneH = new Set([...across.used].map(b => b.line)), goneV = new Set([...down.used].map(b => b.line));
+  out.h = [...out.h.filter(l => !goneH.has(l)), ...across.made];
+  out.v = [...out.v.filter(l => !goneV.has(l)), ...down.made];
+  out.bits = [];
 }
 
 /* ---------- pictures ---------- */
@@ -257,7 +325,7 @@ function drawingsOf(drawing, items, width, height) {
 }
 
 /* ---------- text pieces and lines ---------- */
-function textPieces(page, content, drawing, viewport) {
+function textPieces(page, content, drawing, viewport, looks) {
   const cache = new Map();
   const pieces = [];
   for (const item of content.items) {
@@ -267,25 +335,35 @@ function textPieces(page, content, drawing, viewport) {
     if (size < 1) continue;
     const angle = Math.atan2(m[1], m[0]) * 180 / Math.PI;
     if (Math.abs(angle) > 3) {
-      if (near(Math.abs(angle), 90, 3)) pieces.push({ turned: true, str: item.str.trim(), size, y: m[5], x0: m[4], x1: m[4] + size, w: item.width, font: item.fontName });
-      continue; // slanted words are watermarks
+      const ink = drawing.inks.find(i => near(i.at[0], m[4], 2) && near(i.at[1], m[5], 2));
+      const along = pieces.at(-1);
+      // Letters that go on along the same slanted line are one piece of writing.
+      if (along?.turned && near(along.angle, angle, 1) && near(along.size, size, 0.5)) {
+        const dx = m[4] - along.at[0], dy = m[5] - along.at[1], a = angle * Math.PI / 180, forth = dx * Math.cos(a) + dy * Math.sin(a), side = dy * Math.cos(a) - dx * Math.sin(a);
+        if (Math.abs(side) < 0.3 * size && forth > along.w - size && forth < along.w + 0.9 * size) { along.str += (forth - along.w > 0.15 * size ? ' ' : '') + item.str.trim(); along.w = forth + item.width; continue; }
+      }
+      pieces.push({ ...fontOf(page, content.styles, item.fontName, looks), turned: true, str: item.str.trim(), size, angle, at: [m[4], m[5]], y: m[5], x0: m[4], x1: m[4] + size, w: item.width, color: ink?.color || '000000', pure: ink?.pure || '000000', alpha: ink?.alpha ?? 1 });
+      continue;
     }
-    let str = item.str.replace(/[\uFB50-\uFDFF\uFE70-\uFEFC]+/g, s => s.normalize('NFKC')).replace(/[\u00AD\u200B]/g, '').replace(/\u00A0/g, ' ');
+    let str = item.str.replace(/^[\uF0B7\uF0A7\uF0A8\uF076](?=\s|$)/, '•').replace(/[\uFB50-\uFDFF\uFE70-\uFEFC]+/g, s => s.normalize('NFKC')).replace(/[\u00AD\u200B]/g, '').replace(/\u00A0/g, ' ');
     if (hasRtl(str)) str = str.replaceAll(UNSURE, '').replace(/\s+(?=[\u064B-\u065F\u0670])/g, '');
     const lead = str.length - str.trimStart().length, trail = str.length - str.trimEnd().length;
     const each = Math.min(0.3 * size, item.width / Math.max(1, str.length));
     str = str.trim();
     if (!str) continue;
-    const x0 = m[4] + lead * each, x1 = Math.max(x0 + 0.5, m[4] + item.width - trail * each);
+    const [near0, near1] = mostlyRtl(str) ? [trail, lead] : [lead, trail]; // Arabic starts at the right
+    const x0 = m[4] + near0 * each, x1 = Math.max(x0 + 0.5, m[4] + item.width - near1 * each);
     if (x1 < 0 || x0 > viewport.width || m[5] < 0 || m[5] > viewport.height + size) continue; // off the page
-    if (!cache.has(item.fontName)) cache.set(item.fontName, fontOf(page, content.styles, item.fontName));
-    pieces.push({ str, size, x0, x1, y: m[5], ...cache.get(item.fontName), color: '000000', bare: item.width === 0 });
+    if (!cache.has(item.fontName)) cache.set(item.fontName, fontOf(page, content.styles, item.fontName, looks));
+    pieces.push({ str, size, x0, x1, y: m[5], ...cache.get(item.fontName), color: '000000', bare: item.width === 0, raw: [m[4], m[4] + item.width], lead: lead > 0, trail: trail > 0 });
     const made = pieces.at(-1);
     if (made.family === 'Courier New' && str.length > 2) { // typewriter fonts that are narrower than Courier New
       const k = Math.round((x1 - x0) / (str.length * 0.6 * size) * 20) * 5;
       if (k >= 60 && k <= 95) made.narrow = k;
     }
   }
+  joinedLetters(pieces.filter(p => !p.turned));
+  for (let i = pieces.length - 1; i >= 0; i--) if (!pieces[i].str) pieces.splice(i, 1);
   // Arabic vowel signs placed on their own join the word whose last letter they stand on.
   for (let i = pieces.length - 1; i >= 0; i--) {
     const sign = pieces[i];
@@ -309,6 +387,7 @@ function textPieces(page, content, drawing, viewport) {
   // The same words printed twice with a tiny shift (a fake bold or shadow) count once.
   const seen = new Map();
   return pieces.filter(p => {
+    if (p.turned && !/[\p{L}\p{N}]/u.test(p.str)) return false;
     const key = p.str, list = seen.get(key) || [];
     const twin = list.find(q => near(q.x0, p.x0, 1.2) && near(q.y, p.y, 1.2));
     if (twin) { if (!p.turned) twin.bold = true; return false; }
@@ -347,7 +426,7 @@ export function makeLines(pieces) {
       const gap = seg ? p.x0 - seg.x1 : 0;
       const marker = seg?.parts.length === 1 && (seg.parts[0].str.replace(BULLET, '') === '' || NUMBERED.test(seg.parts[0].str + ' '));
       const limit = marker ? 4 * Math.max(9, line.size) : (/[:.]$/.test(seg?.parts.at(-1).str || '') ? 1.3 : 1.05) * Math.max(6, line.size);
-      if (!seg || gap > limit) { seg = { x0: p.x0, x1: p.x1, parts: [p], y: line.y, size: line.size }; line.segs.push(seg); }
+      if (!seg || gap > limit || gap > 0.45 * line.size && p.panel !== seg.parts.at(-1).panel) { seg = { x0: p.x0, x1: p.x1, parts: [p], y: line.y, size: line.size }; line.segs.push(seg); }
       else { seg.parts.push(p); seg.x1 = Math.max(seg.x1, p.x1); }
     }
     line.x0 = line.segs[0].x0;
@@ -356,6 +435,8 @@ export function makeLines(pieces) {
   return lines.sort((a, b) => a.y - b.y);
 }
 const sameLook = (a, b) => a.family === b.family && near(a.size, b.size, 0.35) && a.bold === b.bold && a.italic === b.italic && a.color === b.color && a.underline === b.underline && a.href === b.href && a.up === b.up && a.narrow === b.narrow;
+/** The larger share of the letters decides the direction, as in readingOrder. */
+const mostlyRtl = text => hasRtl(text) && (text.match(/[\u0590-\u064A\u066E-\u06D3\u06FA-\u06FF\uFB1D-\uFEFC]/g)?.length || 0) >= (text.match(/\p{L}/gu)?.length || 0) / 2;
 /** Styled text runs of one segment, in reading order. */
 function runsOf(seg) {
   let parts = seg.parts;
@@ -368,7 +449,7 @@ function runsOf(seg) {
     }
   }
   const all = parts.map(p => p.str).join(' ');
-  const rtl = hasRtl(all) && isRtlLine(all);
+  const rtl = mostlyRtl(all);
   if (hasRtl(all) && parts.length > 1) parts = readingOrder(parts, p => p.str);
   const runs = [];
   let last;
@@ -376,8 +457,13 @@ function runsOf(seg) {
     const up = p.size < 0.8 * seg.size && seg.y - p.y > 0.14 * seg.size ? 'super' : p.size < 0.8 * seg.size && p.y - seg.y > 0.05 * seg.size ? 'sub' : undefined;
     const look = { family: p.family, size: up ? seg.size : p.size, bold: p.bold, italic: p.italic, color: p.color, underline: p.underline, href: p.href, up, narrow: p.narrow };
     const gap = last ? (rtl ? last.x0 - p.x1 : p.x0 - last.x1) : 0;
-    const joined = last && Math.abs(gap) <= 0.13 * Math.max(p.size, 4);
-    const text = (last && !joined ? ' ' : '') + p.str;
+    let joined = last && Math.abs(gap) <= 0.13 * Math.max(p.size, 4);
+    if (rtl && last?.raw && p.raw && hasRtl(last.str) && hasRtl(p.str)) { // joined shapes reach under the next letter
+      const over = (p.raw[1] - last.raw[0]) / p.size;
+      joined = last.trail || p.lead ? over > 0.42 || over > 0.2 && /ر$/.test(last.str) && /^ا(?!ل)/.test(p.str) : over > -0.07;
+    }
+    // A wide gap was made with several spaces.
+    const text = (last && !joined ? ' '.repeat(gap > 0.62 * p.size ? Math.min(12, Math.round(gap / (0.24 * p.size))) : 1) : '') + p.str;
     const prev = runs.at(-1);
     if (prev && sameLook(prev, look)) prev.text += text;
     else {
@@ -399,7 +485,7 @@ const segText = seg => runsOf(seg).runs.map(r => r.text).join('');
 function joinLines(list, across, from, to) {
   const out = [];
   for (const l of [...list].sort((a, b) => a[across] - b[across] || a[from] - b[from])) {
-    const same = out.find(o => near(o[across], l[across], 1.6) && l[from] <= o[to] + 3 && l[to] >= o[from] - 3);
+    const same = out.find(o => !o.dash === !l.dash && near(o[across], l[across], 1.6) && l[from] <= o[to] + 3 && l[to] >= o[from] - 3);
     if (same) { same[from] = Math.min(same[from], l[from]); same[to] = Math.max(same[to], l[to]); }
     else out.push({ ...l });
   }
@@ -465,6 +551,16 @@ function ruledTables(drawing, pieces, width, height) {
     // Rows drawn with lines but columns without: the gaps between the words show the columns better.
     const loose = C === 1 && list.filter(c => c.pieces.length && makeLines(c.pieces).some(l => l.segs.length > 1)).length > 0.4 * list.length && list.length > 2;
     if (loose || list.filter(c => c.pieces.length).length < 2) { words.forEach(p => { p.used = false; }); continue; }
+    // Each side of a cell shows the line that is really there: solid, dotted or none.
+    const side = (lines, at, from, to, value, a, b) => {
+      let got = 0, best;
+      for (const l of lines) if (near(l[at], value, 4)) { const n = Math.min(l[to], b) - Math.max(l[from], a); if (n > 0) { got += n; if (!best || (best.dash && !l.dash) || !best.dash === !l.dash && n > best.n) best = { n, dash: l.dash, thick: l.thick, color: l.color }; } }
+      return got > 0.5 * (b - a) ? best : null;
+    };
+    for (const cell of list) {
+      const b = cell.box;
+      cell.sides = { top: side(h, 'y', 'x0', 'x1', b.y0, b.x0, b.x1), left: side(v, 'x', 'y0', 'y1', b.x0, b.y0, b.y1), bottom: side(h, 'y', 'x0', 'x1', b.y1, b.x0, b.x1), right: side(v, 'x', 'y0', 'y1', b.x1, b.y0, b.y1) };
+    }
     const color = h[0].color || '000000';
     tables.push({ type: 'table', ruled: true, ...box, xs, ys, cells: list, color, thick: median([...h, ...v].map(l => l.thick || 0.5)) });
   }
@@ -501,7 +597,7 @@ function splitRows(table) {
     table.cells = table.cells.filter(c => !cells.includes(c));
     for (const c of table.cells) if (c.r0 > r) { c.r0 += cuts.length; c.r1 += cuts.length; }
     for (const cell of cells) for (let k = 0; k < edges.length - 1; k++) {
-      table.cells.push({ r0: r + k, r1: r + k, c0: cell.c0, c1: cell.c1, box: { ...cell.box, y0: edges[k], y1: edges[k + 1] }, noTop: k > 0, noBottom: k < edges.length - 2,
+      table.cells.push({ r0: r + k, r1: r + k, c0: cell.c0, c1: cell.c1, box: { ...cell.box, y0: edges[k], y1: edges[k + 1] }, noTop: k > 0, noBottom: k < edges.length - 2, sides: cell.sides,
         pieces: cell.pieces.filter(p => { const y = p.y - p.size * 0.3; return y >= edges[k] - (k ? 0 : 9) && y < edges[k + 1]; }) });
     }
   }
@@ -576,10 +672,14 @@ function openTable(lines, start, hRules) {
     }
     const prev = grid.at(-1);
     const gap = i ? line.y - rows[i - 1].y : 0;
-    const joins = prev && !ruleBetween(rows[i - 1].y, line.y) && (spaced >= Math.max(2, rows.length * 0.2)
+    // A new figure under a figure is a new row, also when lines are only drawn between groups of rows.
+    const figures = placed.filter(p => NUMERIC.test(p.pieces.map(q => q.str).join(' '))).map(p => p.c0);
+    const fresh = placed.length >= Math.max(2, columns * 0.6) && figures.some(c => prev?.figures.includes(c));
+    const joins = prev && !fresh && !ruleBetween(rows[i - 1].y, line.y) && (spaced >= Math.max(2, rows.length * 0.2)
+      || (placed.length === 1 && placed[0].c0 === 0 && gap < 1.45 * line.size && prev.placed.some(p => p.c0 === 0) && prev.placed.length > 1 && /^\p{Ll}/u.test(segText(line.segs[0])))
       || (placed.every(p => p.c0 > 0) && placed.length < Math.min(columns, prev.placed.length + 1) && gap < 1.45 * line.size && pitch > gap * 1.2));
-    if (joins) { prev.placed.push(...placed); prev.y1 = line.y; prev.size = Math.max(prev.size, line.size); }
-    else grid.push({ y: line.y, y1: line.y, size: line.size, placed });
+    if (joins) { prev.placed.push(...placed); prev.figures.push(...figures); prev.y1 = line.y; prev.size = Math.max(prev.size, line.size); }
+    else grid.push({ y: line.y, y1: line.y, size: line.size, placed, figures });
   }
   if (grid.length < 2) return null;
   const ys = grid.map((row, i) => i ? Math.max(grid[i - 1].y1 + grid[i - 1].size * 0.25, row.y - row.size * 1.05 - Math.max(0, (row.y - row.size - grid[i - 1].y1) / 2 - row.size * 0.1)) : row.y - row.size * 1.05);
@@ -671,7 +771,7 @@ function paragraphs(lines, L, R) {
         ? line.x0 > open.lines[0].x0 + 3 && (open.lines.length === 1 || near(line.x0, last.x0, 3)) && (last.x1 > R - 0.3 * width || last.x1 - last.x0 > 0.6 * width)
         : open.center ? (centered || near((line.x0 + line.x1) / 2, (last.x0 + last.x1) / 2, 4)) && last.x1 - last.x0 + firstWord(line) > 0.8 * width && !(hasRtl(segText(last.seg)) !== hasRtl(text))
           : open.right ? toRight
-            : hasRtl(text) && isRtlLine(text) ? near(line.x1, last.x1, 4) && last.x0 - (line.x1 - line.x0 > 60 ? 0.12 : 0.05) * width < Math.max(L, Math.min(...open.lines.map(l => l.x0), line.x0)) + 0.05 * width
+            : mostlyRtl(text) ? !ARABIC_POINT.test(text) && near(line.x1, last.x1, 4) && last.x0 - rightWord(line) < Math.max(L, Math.min(...open.lines.map(l => l.x0), line.x0)) + 0.06 * width && (last.x1 - last.x0 > 0.45 * width || open.lines.length > 1)
             : !centeredShort(centered, line, last) && (open.lines.length === 1 ? line.x0 - last.x0 < 3 && last.x0 - line.x0 < 45 : near(line.x0, last.x0, 3))
               && last.x1 + firstWord(line) > Math.min(R, Math.max(...open.lines.map(l => l.x1), line.x1)) - 0.06 * width
               && goesOn(open, last, line, text));
@@ -695,6 +795,7 @@ const goesOn = (open, last, line, text) => {
 };
 const centeredShort = (centered, line, last) => centered && line.x0 - last.x0 > 6;
 const firstWord = line => { const p = line.segs[0].parts[0]; const word = p.str.split(' ')[0]; return (p.x1 - p.x0) * word.length / Math.max(1, p.str.length); };
+const rightWord = line => { const p = line.parts.at(-1); return (p.x1 - p.x0) * p.str.split(' ')[0].length / Math.max(1, p.str.length); };
 let vocabulary = new Set();
 function finishParagraph(p) {
   const runs = [];
@@ -713,7 +814,7 @@ function finishParagraph(p) {
       if (broken && after) {
         const [plain, hyphened] = [broken[1] + after[0], broken[1] + '-' + after[0]].map(s => s.toLowerCase());
         if (!vocabulary.has(hyphened) || vocabulary.has(plain)) prev.text = prev.text.slice(0, -1);
-      } else if (!/[-\u2010/]$/.test(prev.text) || !/^\p{L}/u.test(next)) prev.text += ' ';
+      } else if (!/\S[-\u2010/]$/.test(prev.text) || !/^\p{L}/u.test(next)) prev.text += ' ';
     }
     push(read.runs);
   });
@@ -722,15 +823,16 @@ function finishParagraph(p) {
   const left = rest.length ? median(rest.map(l => l.x0)) : first.x0;
   // Writing that is narrower than its region (a single column on a wide page) keeps its own right edge.
   const edge = Math.max(...p.lines.map(l => l.x1));
-  if (p.lines.length >= 3 && !p.center && !p.right && p.R - edge > 0.06 * (p.R - p.L)) p.R = edge + 1;
+  if (p.lines.length >= 2 && !p.center && !p.right && p.R - edge > 0.06 * (p.R - p.L)) p.R = edge + 1;
   const width = p.R - p.L;
   const ends = p.lines.slice(0, -1);
   return {
-    type: 'para', runs, rtl, size: p.size, bold: p.bold, x0: first.x0, left, first: first.x0 - left, L: p.L, R: p.R,
+    type: 'para', runs, rtl, size: p.size, bold: p.bold, x0: first.x0, left, first: first.x0 - left, L: p.L, R: p.R, edge, edge0: Math.min(...p.lines.map(l => l.x0)),
     // Where the words after a bullet or number start.
     textAt: p.number && (p.level && rest.length || !rest.length && first.seg.parts[0].str !== p.number) ? null : p.list || p.number ? (rest.length ? left : !p.strip && p.number && first.seg.parts[1] ? first.seg.parts[1].x0 : p.strip ? (first.seg.parts[1]?.x0 && first.seg.parts[0].str.length < 3 ? first.seg.parts[1].x0 : first.x0 + 14) : first.x0 + (p.list ? 0 : 18)) : null,
     align: p.center ? 'center' : p.right ? 'right' : ends.length >= 2 && ends.every(l => near(l.x1, p.R, Math.max(2, width * 0.012))) ? 'both' : rtl ? 'right' : 'left',
-    list: p.list, number: p.number, y: first.y, y1: p.lines.at(-1).y, lines: p.lines.length, pitch: p.pitch || 0, tabs: !!p.tabs
+    list: p.list, number: p.number, y: first.y, y1: p.lines.at(-1).y, lines: p.lines.length, pitch: p.pitch || 0, tabs: !!p.tabs,
+    segs: p.tabs?.map(seg => ({ x0: seg.x0, x1: seg.x1, text: segText(seg).trim() }))
   };
 }
 
@@ -778,6 +880,7 @@ function fillCells(table, fills) {
     const b = cell.box;
     let fill;
     for (const f of fills) if (overlapArea(f, b) > (table.ruled ? 0.6 : 0.45) * area(b)) fill = f.color;
+    if ((!fill || fill === 'FFFFFF') && !table.ruled && cell.pieces.length && cell.pieces.every(p => p.panel && p.panel === cell.pieces[0].panel) && fills.reduce((n, f) => n + (f.color === cell.pieces[0].panel ? overlapArea(f, b) : 0), 0) > 0.25 * area(b)) fill = cell.pieces[0].panel;
     cell.fill = fill && fill !== 'FFFFFF' ? fill : undefined;
     cell.paras = paragraphs(makeLines(cell.pieces), b.x0 + 2, b.x1 - 2);
     const ps = cell.paras;
@@ -858,22 +961,23 @@ async function readPage(pdf, number, index, options) {
   const { width, height } = viewport;
   const [list, content, annotations] = await Promise.all([page.getOperatorList({ annotationMode: 0 }), page.getTextContent(), page.getAnnotations().catch(() => [])]);
   const drawing = readDrawing(page, list, viewport.transform);
+  await learnFonts(page, drawing, options);
   let pieces;
   let copy;
   if (options.source && content.items.some(item => hasRtl(item.str))) { // Arabic: read the letters the font really shows
     try {
-      const bytes = await correctedPage(globalThis.PDFLib, await options.source(), number - 1);
+      const bytes = await correctedPage(globalThis.PDFLib, await options.source(), number - 1, { joined: true });
       if (bytes) {
         copy = await pdfjs.getDocument({ data: bytes, isEvalSupported: false, cMapUrl: new URL('./vendor/cmaps/', import.meta.url).href, cMapPacked: true, standardFontDataUrl: new URL('./vendor/standard_fonts/', import.meta.url).href }).promise;
         const better = await copy.getPage(1);
         const text = await better.getTextContent();
         await better.getOperatorList(); // loads the font names
-        pieces = textPieces(better, text, drawing, viewport);
+        pieces = textPieces(better, text, drawing, viewport, options.looks);
       }
     } catch { /* the words as stored are used */ }
     await copy?.destroy().catch(() => {});
   }
-  pieces ||= textPieces(page, content, drawing, viewport);
+  pieces ||= textPieces(page, content, drawing, viewport, options.looks);
   const letters = pieces.reduce((n, p) => n + p.str.replace(/\s/g, '').length, 0);
   const bad = pieces.reduce((n, p) => n + (p.str.match(BROKEN)?.length || 0), 0);
   const picture = drawing.images.reduce((n, i) => n + overlapArea(i, { x0: 0, y0: 0, x1: width, y1: height }), 0) / (width * height);
@@ -883,6 +987,7 @@ async function readPage(pdf, number, index, options) {
     if (options.ocr) {
       const read = await options.ocr(page, number, index);
       out.pieces = pieces = read.pieces;
+      out.pictures = read.pictures;
       drawing.h = read.h; drawing.v = read.v; drawing.fills = read.bands; drawing.vectors = []; drawing.images = [];
       out.scanned = true;
       if (!pieces.length) out.unread = true;
@@ -905,6 +1010,9 @@ async function readPage(pdf, number, index, options) {
     if (a.fieldType === 'Tx' || a.fieldType === 'Ch') { if (typeof value === 'string') value.split(/\r\n?|\n/).forEach((s, i) => say(s.trim(), i)); }
     else if (a.fieldType === 'Btn' && !a.pushButton) say(value && value !== 'Off' && value === (a.exportValue || a.buttonValue) ? '☒' : '☐');
   }
+  // Words on a coloured box stay apart from words beside it.
+  const panels = drawing.fills.filter(f => area(f) < 0.4 * width * height && f.y1 - f.y0 > 6);
+  for (const p of pieces) if (!p.turned) { const at = panels.findLastIndex(f => (p.x0 + p.x1) / 2 > f.x0 && (p.x0 + p.x1) / 2 < f.x1 && p.y - p.size * 0.3 > f.y0 && p.y - p.size * 0.3 < f.y1); p.panel = at < 0 || panels[at].color === 'FFFFFF' ? '' : panels[at].color; }
   // Underlines belong to their words.
   drawing.h = drawing.h.filter(l => {
     const over = pieces.filter(p => !p.turned && l.y - p.y > -0.5 && l.y - p.y < 0.28 * p.size && Math.min(l.x1, p.x1) - Math.max(l.x0, p.x0) > 0.7 * (p.x1 - p.x0));
@@ -949,7 +1057,60 @@ async function readPage(pdf, number, index, options) {
   page.cleanup();
   return out;
 }
-function arrange(page) {
+/** "Exact look": every line of words, shape and picture at its own place, nothing re-arranged. */
+function exactly(page) {
+  const { width, height, drawing } = page, boxes = [];
+  const covered = b => page.pictures.some(i => overlapArea(i, b) > 0.8 * area(b));
+  const across = joinLines(drawing.h, 'y', 'x0', 'x1'), down = joinLines(drawing.v, 'x', 'y0', 'y1');
+  const words = page.pieces.filter(p => !p.turned && !p.used);
+  // Words on both sides of a drawn upright line never share a text box.
+  const apart = seg => {
+    const parts = [[]];
+    seg.parts.forEach((p, i) => {
+      const before = seg.parts[i - 1];
+      if (before && down.some(v => v.x > before.x1 - 1.5 && v.x < p.x0 + 1.5 && v.y0 < p.y - 0.5 * p.size && v.y1 > p.y - 0.5 * p.size)) parts.push([]);
+      parts.at(-1).push(p);
+    });
+    return parts.length === 1 ? [seg] : parts.map(list => ({ ...seg, parts: list, x0: list[0].x0, x1: Math.max(...list.map(p => p.x1)) }));
+  };
+  const segs = [];
+  for (const line of makeLines(words)) for (const seg of line.segs.flatMap(apart)) { // each piece of a line keeps its own height and size
+    const size = Math.max(...seg.parts.map(p => p.size));
+    segs.push({ ...seg, size, y: median(seg.parts.filter(p => p.size > size - 0.3).map(p => p.y)) });
+  }
+  for (const seg of segs.sort((a, b) => a.y - b.y || a.x0 - b.x0)) {
+    const { runs, rtl } = runsOf(seg);
+    if (!runs.some(r => r.text.trim())) continue;
+    const one = { x0: seg.x0, x1: seg.x1, y: seg.y, size: seg.size, runs, rtl };
+    // Lines that stand under each other in the same way share one text box.
+    const home = boxes.findLast(b => {
+      const last = b.lines.at(-1), gap = one.y - last.y;
+      if (gap < 0.8 * one.size || gap > 1.9 * one.size || !near(last.size, one.size, 0.4) || last.rtl !== rtl || b.gap && !near(b.gap, gap, 0.12 * one.size)) return false;
+      const ways = [['left', near(last.x0, one.x0, 0.8)], ['right', near(last.x1, one.x1, 0.8)], ['center', near(last.x0 + last.x1, one.x0 + one.x1, 1.6)]].filter(([name, fits]) => fits && (!b.align || b.align === name));
+      if (!ways.length || across.some(h => h.y > last.y + 1 && h.y < one.y - 0.7 * one.size && h.x0 < one.x1 && h.x1 > one.x0)) return false;
+      b.align = (rtl && ways.find(w => w[0] === 'right') || ways[0])[0]; b.gap = gap;
+      return true;
+    });
+    if (home) { home.lines.push(one); home.x0 = Math.min(home.x0, one.x0); home.x1 = Math.max(home.x1, one.x1); } else boxes.push({ x0: one.x0, x1: one.x1, lines: [one] });
+  }
+  const shapes = [];
+  for (const f of drawing.fills) {
+    const b = { x0: Math.max(0, f.x0), y0: Math.max(0, f.y0), x1: Math.min(width, f.x1), y1: Math.min(height, f.y1), color: f.color, plain: true, behind: true };
+    if (area(b) < 12 || covered(b) || f.color === 'FFFFFF' && !shapes.some(s => hits(s, b, -1))) continue;
+    const over = words.filter(p => p.x0 > b.x0 - 1 && p.x1 < b.x1 + 1 && p.y > b.y0 && p.y - p.size * 0.5 < b.y1);
+    if (over.length && Math.abs(light(over[0].color) - light(f.color)) < 85) continue;
+    shapes.push(b);
+  }
+  for (const l of [...across.map(h => ({ ...h, y0: h.y, y1: h.y })), ...down.map(v => ({ ...v, x0: v.x, x1: v.x }))]) {
+    const half = Math.max(0.4, l.thick || 0.5) / 2, flat = l.y0 === l.y1;
+    const b = { x0: l.x0 - (flat ? 0 : half), x1: l.x1 + (flat ? 0 : half), y0: l.y0 - (flat ? half : 0), y1: l.y1 + (flat ? half : 0), color: l.color || '000000', dash: l.dash, plain: true, behind: true };
+    if (l.color !== 'FFFFFF' && !covered(b)) shapes.push(b);
+  }
+  const under = page.pictures.map(i => ({ ...i, behind: words.some(p => overlapArea({ x0: p.x0, x1: p.x1, y0: p.y - p.size, y1: p.y }, i) > 0) }));
+  return { boxes, shapes: shapes.slice(0, 2500), pictures: under };
+}
+function arrange(page, exact) {
+  if (exact) page.exact = exactly(page);
   const { width, height, drawing } = page;
   const straight = page.pieces.filter(p => !p.turned && !p.used);
   const tables = ruledTables(drawing, straight, width, height);
@@ -973,6 +1134,8 @@ function arrange(page) {
     }
     page.blocks = layout(loose, [...outer, ...flow], x0, page.box.x1, free);
   }
+  const walk = blocks => { for (const b of blocks) if (b.type === 'table') fillCells(b, drawing.fills); else if (b.type === 'columns') b.columns.forEach(c => walk(c.blocks)); };
+  walk(page.blocks);
   // Coloured panels and separate lines are kept as thin coloured shapes behind the words.
   const flat = [];
   const free2 = b => !tables.some(t => overlapArea(b, { x0: t.x0 - 2, y0: t.y0 - 2, x1: t.x1 + 2, y1: t.y1 + 2 }) > 0.7 * area(b));
@@ -983,40 +1146,38 @@ function arrange(page) {
   for (const f of drawing.fills) {
     const b = { x0: Math.max(0, f.x0), y0: Math.max(0, f.y0), x1: Math.min(width, f.x1), y1: Math.min(height, f.y1), color: f.color };
     const over = loose.filter(p => p.x0 > b.x0 - 1 && p.x1 < b.x1 + 1 && p.y > b.y0 && p.y - p.size * 0.5 < b.y1);
-    if (over.length && Math.abs(light(over[0].color) - light(f.color)) < 60) continue; // covered by a colour blend; the words must stay readable
-    if (area(b) > 60 && f.color !== 'FFFFFF' && free2(b) && !covered(b) && !open.some(t => overlapArea(b, t) > 0.9 * area(b) && area(b) < 0.95 * area(t))) flat.push(b);
+    if (over.length && Math.abs(light(over[0].color) - light(f.color)) < 85) continue; // covered by a colour blend; the words must stay readable
+    if (area(b) > 60 && f.color !== 'FFFFFF' && free2(b) && !covered(b) && !open.some(t => t.cells.some(c => c.fill === b.color && (overlapArea(b, c.box) > 0.4 * area(b) || overlapArea(b, c.box) > 0.4 * area(c.box) && t.cells.length > 12)) || t.cells.filter(c => c.fill === b.color).reduce((n, c) => n + overlapArea(b, c.box), 0) > 0.5 * area(b))) flat.push(b);
   }
   if (flat.length > 120) flat.length = 0;
-  const rules = [...free.map(h => ({ x0: h.x0, x1: h.x1, y0: h.y - Math.max(0.5, h.thick || 0.5) / 2, y1: h.y + Math.max(0.5, h.thick || 0.5) / 2, color: h.color })),
-    ...joinLines(drawing.v, 'x', 'y0', 'y1').filter(v => !tables.some(t => v.x > t.x0 - 3 && v.x < t.x1 + 3 && v.y0 < t.y1 && v.y1 > t.y0)).map(v => ({ x0: v.x - Math.max(0.5, v.thick || 0.5) / 2, x1: v.x + Math.max(0.5, v.thick || 0.5) / 2, y0: v.y0, y1: v.y1, color: v.color }))]
+  const rules = [...free.map(h => ({ x0: h.x0, x1: h.x1, y0: h.y - Math.max(0.5, h.thick || 0.5) / 2, y1: h.y + Math.max(0.5, h.thick || 0.5) / 2, color: h.color, dash: h.dash })),
+    ...joinLines(drawing.v, 'x', 'y0', 'y1').filter(v => !tables.some(t => v.x > t.x0 - 3 && v.x < t.x1 + 3 && v.y0 < t.y1 && v.y1 > t.y0)).map(v => ({ x0: v.x - Math.max(0.5, v.thick || 0.5) / 2, x1: v.x + Math.max(0.5, v.thick || 0.5) / 2, y0: v.y0, y1: v.y1, color: v.color, dash: v.dash }))]
     .filter(b => (b.x1 - b.x0 > 20 || b.y1 - b.y0 > 20) && b.color !== 'FFFFFF' && !covered(b) && !open.some(t => t.rowLines.some(y => near(y, b.y0, 2)) && b.x0 < t.x1 && b.x1 > t.x0));
   if (rules.length <= 40) flat.push(...rules);
   page.floating = [...flat.map(b => ({ ...b, color: b.color || '000000', plain: true, behind: true })), ...page.pictures.filter(i => i.floats)];
   page.turned = page.pieces.filter(p => p.turned && !p.used);
-  const walk = blocks => { for (const b of blocks) if (b.type === 'table') fillCells(b, drawing.fills); else if (b.type === 'columns') b.columns.forEach(c => walk(c.blocks)); };
-  walk(page.blocks);
   delete page.pieces; delete page.drawing; delete page.pictures;
   return page;
 }
 
 /** Reads the chosen pages. `step(done, total, label)` is awaited between pages and may throw to cancel. */
-export async function readDocument(pdf, numbers, { ocr = true, pictures = true, running = true, source, step, signal } = {}) {
-  const pages = [];
+export async function readDocument(pdf, numbers, { ocr = true, pictures = true, running = true, exact = false, source, step, signal } = {}) {
+  const pages = [], looks = {};
   let engine;
   const readScan = async (page, number, index) => {
     engine ||= await startOcr(signal, () => step(index, numbers.length, 'Page ' + number + ' is a scan. Loading the English reader…'));
     await step(index, numbers.length, 'Converting the scan on page ' + number + '…');
-    return engine.read(page);
+    return engine.read(page, pictures);
   };
   try {
     for (const [index, number] of numbers.entries()) {
       await step(index, numbers.length, 'Converting page ' + (index + 1) + ' of ' + numbers.length + '…');
-      pages.push(await readPage(pdf, number, index, { ocr: ocr && readScan, pictures, source }));
+      pages.push(await readPage(pdf, number, index, { ocr: ocr && readScan, pictures, source, looks }));
     }
   } finally { await engine?.stop(); }
   vocabulary = new Set(pages.flatMap(p => p.pieces.flatMap(q => (q.str.toLowerCase().match(/\p{L}+(?:-\p{L}+)*/gu) || []))));
-  const repeated = running ? findRunning(pages) : undefined;
-  pages.forEach(arrange);
+  const repeated = running && !exact ? findRunning(pages) : undefined;
+  pages.forEach(page => arrange(page, exact));
   return { pages, running: repeated };
 }
 export { NUMERIC };
