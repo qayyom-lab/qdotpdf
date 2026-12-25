@@ -438,7 +438,7 @@ const sameLook = (a, b) => a.family === b.family && near(a.size, b.size, 0.35) &
 /** The larger share of the letters decides the direction, as in readingOrder. */
 const mostlyRtl = text => hasRtl(text) && (text.match(/[\u0590-\u064A\u066E-\u06D3\u06FA-\u06FF\uFB1D-\uFEFC]/g)?.length || 0) >= (text.match(/\p{L}/gu)?.length || 0) / 2;
 /** Styled text runs of one segment, in reading order. */
-function runsOf(seg) {
+export function runsOf(seg) {
   let parts = seg.parts;
   // In justified Arabic a word's last letter can start where the rest of the line seems to start.
   for (let i = 1; i < parts.length; i++) {
@@ -765,7 +765,7 @@ function paragraphs(lines, L, R) {
     const last = open?.lines.at(-1);
     const gap = last ? line.y - last.y : 0;
     if (open?.number && last && open.lines.length === 1 && line.x0 - last.x0 < 3) open.level = true; // the text goes on under its number
-    const joins = open && !bullet && !number && line.segs.length === 1 && !open.tabs && near(line.size, open.size, 0.12 * open.size)
+    const joins = open && !bullet && !number && !/^\*+\s?\S/.test(text) && line.segs.length === 1 && !open.tabs && near(line.size, open.size, 0.12 * open.size)
       && gap > 0 && gap < 1.75 * line.size && (!open.pitch || gap < open.pitch * 1.18) && bold === open.bold
       && ((open.list || open.number) && !open.level
         ? line.x0 > open.lines[0].x0 + 3 && (open.lines.length === 1 || near(line.x0, last.x0, 3)) && (last.x1 > R - 0.3 * width || last.x1 - last.x0 > 0.6 * width)
@@ -1137,7 +1137,7 @@ function arrange(page, exact) {
   const walk = blocks => { for (const b of blocks) if (b.type === 'table') fillCells(b, drawing.fills); else if (b.type === 'columns') b.columns.forEach(c => walk(c.blocks)); };
   walk(page.blocks);
   // Coloured panels and separate lines are kept as thin coloured shapes behind the words.
-  const flat = [];
+  const flat = [], colours = [];
   const free2 = b => !tables.some(t => overlapArea(b, { x0: t.x0 - 2, y0: t.y0 - 2, x1: t.x1 + 2, y1: t.y1 + 2 }) > 0.7 * area(b));
   const open = [];
   const find = blocks => { for (const b of blocks) { if (b.type === 'table' && !b.ruled) open.push(b); if (b.type === 'columns') b.columns.forEach(c => find(c.blocks)); } };
@@ -1147,6 +1147,7 @@ function arrange(page, exact) {
     const b = { x0: Math.max(0, f.x0), y0: Math.max(0, f.y0), x1: Math.min(width, f.x1), y1: Math.min(height, f.y1), color: f.color };
     const over = loose.filter(p => p.x0 > b.x0 - 1 && p.x1 < b.x1 + 1 && p.y > b.y0 && p.y - p.size * 0.5 < b.y1);
     if (over.length && Math.abs(light(over[0].color) - light(f.color)) < 85) continue; // covered by a colour blend; the words must stay readable
+    if (area(b) > 60 && f.color !== 'FFFFFF' && free2(b) && !covered(b)) colours.push(b); // for spreadsheets
     if (area(b) > 60 && f.color !== 'FFFFFF' && free2(b) && !covered(b) && !open.some(t => t.cells.some(c => c.fill === b.color && (overlapArea(b, c.box) > 0.4 * area(b) || overlapArea(b, c.box) > 0.4 * area(c.box) && t.cells.length > 12)) || t.cells.filter(c => c.fill === b.color).reduce((n, c) => n + overlapArea(b, c.box), 0) > 0.5 * area(b))) flat.push(b);
   }
   if (flat.length > 120) flat.length = 0;
@@ -1155,6 +1156,7 @@ function arrange(page, exact) {
     .filter(b => (b.x1 - b.x0 > 20 || b.y1 - b.y0 > 20) && b.color !== 'FFFFFF' && !covered(b) && !open.some(t => t.rowLines.some(y => near(y, b.y0, 2)) && b.x0 < t.x1 && b.x1 > t.x0));
   if (rules.length <= 40) flat.push(...rules);
   page.floating = [...flat.map(b => ({ ...b, color: b.color || '000000', plain: true, behind: true })), ...page.pictures.filter(i => i.floats)];
+  page.colours = colours.length > 200 ? [] : colours;
   page.turned = page.pieces.filter(p => p.turned && !p.used);
   page.shots = page.pictures;
   delete page.pieces; delete page.drawing; delete page.pictures;

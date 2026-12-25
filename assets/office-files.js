@@ -1,5 +1,6 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
+import { layoutSheets } from './office-grid.js?v=stage-1-53e';
 import { WIDTHS } from './office-fonts.js?v=stage-1-53e';
 import { NUMERIC } from './office-reader.js?v=stage-1-53e';
 
@@ -556,7 +557,14 @@ export function valueOf(raw, dates) {
   if (short) {
     [d, mo] = dates === 'dmy' ? [+short[1], +short[3]] : [+short[3], +short[1]]; y = +short[4] < 100 ? 2000 + +short[4] : +short[4];
     const sep = short[2] === '/' ? '\\/' : short[2] === '-' ? '\\-' : '.', year = short[4].length === 2 ? 'yy' : 'yyyy';
-    shown = (dates === 'dmy' ? ['dd', 'mm', year] : ['mm', 'dd', year]).join(sep);
+    const two = (part, letter) => part.length > 1 ? letter + letter : letter; // 5/6/2026 stays 5/6/2026
+    shown = (dates === 'dmy' ? [two(short[1], 'd'), two(short[3], 'm'), year] : [two(short[1], 'm'), two(short[3], 'd'), year]).join(sep);
+  }
+  else if (mo && !/^\d{4}/.test(text)) { // the same look as in the PDF: 25-Dec-2026, 5 March 2026, Dec 25, 2026
+    const name = text.match(/[A-Za-z]+/)[0], full = name.length > 3;
+    if (!/^[A-Z][a-z]+$/.test(name) || full && !/^(January|February|March|April|June|July|August|September|October|November|December)$/.test(name)) return { text: raw };
+    const digits = text.match(/\d+/)[0], day = digits.length > 1 ? 'dd' : 'd';
+    shown = text.replace(/[A-Za-z]+/, 'M').replace(/\d{4}$|(?<=\D\d{1,2}\D+)\d{2}$/, 'Y').replace(/\d{1,2}/, 'D').replace(/[^MDY]/g, c => '\\' + c).replace('M', full ? 'mmmm' : 'mmm').replace('D', day).replace('Y', /\d{4}$/.test(text) ? 'yyyy' : 'yy');
   }
   if (mo >= 1 && mo <= 12 && d >= 1 && d <= new Date(Date.UTC(y, mo, 0)).getUTCDate() && y >= 1901 && y < 2200) return { number: Date.UTC(y, mo - 1, d) / 86400000 + 25569, format: shown ? shown : /^\d{4}/.test(text) ? 'yyyy-mm-dd' : 'dd mmm yyyy' };
   if (!NUMERIC.test(text)) return { text: raw };
@@ -588,7 +596,7 @@ const columnName = n => { let s = ''; for (n++; n; n = Math.floor((n - 1) / 26))
 const plain = p => p.runs.map(r => r.tab ? '\t' : r.text).join('').trim();
 
 /** Tables and, when wanted, all other text of the pages as sheets of cells. */
-export function makeSheets({ pages }, { everything = false, single = false, join = false, dates = 'auto' } = {}) {
+export function makeSheets({ pages }, { everything = false, single = false, join = false, dates = 'auto', same = false } = {}) {
   const sheets = [], texts = [];
   const gather = blocks => { for (const b of blocks) if (b.type === 'table') for (const c of b.cells) { texts.push(c.text || ''); if (c.inner) gather(c.inner); } else if (b.type === 'columns') b.columns.forEach(c => gather(c.blocks)); else if (b.type === 'para') texts.push(...plain(b).split('\t')); };
   pages.forEach(p => gather(p.blocks));
@@ -601,6 +609,7 @@ export function makeSheets({ pages }, { everything = false, single = false, join
     const a = page && i && tablesOf(pages[i - 1].blocks).at(-1), b = page && tablesOf(page.blocks)[0];
     return a && b && sameColumns(a, b);
   };
+  if (same) return { ...layoutSheets(pages, { single, join, valueOf: raw => valueOf(raw, order), follows: i => follows(pages[i], i) }), dates: found };
   let tables = 0;
   const add = name => { const sheet = { name, rows: [], widths: [], merges: [], pictures: [] }; sheets.push(sheet); return sheet; };
   let one, before;
@@ -709,6 +718,22 @@ export function makeSheets({ pages }, { everything = false, single = false, join
 export async function makeExcel(sheets, title) {
   const fonts = ['<font><sz val="11"/><name val="Calibri"/></font>'], fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'], formats = [], xfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'];
   const index = (list, item) => { const at = list.indexOf(item); return at >= 0 ? at : list.push(item) - 1; };
+  // "Same as the PDF": fonts, lines and places of the page itself.
+  const borders = ['<border><left/><right/><top/><bottom/><diagonal/></border>', '<border>' + ['left', 'right', 'top', 'bottom'].map(s => '<' + s + ' style="thin"><color rgb="FF9AA7AD"/></' + s + '>').join('') + '<diagonal/></border>'];
+  const letters = (r, tag) => (r.bold ? '<b/>' : '') + (r.italic ? '<i/>' : '') + (r.underline ? '<u/>' : '') + (r.up ? '<vertAlign val="' + (r.up === 'super' ? 'superscript' : 'subscript') + '"/>' : '') + '<sz val="' + Math.max(1, Math.round((r.size || 11) * 2) / 2) + '"/>' + (r.color && r.color !== '000000' ? '<color rgb="FF' + r.color + '"/>' : '') + '<' + tag + ' val="' + esc(r.family || 'Calibri') + '"/>';
+  const exactStyle = cell => {
+    const font = cell.font ? index(fonts, '<font>' + letters({ ...cell.font, up: undefined }, 'name') + '</font>') : 0;
+    const fill = cell.fill ? index(fills, '<fill><patternFill patternType="solid"><fgColor rgb="FF' + cell.fill + '"/><bgColor indexed="64"/></patternFill></fill>') : 0;
+    const border = cell.lines ? index(borders, '<border>' + ['left', 'right', 'top', 'bottom'].map(s => cell.lines[s] ? '<' + s + ' style="' + cell.lines[s].kind + '"><color rgb="FF' + cell.lines[s].color + '"/></' + s + '>' : '<' + s + '/>').join('') + '<diagonal/></border>') : 0;
+    const format = !cell.format || cell.format === 'General' ? 0 : 164 + index(formats, cell.format);
+    const way = cell.align || 'left';
+    return index(xfs, '<xf numFmtId="' + format + '" fontId="' + font + '" fillId="' + fill + '" borderId="' + border + '" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="' + way + '" vertical="' + (cell.vertical || 'center') + '"' + (cell.turn ? ' textRotation="' + cell.turn + '"' : '') + (cell.wrap ? ' wrapText="1"' : '') + (cell.indent && way !== 'center' ? ' indent="' + Math.min(200, cell.indent) + '"' : '') + (cell.rtl ? ' readingOrder="2"' : '') + '/></xf>');
+  };
+  const wordsOf = cell => {
+    const runs = (cell.runs || []).filter(r => r.tab || r.text).map(r => r.tab ? { ...cell.font, underline: false, text: '   ' } : r), looks = new Set(runs.filter(r => r.text.trim()).map(r => letters(r, 'rFont')));
+    const clean = s => '<t xml:space="preserve">' + esc(s) + '</t>';
+    return looks.size > 1 ? runs.map(r => '<r><rPr>' + letters(r, 'rFont') + '</rPr>' + clean(r.text) + '</r>').join('') : clean(cell.raw.slice(0, 32000));
+  };
   const styleOf = cell => {
     const font = index(fonts, '<font>' + (cell.bold ? '<b/>' : '') + '<sz val="11"/>' + (cell.color && cell.color !== '000000' ? '<color rgb="FF' + cell.color + '"/>' : '') + '<name val="Calibri"/></font>');
     const fill = cell.fill ? index(fills, '<fill><patternFill patternType="solid"><fgColor rgb="FF' + cell.fill + '"/><bgColor indexed="64"/></patternFill></fill>') : 0;
@@ -718,22 +743,41 @@ export async function makeExcel(sheets, title) {
   };
   // Pictures: each is stored once and stands in its cell, or at its side of the page in a row of its own.
   const media = [], names = new Map(), drawings = [];
+  const pictureAt = (col, x, row, y, w, h, i, file) => '<xdr:oneCellAnchor><xdr:from><xdr:col>' + col + '</xdr:col><xdr:colOff>' + Math.round(x * 12700) + '</xdr:colOff><xdr:row>' + row + '</xdr:row><xdr:rowOff>' + Math.round(y * 12700) + '</xdr:rowOff></xdr:from><xdr:ext cx="' + emu(w) + '" cy="' + emu(h) + '"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="' + (i + 2) + '" name="Picture ' + (i + 1) + '"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId' + (file + 1) + '"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + emu(w) + '" cy="' + emu(h) + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>';
   const drawingOf = (sheet, widths) => {
-    const across = widths.map(w => (w * 7 + 5) * 0.75), total = across.reduce((a, b) => a + b, 0), used = [];
+    if (sheet.exact) widths = sheet.widths;
+    const across = sheet.exact ? widths : widths.map(w => (w * 7 + 5) * 0.75), total = across.reduce((a, b) => a + b, 0), used = [];
     const marks = sheet.pictures.map((p, i) => {
       const { image } = p, key = image.bytes.length + ':' + crc32(image.bytes);
       if (!names.has(key)) { const name = 'image' + (media.length + 1) + (image.mime === 'image/jpeg' ? '.jpg' : '.png'); media.push(['xl/media/' + name, image.bytes]); names.set(key, name); }
       if (!used.includes(names.get(key))) used.push(names.get(key));
+      if (sheet.exact) return pictureAt(p.col, p.dx, p.row, p.dy, p.w, p.h, i, used.indexOf(names.get(key)));
       const start = p.col == null ? 0 : across.slice(0, p.col).reduce((a, b) => a + b, 0), room = p.col == null ? total : across.slice(p.col, p.last + 1).reduce((a, b) => a + b, 0);
       const high = (sheet.rows[p.row]?.high || 300) - 6 - (p.below ? 15 : 0), scale = Math.min(1, (room - 4) / (image.x1 - image.x0), high / (image.y1 - image.y0));
       const w = (image.x1 - image.x0) * scale, h = (image.y1 - image.y0) * scale;
       let x = start + (p.col == null ? Math.max(2, Math.min(total - w - 2, p.at * total)) : (room - w) / 2), col = 0;
       while (col < across.length - 1 && x >= across[col]) x -= across[col++];
-      return '<xdr:oneCellAnchor><xdr:from><xdr:col>' + col + '</xdr:col><xdr:colOff>' + Math.round(x * 12700) + '</xdr:colOff><xdr:row>' + p.row + '</xdr:row><xdr:rowOff>' + Math.round((p.below ? 18 : 3) * 12700) + '</xdr:rowOff></xdr:from><xdr:ext cx="' + emu(w) + '" cy="' + emu(h) + '"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="' + (i + 2) + '" name="Picture ' + (i + 1) + '"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId' + (used.indexOf(names.get(key)) + 1) + '"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + emu(w) + '" cy="' + emu(h) + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>';
+      return pictureAt(col, x, p.row, p.below ? 18 : 3, w, h, i, used.indexOf(names.get(key)));
     }).join('');
     return { xml: XML + '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" ' + DRAWN + ' xmlns:r="' + REL + '">' + marks + '</xdr:wsDr>', used };
   };
+  const exactSheet = sheet => {
+    if (sheet.pictures.length) drawings.push([sheets.indexOf(sheet) + 1, drawingOf(sheet)]);
+    const { paper, widths, heights } = sheet;
+    const rows = sheet.rows.map((row, r) => '<row r="' + (r + 1) + '" ht="' + heights[r].toFixed(2) + '" customHeight="1">' + row.map((cell, c) => {
+      if (!cell) return '';
+      const at = '<c r="' + columnName(c) + (r + 1) + '" s="' + exactStyle(cell) + '"';
+      return cell.number != null ? at + '><v>' + cell.number + '</v></c>' : cell.raw ? at + ' t="inlineStr"><is>' + wordsOf(cell) + '</is></c>' : at + '/>';
+    }).join('') + '</row>').join('');
+    const inch = points => Math.max(0.1, Math.min(1.5, points / 72)).toFixed(2), sizes = [[595, 842, 9], [842, 1191, 8], [612, 792, 1], [612, 1008, 5], [420, 595, 11]];
+    const low = Math.min(paper.width, paper.height), tall = Math.max(paper.width, paper.height), size = sizes.find(([w, h]) => Math.abs(w - low) < 6 && Math.abs(h - tall) < 6)?.[2] || 9;
+    return XML + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="' + REL + '"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + Math.min(255, w * 96 / 72 / 7).toFixed(3) + '" customWidth="1"/>').join('') + '</cols><sheetData>' + rows + '</sheetData>'
+      + (sheet.merges.length ? '<mergeCells count="' + sheet.merges.length + '">' + sheet.merges.map(([a, b, c, d]) => '<mergeCell ref="' + columnName(b) + (a + 1) + ':' + columnName(d) + (c + 1) + '"/>').join('') + '</mergeCells>' : '')
+      + '<pageMargins left="' + inch(paper.left) + '" right="' + inch(paper.right) + '" top="' + inch(paper.top) + '" bottom="' + inch(Math.min(paper.bottom, 36)) + '" header="0.1" footer="0.1"/><pageSetup paperSize="' + size + '" orientation="' + (paper.width > paper.height ? 'landscape' : 'portrait') + '" fitToWidth="1" fitToHeight="' + (sheet.pages > 1 ? 0 : 1) + '"/>'
+      + (sheet.pictures.length ? '<drawing r:id="rId1"/>' : '') + '</worksheet>';
+  };
   const parts = sheets.map(sheet => {
+    if (sheet.exact) return exactSheet(sheet);
     const wide = Math.max(1, ...sheet.rows.map(r => r.length));
     const widths = Array.from({ length: wide }, (_, c) => {
       const longest = Math.max(0, ...sheet.rows.map(r => r[c] && (!r[c].loose || r[c].number != null) ? Math.max(...(r[c].raw || '').split('\n').map(s => s.length)) : 0));
@@ -759,9 +803,8 @@ export async function makeExcel(sheets, title) {
   // The heading row of a long list is printed again on every page.
   const repeated = sheets.map((s, i) => s.head >= 0 && s.rows.length > 30 ? '<definedName name="_xlnm.Print_Titles" localSheetId="' + i + '">\'' + esc(s.name) + '\'!$' + (s.head + 1) + ':$' + (s.head + 1) + '</definedName>' : '').join('');
   const titles = repeated ? '<definedNames>' + repeated + '</definedNames>' : '';
-  const line = s => '<' + s + ' style="thin"><color rgb="FF9AA7AD"/></' + s + '>';
   const styles = XML + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' + (formats.length ? '<numFmts count="' + formats.length + '">' + formats.map((f, i) => '<numFmt numFmtId="' + (164 + i) + '" formatCode="' + esc(f) + '"/>').join('') + '</numFmts>' : '')
-    + '<fonts count="' + fonts.length + '">' + fonts.join('') + '</fonts><fills count="' + fills.length + '">' + fills.join('') + '</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>' + ['left', 'right', 'top', 'bottom'].map(line).join('') + '<diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="' + xfs.length + '">' + xfs.join('') + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+    + '<fonts count="' + fonts.length + '">' + fonts.join('') + '</fonts><fills count="' + fills.length + '">' + fills.join('') + '</fills><borders count="' + borders.length + '">' + borders.join('') + '</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="' + xfs.length + '">' + xfs.join('') + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   const kind = (part, name) => '<Override PartName="' + part + '" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.' + name + '+xml"/>';
   return zip([
     ['[Content_Types].xml', XML + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + (media.length ? '<Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/>' : '') + drawings.map(([n]) => '<Override PartName="/xl/drawings/drawing' + n + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>').join('') + kind('/xl/workbook.xml', 'sheet.main') + kind('/xl/styles.xml', 'styles') + parts.map((_, i) => kind('/xl/worksheets/sheet' + (i + 1) + '.xml', 'worksheet')).join('')

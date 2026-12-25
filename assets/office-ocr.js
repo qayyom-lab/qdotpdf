@@ -1,5 +1,6 @@
 // Stage 1.53: reads scanned pages for PDF to Word and PDF to Excel with the local English OCR engine (no upload).
 // It also finds the lines of printed tables in the page picture.
+import { skewOf, takeTints, inkBoxes, atEdge, inkPictures, spaced, lookAt, styleLines } from './office-print.js?v=stage-1-53e';
 const vendorOcr = new URL('./vendor/ocr/', import.meta.url);
 function loadScript() {
   if (globalThis.Tesseract) return Promise.resolve();
@@ -101,47 +102,6 @@ function takeLines(canvas, scale) {
   return { bands, h, v };
 }
 
-/** Logos, stamps and signatures: ink that is neither a word nor a printed line. `words` and the result are in points. */
-async function inkPictures(clean, original, scale, words) {
-  const step = Math.max(4, Math.round(4 * scale)), W = Math.ceil(clean.width / step), H = Math.ceil(clean.height / step);
-  const { data } = clean.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, clean.width, clean.height);
-  const ink = new Float32Array(W * H);
-  for (let y = 0; y < clean.height; y++) for (let x = 0, i = y * clean.width * 4; x < clean.width; x++, i += 4) {
-    const low = Math.min(data[i], data[i + 1], data[i + 2]), high = Math.max(data[i], data[i + 1], data[i + 2]);
-    if (low < 150 || low < 215 && high - low > 45) ink[Math.floor(y / step) * W + Math.floor(x / step)] += 1 / (step * step);
-  }
-  for (const w of words) {
-    const x0 = Math.floor((w.x0 - 2) * scale / step), x1 = Math.floor((w.x1 + 2) * scale / step), y0 = Math.floor((w.y - w.size * 0.95) * scale / step), y1 = Math.floor((w.y + w.size * 0.35) * scale / step);
-    for (let y = Math.max(0, y0); y <= Math.min(H - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) ink[y * W + x] = 0;
-  }
-  const seen = new Uint8Array(W * H), found = [];
-  for (let start = 0; start < seen.length; start++) {
-    if (seen[start] || ink[start] < 0.05) continue;
-    const box = { x0: W, y0: H, x1: 0, y1: 0, n: 0 }, stack = [start]; seen[start] = 1;
-    while (stack.length) {
-      const at = stack.pop(), x = at % W, y = (at - x) / W;
-      box.x0 = Math.min(box.x0, x); box.x1 = Math.max(box.x1, x + 1); box.y0 = Math.min(box.y0, y); box.y1 = Math.max(box.y1, y + 1); box.n++;
-      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
-        const nx = x + dx, ny = y + dy, next = ny * W + nx;
-        if (nx >= 0 && ny >= 0 && nx < W && ny < H && !seen[next] && ink[next] >= 0.05) { seen[next] = 1; stack.push(next); }
-      }
-    }
-    const w = (box.x1 - box.x0) * step / scale, h = (box.y1 - box.y0) * step / scale;
-    if (w < 8 || h < 6 || box.n < 4 || w * h > clean.width * clean.height / scale / scale * 0.5) continue;
-    if (Math.max(w / h, h / w) > 14) continue; // the shadow at a paper edge
-    found.push({ x0: box.x0 * step, y0: box.y0 * step, x1: Math.min(clean.width, box.x1 * step), y1: Math.min(clean.height, box.y1 * step) });
-  }
-  const out = [];
-  for (const b of found.sort((a, b) => (b.x1 - b.x0) * (b.y1 - b.y0) - (a.x1 - a.x0) * (a.y1 - a.y0)).slice(0, 80)) {
-    const cut = document.createElement('canvas'); cut.width = b.x1 - b.x0; cut.height = b.y1 - b.y0;
-    cut.getContext('2d').drawImage(original, b.x0, b.y0, cut.width, cut.height, 0, 0, cut.width, cut.height);
-    const blob = await new Promise(resolve => cut.toBlob(resolve, 'image/png'));
-    cut.width = cut.height = 0;
-    if (blob) out.push({ type: 'image', x0: b.x0 / scale, y0: b.y0 / scale, x1: b.x1 / scale, y1: b.y1 / scale, bytes: new Uint8Array(await blob.arrayBuffer()), mime: 'image/png' });
-  }
-  return out;
-}
-
 export async function startOcr(signal, onLoad) {
   await onLoad?.();
   await loadScript();
@@ -160,53 +120,144 @@ export async function startOcr(signal, onLoad) {
       const unit = page.getViewport({ scale: 1 });
       const scale = Math.min(3.2, 2600 / Math.max(unit.width, unit.height), Math.sqrt(5_000_000 / (unit.width * unit.height)));
       const viewport = page.getViewport({ scale });
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
+      const canvas = document.createElement('canvas'), original = document.createElement('canvas');
+      canvas.width = original.width = Math.ceil(viewport.width); canvas.height = original.height = Math.ceil(viewport.height);
+      const context = canvas.getContext('2d', { willReadFrequently: true }), real = original.getContext('2d', { willReadFrequently: true });
       try {
-        await page.render({ canvasContext: canvas.getContext('2d', { willReadFrequently: true }), viewport, background: '#fff', annotationMode: 0 }).promise;
-        let original;
-        if (wantPictures) { original = document.createElement('canvas'); original.width = canvas.width; original.height = canvas.height; original.getContext('2d').drawImage(canvas, 0, 0); }
-        const lines = takeLines(canvas, scale);
-        // A page with a printed table is read as one block, so no column of figures is skipped.
+        await page.render({ canvasContext: real, viewport, background: '#fff', annotationMode: 0 }).promise;
+        // A paper that lay crooked on the scanner is turned straight, so rows and lines meet.
+        const turn = skewOf(original);
+        context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height);
+        if (Math.abs(turn) > 0.0015) { context.translate(canvas.width / 2, canvas.height / 2); context.rotate(-turn); context.translate(-canvas.width / 2, -canvas.height / 2); }
+        context.drawImage(original, 0, 0); context.setTransform(1, 0, 0, 1, 0, 0);
+        real.setTransform(1, 0, 0, 1, 0, 0); real.drawImage(canvas, 0, 0);
+        const tints = takeTints(canvas, scale), lines = takeLines(canvas, scale);
+        // Coloured cells end at a line of the table, also when the line itself is too pale to see.
+        for (const t of tints) if (lines.v.filter(v => v.x > t.x0 - 4 && v.x < t.x1 + 4 && v.y0 < t.y1 + 3 && v.y1 > t.y0 - 3).length > 1) for (const y of [t.y0, t.y1]) if (!lines.h.some(l => Math.abs(l.y - y) < 4 && l.x0 < t.x0 + 6 && l.x1 > t.x1 - 6)) lines.h.push({ y, x0: t.x0, x1: t.x1, color: '000000', thick: 0.5 });
+        // A page with a printed table is read as loose words, so no column of figures is skipped.
         const table = lines.h.length >= 3 && lines.v.length >= 2;
         await worker.setParameters({ tessedit_pageseg_mode: table ? Tesseract.PSM.SPARSE_TEXT : Tesseract.PSM.AUTO });
         const { data } = await limit(worker.recognize(canvas, { rotateAuto: false }, { blocks: true }), 150000, signal, 'Reading a scanned page took too long. Try fewer pages.');
-        const pieces = [];
-        for (const block of data.blocks ?? []) for (const paragraph of block.paragraphs) for (const line of paragraph.lines) {
-          const words = line.words.filter(w => w.confidence > 25 && w.text.trim() && /[\p{L}\p{N}]|^[-–—•&/:=+%$€£*]$/u.test(w.text));
-          if (!words.length) continue;
-          const trust = words.reduce((n, w) => n + w.confidence * w.text.length, 0) / words.reduce((n, w) => n + w.text.length, 0);
-          if (trust < 45 || trust < 65 && words.filter(w => w.text.length < 4).length > 0.7 * words.length && words.length > 3) continue; // dashes and specks read as letters
-          const { baseline: b, rowAttributes: row } = line;
-          // Letter size: height of the capitals and tall letters, about 0.72 of the font size.
-          const tall = words.filter(w => /[A-Zbdfhklt0-9]/.test(w.text)).map(w => {
-            const deep = /[gjpqy,;()Q]/.test(w.text);
-            return (w.bbox.y1 - w.bbox.y0) / (deep ? 0.93 : 0.73);
-          }).sort((p, q) => p - q);
-          let size = (tall.length ? tall[tall.length >> 1] : (row?.rowHeight || line.bbox.y1 - line.bbox.y0)) / scale;
-          // A stray mark can make a line look tall; the width of the words tells the truth.
-          const chars = words.reduce((n, w) => n + w.text.length, 0), span = words.reduce((n, w) => n + w.bbox.x1 - w.bbox.x0, 0) / scale;
-          size = Math.max(5, Math.round(Math.min(size, span / chars / 0.5 * 1.3) * 2) / 2);
-          const slope = b && b.x1 > b.x0 ? (b.y1 - b.y0) / (b.x1 - b.x0) : 0;
-          const middle = (line.bbox.x0 + line.bbox.x1) / 2;
-          const y = (b ? b.y0 + slope * (middle - b.x0) : line.bbox.y1 - size * scale * 0.2) / scale;
-          for (const w of words) pieces.push({ str: w.text.trim(), size, x0: w.bbox.x0 / scale, x1: w.bbox.x1 / scale, y, family: 'Arial', bold: false, italic: false, color: '000000', sure: w.confidence, trust });
+        let serial = 0;
+        /** The words of one reading, in points. `back` turns the dots of a cut-out into dots of the page picture. */
+        const wordsOf = (result, back, least = 25) => {
+          const out = [];
+          for (const block of result.blocks ?? []) for (const paragraph of block.paragraphs) for (const line of paragraph.lines) {
+            const words = line.words.filter(w => w.confidence > least && w.text.trim() && /[\p{L}\p{N}]|^[-–—•*&/:=+%$€£]$/u.test(w.text));
+            if (!words.length) continue;
+            const trust = words.reduce((n, w) => n + w.confidence * w.text.length, 0) / words.reduce((n, w) => n + w.text.length, 0);
+            if (trust < 45 || trust < 72 && !words.some(w => w.confidence > 80 && w.text.length > 2) || trust < 65 && words.filter(w => w.text.length < 4).length > 0.7 * words.length && words.length > 3) continue; // dashes and specks read as letters
+            const { baseline: b, rowAttributes: row } = line;
+            // Letter size: height of the capitals and tall letters, about 0.72 of the font size.
+            const tall = words.filter(w => /[A-Zbdfhklt0-9]/.test(w.text)).map(w => (w.bbox.y1 - w.bbox.y0) / (/[gjpqy,;()Q]/.test(w.text) ? 0.93 : 0.73)).sort((p, q) => p - q);
+            let size = (tall.length ? tall[tall.length >> 1] : (row?.rowHeight || line.bbox.y1 - line.bbox.y0)) * back.k / scale;
+            // A stray mark can make a line look tall; the width of the words tells the truth.
+            const chars = words.reduce((n, w) => n + w.text.length, 0), span = words.reduce((n, w) => n + w.bbox.x1 - w.bbox.x0, 0) * back.k / scale;
+            size = Math.max(4.5, Math.round(Math.min(size, span / chars / 0.5 * 1.3) * 2) / 2);
+            const slope = b && b.x1 > b.x0 ? (b.y1 - b.y0) / (b.x1 - b.x0) : 0, middle = (line.bbox.x0 + line.bbox.x1) / 2;
+            const y = ((b ? b.y0 + slope * (middle - b.x0) : line.bbox.y1 - size * scale / back.k * 0.2) * back.k + back.y) / scale;
+            serial++;
+            for (const w of words) {
+              const str = w.text.trim().replace(/^[|[\]]+(?=[\p{L}\p{N}])|(?<=[\p{L}\p{N}])[|\]]+$/gu, ''); // table lines read as signs
+              out.push({ str, size, x0: (w.bbox.x0 * back.k + back.x) / scale, x1: (w.bbox.x1 * back.k + back.x) / scale, y, top: (w.bbox.y0 * back.k + back.y) / scale, bottom: (w.bbox.y1 * back.k + back.y) / scale, family: 'Arial', bold: false, italic: false, color: '000000', sure: w.confidence, trust, line: serial });
+              const cut = str.search(/(?<=\p{L}{2}:?)[{|}[\]](?=\p{L}{2})/u);
+              if (cut > 0) { // an upright line read as a letter: two words
+                const p = out.at(-1), x = p.x0 + (p.x1 - p.x0) * cut / str.length;
+                out.push({ ...p, str: str.slice(cut + 1), x0: x + 1.5 }); p.str = str.slice(0, cut); p.x1 = x - 1;
+              }
+            }
+          }
+          return out;
+        };
+        const pieces = wordsOf(data, { k: 1, x: 0, y: 0 });
+        const usualOf = () => { const sizes = pieces.map(p => p.size).sort((p, q) => p - q); return sizes[sizes.length >> 1] || 10; };
+        let usual = usualOf();
+        /** Reads one small part of the page again, enlarged and alone. */
+        const again = async (from, box, mode, more) => {
+          const x = Math.max(0, Math.floor(box.x0 * scale)), y = Math.max(0, Math.floor(box.y0 * scale)), w = Math.min(canvas.width - x, Math.ceil((box.x1 - box.x0) * scale)), h = Math.min(canvas.height - y, Math.ceil((box.y1 - box.y0) * scale)), pad = 24;
+          const cut = document.createElement('canvas');
+          cut.width = Math.ceil(w * more) + pad * 2; cut.height = Math.ceil(h * more) + pad * 2;
+          const c = cut.getContext('2d');
+          c.fillStyle = '#fff'; c.fillRect(0, 0, cut.width, cut.height); c.imageSmoothingQuality = 'high'; c.drawImage(from, x, y, w, h, pad, pad, w * more, h * more);
+          await worker.setParameters({ tessedit_pageseg_mode: mode });
+          const { data } = await limit(worker.recognize(cut, { rotateAuto: false }, { blocks: true }), 30000, signal, 'Reading a scanned page took too long. Try fewer pages.');
+          cut.width = cut.height = 0;
+          return wordsOf(data, { k: 1 / more, x: x - pad / more, y: y - pad / more }, 45);
+        };
+        if (pieces.filter(p => p.sure > 80).length > 5) {
+          // Unsure words get a second look.
+          for (const p of pieces.filter(p => p.sure < 87 && p.str.length > 1).slice(0, 40)) {
+            const [better, ...rest] = await again(canvas, { x0: p.x0 - 1.5, x1: p.x1 + 1.5, y0: p.y - p.size * 1.05, y1: p.y + p.size * 0.4 }, Tesseract.PSM.SINGLE_WORD, 1.7);
+            if (better && !rest.length && better.sure > p.sure + 4 && Math.abs(better.str.length - p.str.length) < 3) { p.str = better.str; p.sure = better.sure; p.trust = Math.max(p.trust, better.sure); }
+          }
+          // Ink without words: short numbers, single words and lines the first reading passed over.
+          const left = document.createElement('canvas');
+          left.width = canvas.width; left.height = canvas.height;
+          const lc = left.getContext('2d', { willReadFrequently: true });
+          lc.drawImage(canvas, 0, 0); lc.fillStyle = '#fff';
+          for (const p of pieces) lc.fillRect((p.x0 - 0.8) * scale, (p.y - p.size * 0.9) * scale, (p.x1 - p.x0 + 1.6) * scale, p.size * 1.2 * scale);
+          const spots = inkBoxes(left, scale, [], [Math.max(3, usual * 0.55), 0.5]).filter(b => b.ink > 1.5 && b.y1 - b.y0 > usual * 0.4 && b.y1 - b.y0 < usual * 2.2 && !atEdge(b, unit.width, unit.height)).sort((a, b) => a.y0 - b.y0).slice(0, 70);
+          for (const b of spots) {
+            const small = b.x1 - b.x0 < usual * 1.4;
+            let good;
+            for (const more of small ? [1.7] : [1.7, 1.2, 2.4]) {
+              const found = await again(left, { x0: b.x0 - 1.5, x1: b.x1 + 1.5, y0: b.y0 - 2, y1: b.y1 + 2 }, small ? Tesseract.PSM.SINGLE_CHAR : Tesseract.PSM.SINGLE_LINE, more);
+              good = found.filter(w => w.sure > 62 && /[\p{L}\p{N}]/u.test(w.str));
+              if (good.length && good.reduce((n, w) => n + w.sure * w.str.length, 0) / good.reduce((n, w) => n + w.str.length, 0) >= 74 && good.length >= found.length * 0.6) break;
+              good = null;
+            }
+            if (!good) continue;
+            const single = good.length === 1 && good[0].str.length < 3;
+            if (single && (!/^(\d+|[A-Z]{2})$/.test(good[0].str) || good[0].sure < 80)) continue;
+            // What was read before stays; a leftover between two words is no reason to read them twice.
+            if (good.some(w => pieces.some(p => Math.abs(p.y - w.y) < 0.6 * p.size && Math.min(p.x1, w.x1) - Math.max(p.x0, w.x0) > 0.25 * Math.min(p.x1 - p.x0, w.x1 - w.x0)))) continue;
+            for (const w of good) if (single || w.size > usual * 1.6) w.size = usual;
+            pieces.push(...good);
+          }
+          left.width = left.height = 0;
         }
+        lookAt(canvas, original, scale, pieces);
+        for (let i = pieces.length; i--;) if (!pieces[i].stem && /^[^\d•:%–—-]$/.test(pieces[i].str)) pieces.splice(i, 1); // hardly any ink
+        for (const p of pieces) p.str = spaced(canvas, scale, p);
+        styleLines(pieces);
         // Scanned lines of the same print differ by a hair; give them one size.
-        const sizes = pieces.map(p => p.size).sort((p, q) => p - q), usual = sizes[sizes.length >> 1];
+        usual = usualOf();
         // Huge odd letters are parts of a logo, not words.
         for (let i = pieces.length; i--;) if (pieces[i].size > 2.5 * usual && (pieces[i].str.length < 4 || pieces[i].sure < 85)) pieces.splice(i, 1);
-        for (const p of pieces) if (Math.abs(p.size - usual) <= 0.18 * usual) p.size = usual;
+        const groups = [];
+        for (const p of [...pieces].sort((a, b) => a.size - b.size)) { const g = groups.at(-1); if (g && p.size - g[0].size <= 0.13 * g[0].size) g.push(p); else groups.push([p]); }
+        for (const g of groups) { const { size } = g[g.length >> 1]; for (const p of g) p.size = size; }
+        // Letters as tall as their "bar" are a logo, not words on a bar.
+        lines.bands = lines.bands.filter(b => {
+          const own = pieces.filter(p => p.x0 > b.x0 - 4 && p.x1 < b.x1 + 4 && p.y > b.y0 && p.y - p.size * 0.4 < b.y1);
+          if (!own.length || own.some(p => p.size * 0.72 < 0.8 * (b.y1 - b.y0))) return true;
+          for (const p of own) pieces.splice(pieces.indexOf(p), 1);
+          return false;
+        });
         for (const p of pieces) if (lines.bands.some(b => p.x0 > b.x0 - 2 && p.x1 < b.x1 + 2 && p.y > b.y0 && p.y - p.size * 0.4 < b.y1)) p.color = 'FFFFFF';
-        let pictures = [];
-        if (original) {
-          pictures = await inkPictures(canvas, original, scale, pieces.filter(p => p.sure > 55 && p.trust > 70));
-          original.width = original.height = 0;
-          // Letters guessed inside a logo go away with it.
-          for (const b of pictures) for (let i = pieces.length; i--;) { const p = pieces[i]; if ((p.sure < 75 || p.trust < 80 || p.str.length < 4 && p.sure < 92) && (p.x0 + p.x1) / 2 > b.x0 && (p.x0 + p.x1) / 2 < b.x1 && p.y - p.size * 0.3 > b.y0 && p.y - p.size * 0.3 < b.y1) pieces.splice(i, 1); }
+        // A small dot before a line is a bullet.
+        for (const d of inkBoxes(canvas, scale, pieces, [1, 1]).filter(b => b.x1 - b.x0 < usual * 0.6 && b.y1 - b.y0 < usual * 0.6 && b.ink > 0.6)) {
+          const y = (d.y0 + d.y1) / 2, owner = pieces.filter(p => p.x0 > d.x1 && p.x0 - d.x1 < 14 && y < p.y - p.size * 0.1 && y > p.y - p.size * 0.6).sort((a, b) => a.x0 - b.x0)[0];
+          if (owner && !pieces.some(p => p.line === owner.line && p.x0 < d.x0)) pieces.push({ ...owner, str: '•', x0: d.x0, x1: d.x1 });
         }
-        return { pieces, pictures, ...lines };
-      } finally { canvas.width = canvas.height = 0; }
+        for (const p of pieces) if (p.str === '*' && p.sure < 60) p.str = '•';
+        // A bar that seems to begin only after its words is as wide as the bars above and below it.
+        for (const t of tints) {
+          const twin = tints.filter(o => o !== t && Math.abs(o.x1 - t.x1) < 5 && o.x0 < t.x0 - 4 && Math.abs((o.y1 - o.y0) - (t.y1 - t.y0)) < 5 && Math.abs(o.y0 - t.y0) < 90).sort((a, b) => b.x0 - a.x0)[0];
+          if (twin && pieces.some(p => p.x0 < t.x0 && p.x0 > twin.x0 - 2 && p.y > t.y0 && p.y - p.size * 0.5 < t.y1)) t.x0 = twin.x0;
+        }
+        const pictures = [];
+        if (wantPictures) {
+          pictures.push(...await inkPictures(canvas, original, scale, pieces.filter(p => p.sure > 50), unit.width, unit.height));
+          // Letters guessed inside a logo go away with it.
+          for (const b of pictures) for (let i = pieces.length; i--;) {
+            const p = pieces[i], x = (p.x0 + p.x1) / 2, y = p.y - p.size * 0.3;
+            if ((p.sure < 75 || p.trust < 80 || p.str.length < 4 && p.sure < 92 && !/^\d+$/.test(p.str)) && x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1) pieces.splice(i, 1);
+          }
+        }
+        for (const p of pieces) { delete p.line; delete p.stem; }
+        return { pieces, pictures, ...lines, bands: [...tints, ...lines.bands] };
+      } finally { canvas.width = canvas.height = original.width = original.height = 0; }
     },
     async stop() { await worker.terminate().catch(() => {}); }
   };
