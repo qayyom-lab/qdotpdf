@@ -1,7 +1,7 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { WIDTHS } from './office-fonts.js?v=stage-1-53d';
-import { NUMERIC } from './office-reader.js?v=stage-1-53d';
+import { WIDTHS } from './office-fonts.js?v=stage-1-53e';
+import { NUMERIC } from './office-reader.js?v=stage-1-53e';
 
 const enc = new TextEncoder();
 const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
@@ -175,9 +175,9 @@ export async function makeWord({ pages, running }, title) {
       + (centered ? '<w:jc w:val="center"/>' : start > 2 ? '<w:ind w:left="' + tw(start) + '"/>' : '') + (sect || '') + '</w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + emu(w) + '" cy="' + emu(h) + '"/>' + doc + body + '</wp:inline></w:drawing></w:r></w:p>';
   };
   /** A shape or text box drawn by Word itself, at an exact place. */
-  const drawn = (box, inner, { behind = false, from = 'page', y = box.y0 } = {}) => {
+  const drawn = (box, inner, { behind = false, from = 'page', y = box.y0, x = null } = {}) => {
     const id = ++ids, w = Math.max(0.01, box.x1 - box.x0), h = Math.max(0.01, box.y1 - box.y0);
-    return '<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="' + (id + 1) + '" behindDoc="' + (behind ? 1 : 0) + '" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>' + Math.round(box.x0 * 12700) + '</wp:posOffset></wp:positionH><wp:positionV relativeFrom="' + from + '"><wp:posOffset>' + Math.round(y * 12700) + '</wp:posOffset></wp:positionV><wp:extent cx="' + Math.round(w * 12700) + '" cy="' + Math.round(h * 12700) + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + id + '" name="Shape ' + id + '"/><wp:cNvGraphicFramePr/><a:graphic ' + DRAWN + '><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp>' + inner(Math.round(w * 12700), Math.round(h * 12700)) + '</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice></mc:AlternateContent></w:r>';
+    return '<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="' + (id + 1) + '" behindDoc="' + (behind ? 1 : 0) + '" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="' + (x == null ? 'page' : 'column') + '"><wp:posOffset>' + Math.round((x ?? box.x0) * 12700) + '</wp:posOffset></wp:positionH><wp:positionV relativeFrom="' + from + '"><wp:posOffset>' + Math.round(y * 12700) + '</wp:posOffset></wp:positionV><wp:extent cx="' + Math.round(w * 12700) + '" cy="' + Math.round(h * 12700) + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + id + '" name="Shape ' + id + '"/><wp:cNvGraphicFramePr/><a:graphic ' + DRAWN + '><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp>' + inner(Math.round(w * 12700), Math.round(h * 12700)) + '</wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice></mc:AlternateContent></w:r>';
   };
   const textBox = (box, paras, { vert = 'horz', behind = false, wrap = 'none' } = {}) => drawn(box, (w, h) => '<wps:cNvSpPr txBox="1"/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + w + '" cy="' + h + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr><wps:txbx><w:txbxContent>' + paras + '</w:txbxContent></wps:txbx><wps:bodyPr rot="0" vert="' + vert + '" wrap="' + wrap + '" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:noAutofit/></wps:bodyPr>', { behind });
   const ruleShape = (b, at) => {
@@ -218,12 +218,21 @@ export async function makeWord({ pages, running }, title) {
   };
 
   // Pictures that stand in a table cell stay in that cell, also when a row above grows.
-  let loosePictures = [];
+  let loosePictures = [], looseShapes = [];
   const cellPictures = (cell, topLine) => {
     let xml = '';
     loosePictures = loosePictures.filter(f => {
       const cx = (f.x0 + f.x1) / 2, cy = (f.y0 + f.y1) / 2, b = cell.box, holds = o => cx > o.x0 && cx < o.x1 && cy > o.y0 && cy < o.y1;
       if (!holds(b) || f.y0 < b.y0 - 6 || cell.inner?.some(holds)) return true;
+      placed.add(f); xml += floatingPicture(f, { from: 'line', y: f.y0 - topLine, x: f.x0 - b.x0 - 2 });
+      return false;
+    });
+    // In a table without lines of its own, the coloured boxes and lines at the words go along with their row.
+    const first = cell.paras[0];
+    if (first && !cell.sides) looseShapes = looseShapes.filter(f => {
+      const b = cell.box, flat = f.y1 - f.y0 < 3;
+      if (placed.has(f) || f.x0 < b.x0 - 6 || f.x0 >= b.x1 - 6) return true;
+      if (flat ? f.y0 < first.y - 0.2 * first.size || f.y1 > first.y + 0.7 * first.size : f.y0 > first.y - 0.2 * first.size || f.y1 < first.y - 0.4 * first.size) return true;
       placed.add(f); xml += floatingPicture(f, { from: 'line', y: f.y0 - topLine, x: f.x0 - b.x0 - 2 });
       return false;
     });
@@ -416,7 +425,7 @@ export async function makeWord({ pages, running }, title) {
     }
     if (!open || open.m !== m || open.columns) begin(m, null, 'nextPage'); else if (open.out.length) breakPage = true; else if (sections.length > 1) open.type = 'nextPage';
     // Coloured bars and lines that belong to a line of words hang on that line, so they stay together.
-    placed = new Set(); loosePictures = page.floating.filter(f => !f.plain);
+    placed = new Set(); loosePictures = page.floating.filter(f => !f.plain); looseShapes = page.floating.filter(f => f.plain);
     const attached = (b, topLine) => {
       let xml = '';
       const x0 = Math.min(b.x0, b.left), y0 = b.y - b.size, y1 = b.y1 + b.size * 0.3;
@@ -469,7 +478,9 @@ export async function makeWord({ pages, running }, title) {
         } else if (b.type === 'table') {
           const before = Math.max(0, b.y0 - cursor);
           if (breakPage || before > 1 || !last()?.para) { open.out.push({ xml: spacer(before, breakPage), para: true }); }
+          if (b.ruled) looseShapes = [];
           const made = tableXml(b, left);
+          looseShapes = page.floating.filter(f => f.plain && !placed.has(f));
           open.out.push({ xml: () => made });
           cursor = Math.max(cursor, b.y1);
         }
