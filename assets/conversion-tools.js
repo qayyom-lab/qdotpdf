@@ -481,7 +481,7 @@ async function process(PDFLib, bytes, setProgress, job) {
   if (kind === 'word' || kind === 'excel') {
     const selected = [...pageRange(fields.range.value, state.pageCount)].sort((a, b) => a - b);
     if (!selected.length) throw Error('Choose at least one page to convert.');
-    const [{ readDocument }, files, views] = await Promise.all([import('./office-reader.js?v=stage-1-53f'), import('./office-files.js?v=stage-1-53f'), import('./office-view.js?v=stage-1-53f')]);
+    const [{ readDocument }, files, views] = await Promise.all([import('./office-reader.js?v=stage-1-53g'), import('./office-files.js?v=stage-1-53g'), import('./office-view.js?v=stage-1-53g')]);
     const word = kind === 'word', csv = !word && fields.format.value === 'csv', same = !word && !csv && fields.content.value === 'same', pdf = await viewPdf(bytes);
     let doc, source;
     try {

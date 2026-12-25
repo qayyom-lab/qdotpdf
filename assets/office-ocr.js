@@ -1,6 +1,6 @@
 // Stage 1.53: reads scanned pages for PDF to Word and PDF to Excel with the local English OCR engine (no upload).
 // It also finds the lines of printed tables in the page picture.
-import { skewOf, takeTints, inkBoxes, atEdge, inkPictures, spaced, lookAt, styleLines } from './office-print.js?v=stage-1-53f';
+import { skewOf, takeTints, inkBoxes, atEdge, inkPictures, spaced, lookAt, styleLines } from './office-print.js?v=stage-1-53g';
 const vendorOcr = new URL('./vendor/ocr/', import.meta.url);
 function loadScript() {
   if (globalThis.Tesseract) return Promise.resolve();
@@ -209,6 +209,13 @@ export async function startOcr(signal, onLoad) {
           for (const [k, b] of spots.entries()) {
             await reached(0.75 + 0.2 * k / spots.length);
             const small = b.x1 - b.x0 < usual * 1.4;
+            // A lost first or last letter: the word is read again together with it.
+            const word = small && pieces.find(p => p.str.length > 1 && b.y1 > p.y - p.size * 0.5 && b.y0 < p.y - p.size * 0.2 && (Math.abs(p.x0 - b.x1) < p.size * 0.22 || Math.abs(b.x0 - p.x1) < p.size * 0.22));
+            if (word) {
+              const box = { x0: Math.min(word.x0, b.x0), x1: Math.max(word.x1, b.x1) };
+              const [whole, ...rest] = await again(canvas, { x0: box.x0 - 1.5, x1: box.x1 + 1.5, y0: word.y - word.size * 1.05, y1: word.y + word.size * 0.4 }, Tesseract.PSM.SINGLE_WORD, 1.7);
+              if (whole && !rest.length && whole.sure > 70 && whole.str.length > word.str.length && whole.str.length < word.str.length + 3 && whole.str.toLowerCase().includes(word.str.toLowerCase())) { word.str = whole.str; word.x0 = box.x0; word.x1 = box.x1; word.sure = Math.max(word.sure, whole.sure); word.top = Math.min(word.top, b.y0); word.bottom = Math.max(word.bottom, b.y1); continue; }
+            }
             let good;
             for (const more of small ? [1.7] : [1.7, 1.2, 2.4]) {
               const found = await again(left, { x0: b.x0 - 1.5, x1: b.x1 + 1.5, y0: b.y0 - 2, y1: b.y1 + 2 }, small ? Tesseract.PSM.SINGLE_CHAR : Tesseract.PSM.SINGLE_LINE, more);

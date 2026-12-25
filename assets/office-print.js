@@ -139,6 +139,16 @@ export async function inkPictures(clean, original, scale, words, width, height) 
     if (Math.min(w, h) < 4.5 && Math.max(w, h) > 10) return false; // the rest of a printed line
     return b.ink > 3 && (w > 4 || h > 4);
   });
+  // Boxes that reach into each other become one picture, so no writing is there twice.
+  for (let again = true; again;) {
+    again = false;
+    for (let i = 0; i < boxes.length && !again; i++) for (let j = i + 1; j < boxes.length && !again; j++) {
+      const a = boxes[i], b = boxes[j];
+      if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) < 0 || Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) < 0) continue;
+      boxes[i] = { ...a, x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), ink: a.ink + b.ink };
+      boxes.splice(j, 1); again = true;
+    }
+  }
   for (const b of boxes.sort((a, b) => b.ink - a.ink).slice(0, 80)) {
     const x = Math.max(0, Math.floor((b.x0 - 0.5) * scale)), y = Math.max(0, Math.floor((b.y0 - 0.5) * scale)), cut = document.createElement('canvas');
     cut.width = Math.min(clean.width - x, Math.ceil((b.x1 - b.x0 + 1) * scale)); cut.height = Math.min(clean.height - y, Math.ceil((b.y1 - b.y0 + 1) * scale));
@@ -154,7 +164,8 @@ export async function inkPictures(clean, original, scale, words, width, height) 
           if (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) < 34) data[i] = data[i + 1] = data[i + 2] = 255;
         }
       }
-      for (let i = 0; i < data.length; i += 4) if (data[i] > 234 && data[i + 1] > 234 && data[i + 2] > 234) { data[i] = data[i + 1] = data[i + 2] = 255; data[i + 3] = 1; } // almost clear, not fully: fully clear dots turn black and leave a dark edge
+      // Without words behind it a picture keeps its paper: some programs print see-through pictures on black.
+      if (inside.length) for (let i = 0; i < data.length; i += 4) if (data[i] > 234 && data[i + 1] > 234 && data[i + 2] > 234) { data[i] = data[i + 1] = data[i + 2] = 255; data[i + 3] = 1; } // almost clear, not fully: fully clear dots turn black and leave a dark edge
       // the paper is see-through, so words and colours behind it show
       c.putImageData(image, 0, 0);
     }
@@ -179,12 +190,12 @@ export function lookAt(clean, original, scale, pieces) {
       for (let c = 0; c <= w; c++) {
         const i = (r * w + c) * 4, v = c < w ? greyOf(data, i) : 255;
         if (v < 200) run += (255 - v) / 255; else if (run) { if (run > 0.5) runs.push(run); run = 0; } // half-dark edges count for their part
-        if (v < 105) { for (let k = 0; k < 3; k++) sum[k] += color[i + k]; n++; }
+        if (v < 150) { for (let k = 0; k < 3; k++) sum[k] += color[i + k]; n++; }
       }
     }
     runs.sort((a, b) => a - b);
     if (runs.length > 5) p.stem = runs[runs.length >> 1] / scale / p.size;
-    if (n > 12) { const c = sum.map(v => v / n); if (Math.max(...c) - Math.min(...c) > 42) p.color = hex(c.map(v => v * 0.9)); }
+    if (n > 12) { const c = sum.map(v => v / n); if (Math.max(...c) - Math.min(...c) > 38) p.color = hex(c.map(v => v * 0.9)); }
   }
 }
 

@@ -1,11 +1,12 @@
 /** "Same as the PDF" for Excel: the page becomes one grid of columns and rows, taken from its own tables, lines and words.
  *  Everything stands in the cells that cover its place on the page, with its own font, colours, borders and size.
  */
-import { makeLines, runsOf } from './office-reader.js?v=stage-1-53f';
+import { makeLines, runsOf } from './office-reader.js?v=stage-1-53g';
 const near = (a, b, by) => Math.abs(a - b) <= by;
 const SPREAD = 1.04; // a little room, because letters are never exactly as wide on another computer
+const TALL = 1.08; // Excel prints columns a little wider than it says, so the rows go along
 const INDENT = 6.75; // points that one step of "indent" moves the words
-const LINE = 1.26; // height of one line in Excel, in letter sizes
+const LINE = 1.33; // height of one line in Excel, in letter sizes
 const textOf = runs => runs.map(r => r.tab ? '   ' : r.text).join('');
 
 /** All words, tables, pictures, colours and lines of one page as boxes with a place. */
@@ -27,7 +28,7 @@ function piecesOf(page) {
   const loosen = (cell, within) => {
     for (const line of makeLines(cell.pieces)) for (const seg of line.segs) {
       const { runs, rtl } = runsOf(seg), size = seg.size || line.size;
-      if (textOf(runs).trim()) items.push({ runs, rtl, within, x0: seg.x0, x1: seg.x1, top: line.y - 0.74 * size, bottom: line.y + 0.2 * size, y: line.y, lines: 1, size, align: /^[\d.,()+-]+%?$/.test(textOf(runs).trim()) && cell.paras[0]?.align !== 'center' || !within && cell.paras[0]?.align === 'right' || within && cell.box.x1 - seg.x1 < 9 && seg !== line.segs[0] ? 'right' : 'left' });
+      if (textOf(runs).trim()) items.push({ runs, rtl, within, x0: seg.x0, x1: seg.x1, top: line.y - 0.74 * size, bottom: line.y + 0.2 * size, y: line.y, lines: 1, size, align: /^[\d.,()+-]+%?$/.test(textOf(runs).trim()) && cell.paras[0]?.align !== 'center' && cell.box.x1 - seg.x1 < seg.x0 - cell.box.x0 || !within && cell.paras[0]?.align === 'right' || within && cell.box.x1 - seg.x1 < 9 && seg !== line.segs[0] ? 'right' : 'left' });
     }
   };
   const table = t => {
@@ -112,6 +113,8 @@ function gridOf(parts, name, valueOf) {
     const from = lowest(rows.at, i.top + Math.min(2, (i.bottom - i.top) * 0.3)), to = lowest(rows.at, i.bottom - Math.min(2, (i.bottom - i.top) * 0.3));
     return [from, Math.max(from, to)];
   };
+  // Large empty places are divided, because rows of Excel cannot be higher than 409 points and scroll badly when they are high.
+  for (let k = 0; k < rows.at.length - 1; k++) if (rows.at[k + 1] - rows.at[k] > 120) rows.add(rows.at[k] + 100);
   for (const i of free) i.r = rowsOf(i);
   const pairs = [];
   for (const i of free) {
@@ -125,8 +128,6 @@ function gridOf(parts, name, valueOf) {
     if (left > -Infinity) pairs.push([left, i.x0, i.x0 - 1]);
   }
   for (const [from, to, wish] of pairs.sort((a, b) => a[1] - b[1])) cols.between(from, to, wish);
-  // Rows of Excel cannot be higher than 409 points.
-  for (let k = 0; k < rows.at.length - 1; k++) if (rows.at[k + 1] - rows.at[k] > 380) rows.add(rows.at[k] + 380);
 
   const X = cols.at, Y = rows.at, C = X.length - 1, R = Y.length - 1;
   const colAt = v => lowest(X, v), exact = (list, v) => list.indexOf(v);
@@ -171,6 +172,7 @@ function gridOf(parts, name, valueOf) {
     const raw = textOf(runs).replace(/[ \t]+$/gm, ''), first = runs.find(r => r.text?.trim()) || runs[0] || {};
     const cell = cellAt(r0, c0), value = item.turn ? { text: raw } : valueOf(raw);
     Object.assign(cell, value, { raw, runs: value.number == null ? runs : null, font: first, ...look });
+    if (look.indent > 12 && value.number != null) { delete cell.number; delete cell.format; cell.runs = runs; } // Excel shows #### for a number that stands far into its cell
     if (r1 > r0 || c1 > c0) { merges.push([r0, c0, r1, c1]); for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (r !== r0 || c !== c0) { const o = cellAt(r, c); if (cell.fill && !o.fill) o.fill = cell.fill; } }
     claim(r0, c0, r1, c1);
     if (!item.turn) needs.push([r0, r1, item.lines * item.size * LINE]);
@@ -183,7 +185,7 @@ function gridOf(parts, name, valueOf) {
     const align = one && cell.gapRight < 0.25 * room && !ps[0].rtl ? 'right' : one && cell.numeric && near(cell.gapLeft, cell.gapRight, 0.12 * room) ? 'center' : ps[0].align === 'both' ? 'left' : ps[0].align, above = ps[0].y - 0.74 * i.size - cell.box.y0, under = cell.box.y1 - ps.at(-1).y1 - 0.2 * i.size;
     const top = above + under > 0.5 * i.size && !near(above, under, 0.25 * (above + under) + 1);
     const lead = align === 'left' ? cell.gapLeft : align === 'right' ? cell.gapRight : 0;
-    write([r0, c0, r1, c1], runs, { align, indent: lead > 4.9 && lead < 0.6 * (cell.box.x1 - cell.box.x0) ? steps(lead) : 0, vertical: !top || cell.middle ? 'center' : above < under ? 'top' : 'bottom', wrap: true, rtl: ps.some(p => p.rtl) }, i);
+    write([r0, c0, r1, c1], runs, { align, indent: align === 'right' && lead > 3.3 && lead <= 9 ? cell.gapLeft > 10 ? 1 : 0 : lead > 4.9 && lead < 0.6 * (cell.box.x1 - cell.box.x0) ? steps(lead) : 0, vertical: !top || cell.middle ? 'center' : above < under ? 'top' : 'bottom', wrap: true, rtl: ps.some(p => p.rtl) }, i);
   }
   for (const t of tables) for (const cell of t.cells) if (!cell.text && !cell.inner?.length) { // empty cells that go over several rows or columns
     const [r0, c0, r1, c1] = cell.at;
@@ -232,7 +234,7 @@ function gridOf(parts, name, valueOf) {
     else write([r0, c0, r1, c1], i.runs, { align, indent, vertical: multi ? 'top' : 'center', wrap: multi, rtl: i.rtl }, i);
   }
   // Heights: as on the page, and never too low for the words.
-  const high = Y.slice(1).map((y, k) => Math.max(1.5, (y - Y[k]) * SPREAD));
+  const high = Y.slice(1).map((y, k) => Math.max(1.5, (y - Y[k]) * TALL));
   for (const [a, b, need] of needs.sort((p, q) => p[1] - p[0] - q[1] + q[0])) {
     const has = high.slice(a, b + 1).reduce((n, h) => n + h, 0);
     if (need > has) for (let k = a; k <= b; k++) high[k] *= need / has;
