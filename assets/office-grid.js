@@ -1,7 +1,7 @@
 /** "Same as the PDF" for Excel: the page becomes one grid of columns and rows, taken from its own tables, lines and words.
  *  Everything stands in the cells that cover its place on the page, with its own font, colours, borders and size.
  */
-import { makeLines, runsOf } from './office-reader.js?v=stage-1-53e';
+import { makeLines, runsOf } from './office-reader.js?v=stage-1-53f';
 const near = (a, b, by) => Math.abs(a - b) <= by;
 const SPREAD = 1.04; // a little room, because letters are never exactly as wide on another computer
 const INDENT = 6.75; // points that one step of "indent" moves the words
@@ -263,7 +263,7 @@ const startOf = part => Math.min(Infinity, ...part.items.filter(i => !i.cell).ma
 /** The sheets of the whole document. `follows(i)` tells if page i goes on with the list of the page before it. */
 export function layoutSheets(pages, { single = false, join = false, valueOf, follows }) {
   // The tables are moved about below, so other results made from the same reading keep their own copy.
-  pages = structuredClone(pages);
+  pages = structuredClone(pages.map(({ look, exact, ...page }) => page));
   const groups = [];
   let tables = 0;
   for (const [i, page] of pages.entries()) {
@@ -272,7 +272,7 @@ export function layoutSheets(pages, { single = false, join = false, valueOf, fol
     const firstTop = Math.min(...part.tables.map(t => t.y0)), lastEnd = Math.max(...part.tables.map(t => t.y1));
     const heading = t => t?.cells.filter(c => c.r0 === 0 && c.r1 === 0).map(c => c.text).join('|');
     for (const x of part.items) if (!x.cell) x.home0 = x.top;
-    for (const x of part.items) if (!x.cell) x.label = textOf(x.runs).replace(new RegExp('\\b' + part.number + '\\b', 'g'), '#');
+    for (const x of part.items) if (!x.cell) x.label = textOf(x.runs).replace(/\d+/g, '#');
     part.words = part.items.filter(x => !x.cell).map(x => ({ label: x.label, top: x.top }));
     const same = (a, b) => a.label === b.label && near(a.top, b.top, 4);
     part.foot = part.items.filter(x => !x.cell && x.top > lastEnd - 2);
@@ -295,6 +295,9 @@ export function layoutSheets(pages, { single = false, join = false, valueOf, fol
       }
       part.heading = before.heading;
       shift(part, endOf(before) - startOf(part));
+      const end = Math.max(...part.tables.map(t => t.y1)), under = o => (o.top ?? o.y0) > end - 2, feet = [...part.items.filter(x => !x.cell && under(x)), ...part.shots.filter(under), ...part.fills.filter(under), ...part.rules.filter(under)];
+      const gap = Math.min(...feet.map(o => o.top ?? o.y0)) - end;
+      if (gap > 24 && gap < Infinity) for (const o of feet) for (const key of ['top', 'bottom', 'y', 'y0', 'y1']) if (o[key] != null) o[key] -= gap - 16; // the foot of the page follows the end of the list
     } else shift(part, endOf(before) + 14 - startOf(part));
     groups.at(-1).push(part);
     if (!goes) tables += part.tables.length;

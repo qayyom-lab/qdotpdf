@@ -3,9 +3,9 @@
 // All positions are in PDF points from the top left of the page as it is seen.
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51b';
-import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53e';
-import { startOcr } from './office-ocr.js?v=stage-1-53e';
-import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-53e';
+import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53f';
+import { startOcr } from './office-ocr.js?v=stage-1-53f';
+import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-53f';
 
 const { OPS, Util } = pdfjs;
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g;
@@ -1110,7 +1110,8 @@ function exactly(page) {
   return { boxes, shapes: shapes.slice(0, 2500), pictures: under };
 }
 function arrange(page, exact) {
-  if (exact) page.exact = exactly(page);
+  const drawn = exactly(page);
+  if (exact) page.exact = drawn; else page.look = drawn; // `look` is only for the preview on the finish page
   const { width, height, drawing } = page;
   const straight = page.pieces.filter(p => !p.turned && !p.used);
   const tables = ruledTables(drawing, straight, width, height);
@@ -1169,8 +1170,9 @@ export async function readDocument(pdf, numbers, { ocr = true, pictures = true, 
   let engine;
   const readScan = async (page, number, index) => {
     engine ||= await startOcr(signal, () => step(index, numbers.length, 'Page ' + number + ' is a scan. Loading the English reader…'));
-    await step(index, numbers.length, 'Converting the scan on page ' + number + '…');
-    return engine.read(page, pictures);
+    const label = 'Converting the scan on page ' + number + '…';
+    await step(index + 0.04, numbers.length, label);
+    return engine.read(page, pictures, share => step(index + 0.04 + 0.94 * share, numbers.length, label));
   };
   try {
     for (const [index, number] of numbers.entries()) {

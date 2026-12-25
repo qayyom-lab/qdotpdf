@@ -1,8 +1,8 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { layoutSheets } from './office-grid.js?v=stage-1-53e';
-import { WIDTHS } from './office-fonts.js?v=stage-1-53e';
-import { NUMERIC } from './office-reader.js?v=stage-1-53e';
+import { layoutSheets } from './office-grid.js?v=stage-1-53f';
+import { WIDTHS } from './office-fonts.js?v=stage-1-53f';
+import { NUMERIC } from './office-reader.js?v=stage-1-53f';
 
 const enc = new TextEncoder();
 const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
@@ -833,51 +833,12 @@ export function makeCsv(sheets) {
 
 /* ---------- quick look on the finish page ---------- */
 const node = (tag, text, ...kids) => { const made = document.createElement(tag); if (text) made.textContent = text; made.append(...kids); return made; };
-/** The first page as simple writing, tables and pictures, to check the reading before the download. */
-export function quickLook({ pages }) {
-  const box = document.createDocumentFragment();
-  let left = 60;
-  const one = b => {
-    if (left-- <= 0) return null;
-    if (b.type === 'para') {
-      const line = node('p', b.list ? '•  ' : '');
-      for (const r of b.runs) line.append(r.tab ? '   ' : r.bold ? node('strong', r.text) : r.italic ? node('em', r.text) : r.text);
-      if (b.rtl) line.dir = 'rtl';
-      return line;
-    }
-    if (b.type === 'columns') { const all = node('div'); for (const column of b.columns) for (const c of column.blocks) { const made = one(c); if (made) all.append(made); } return all; }
-    if (b.type === 'image' && b.bytes) {
-      const picture = node('img');
-      picture.alt = ''; picture.src = URL.createObjectURL(new Blob([b.bytes], { type: b.mime }));
-      picture.onload = picture.onerror = () => URL.revokeObjectURL(picture.src);
-      return picture;
-    }
-    if (b.type === 'table') {
-      const table = node('table');
-      for (let r = 0; r < Math.min(b.ys.length - 1, 25); r++) {
-        const row = node('tr');
-        for (const cell of b.cells.filter(c => c.r0 === r).sort((p, q) => p.c0 - q.c0)) {
-          const made = node('td', cell.text);
-          made.colSpan = cell.c1 - cell.c0 + 1; made.rowSpan = cell.r1 - cell.r0 + 1;
-          if (cell.numeric) made.className = 'num';
-          row.append(made);
-        }
-        table.append(row);
-      }
-      return table;
-    }
-    return null;
-  };
-  const page = pages.find(p => p.blocks.length) || pages[0];
-  for (const b of page.blocks) { const made = one(b); if (made) box.append(made); }
-  return box;
-}
-/** The first rows of the first sheets. */
+/** The sheets as simple tables; very long lists show their start. */
 export function quickSheets(sheets) {
   const box = document.createDocumentFragment();
-  for (const sheet of sheets.filter(s => s.rows.length).slice(0, 3)) {
-    const table = node('table'), wide = Math.min(12, Math.max(1, ...sheet.rows.map(r => r.length)));
-    for (const cells of sheet.rows.filter(r => r.length || !r.high).slice(0, 20)) {
+  for (const sheet of sheets.filter(s => s.rows.length).slice(0, 20)) {
+    const table = node('table'), wide = Math.min(20, Math.max(1, ...sheet.rows.map(r => r.length)));
+    for (const cells of sheet.rows.filter(r => r.length || !r.high).slice(0, 300)) {
       const row = node('tr');
       for (let c = 0; c < wide; c++) { const cell = cells[c], made = node('td', cell ? cell.raw ?? cell.text ?? '' : ''); if (cell?.number != null) made.className = 'num'; row.append(made); }
       table.append(row);

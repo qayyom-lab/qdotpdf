@@ -22,6 +22,16 @@ Improved after the first test (25 Dec):
 - Excel (second round): with "Everything on the page", title bars keep their colour, dates are wide enough, and the heading row of a long list prints on every page.
 - Word (second round): coloured bars and lines are placed so that Word and LibreOffice agree, and Arabic text in "Exact look" lines up on the right.
 
-Known limits: "Easy to edit" can still move things in complex designs. A few Arabic letters can be wrong in other fonts, and scanned Arabic is kept as a picture, not as text. Bold is not seen in scans. Not tested in Safari and Firefox.
+Changed after the second test (25 Dec, afternoon). Where this differs from the lists above, this is right:
+
+- Excel: new standard choice "Same as the PDF". The sheet takes over the columns, row heights, fonts, letter sizes, colours, borders and pictures of the page, and prints on the same paper. "Tables only" is there for clean rows. The choice "Everything on the page" is gone.
+- Excel: the date choice is gone. Dates keep the look they have in the PDF, and unclear dates such as 05/06/2026 stay as text.
+- Scans: short words, single numbers and lines that were missed are now read. Letter sizes, bold, fonts and coloured cells are kept. What cannot be read stays in its place as a picture, and the finish page says so. Nothing is written twice.
+- Word: "Exact look" with pictures is the standard choice.
+- Both tools: visual buttons in place of drop-downs.
+- Finish page of both tools: all pages are shown and can be scrolled and made larger. "Continue with the original PDF" opens the PDF in another tool. The ring shows real progress, also inside one page, and does not play a second time (all tools). DOCX, XLSX and CSV stand in the middle of the orange band.
+- All tools with settings remember the last ones on this device: also Split, Protect (allowed actions, never the password), Page numbers, Watermark, Compress, Resize, Crop, Booklet, Pages per sheet, Compare, Redact quality and the preview sizes.
+
+Known limits: "Easy to edit" can still move things in complex designs. A few Arabic letters can be wrong in other fonts, and scanned Arabic and handwriting are kept as pictures, not as text. Not tested in Safari and Firefox.
 
 Not included: Word, Excel or PowerPoint to PDF, and PDF to PowerPoint.

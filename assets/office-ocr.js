@@ -1,6 +1,6 @@
 // Stage 1.53: reads scanned pages for PDF to Word and PDF to Excel with the local English OCR engine (no upload).
 // It also finds the lines of printed tables in the page picture.
-import { skewOf, takeTints, inkBoxes, atEdge, inkPictures, spaced, lookAt, styleLines } from './office-print.js?v=stage-1-53e';
+import { skewOf, takeTints, inkBoxes, atEdge, inkPictures, spaced, lookAt, styleLines } from './office-print.js?v=stage-1-53f';
 const vendorOcr = new URL('./vendor/ocr/', import.meta.url);
 function loadScript() {
   if (globalThis.Tesseract) return Promise.resolve();
@@ -107,16 +107,20 @@ export async function startOcr(signal, onLoad) {
   await loadScript();
   if (!globalThis.Tesseract || typeof WebAssembly === 'undefined') throw Error('This browser cannot read scanned pages.');
   const asset = name => new URL(name, vendorOcr).href;
+  let seenSoFar = null;
   const starting = Tesseract.createWorker('eng', Tesseract.OEM.LSTM_ONLY, {
     workerPath: asset('worker.min.js'), corePath: vendorOcr.href, langPath: vendorOcr.href.replace(/\/$/, ''),
-    legacyCore: false, legacyLang: false, workerBlobURL: false, cacheMethod: 'none'
+    legacyCore: false, legacyLang: false, logger: m => { if (m.status === 'recognizing text') seenSoFar?.(m.progress); }, workerBlobURL: false, cacheMethod: 'none'
   });
   let worker;
   try { worker = await limit(starting, 60000, signal, 'The scan reader did not start.'); }
   catch (error) { starting.then(w => w.terminate(), () => {}); throw error; }
   await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.AUTO, user_defined_dpi: '216', preserve_interword_spaces: '1' });
   return {
-    async read(page, wantPictures) {
+    /** `tell(share)` is called with 0 to 1 while the page is read. */
+    async read(page, wantPictures, tell = () => {}) {
+      let told = 0;
+      const reached = async share => { if (share > told + 0.02) { told = share; await tell(share); } };
       const unit = page.getViewport({ scale: 1 });
       const scale = Math.min(3.2, 2600 / Math.max(unit.width, unit.height), Math.sqrt(5_000_000 / (unit.width * unit.height)));
       const viewport = page.getViewport({ scale });
@@ -137,7 +141,10 @@ export async function startOcr(signal, onLoad) {
         // A page with a printed table is read as loose words, so no column of figures is skipped.
         const table = lines.h.length >= 3 && lines.v.length >= 2;
         await worker.setParameters({ tessedit_pageseg_mode: table ? Tesseract.PSM.SPARSE_TEXT : Tesseract.PSM.AUTO });
+        seenSoFar = share => { reached(share * 0.6).catch(() => {}); };
         const { data } = await limit(worker.recognize(canvas, { rotateAuto: false }, { blocks: true }), 150000, signal, 'Reading a scanned page took too long. Try fewer pages.');
+        seenSoFar = null;
+        await reached(0.6);
         let serial = 0;
         /** The words of one reading, in points. `back` turns the dots of a cut-out into dots of the page picture. */
         const wordsOf = (result, back, least = 25) => {
@@ -186,7 +193,9 @@ export async function startOcr(signal, onLoad) {
         };
         if (pieces.filter(p => p.sure > 80).length > 5) {
           // Unsure words get a second look.
-          for (const p of pieces.filter(p => p.sure < 87 && p.str.length > 1).slice(0, 40)) {
+          const unsure = pieces.filter(p => p.sure < 87 && p.str.length > 1).slice(0, 40);
+          for (const [k, p] of unsure.entries()) {
+            await reached(0.6 + 0.15 * k / unsure.length);
             const [better, ...rest] = await again(canvas, { x0: p.x0 - 1.5, x1: p.x1 + 1.5, y0: p.y - p.size * 1.05, y1: p.y + p.size * 0.4 }, Tesseract.PSM.SINGLE_WORD, 1.7);
             if (better && !rest.length && better.sure > p.sure + 4 && Math.abs(better.str.length - p.str.length) < 3) { p.str = better.str; p.sure = better.sure; p.trust = Math.max(p.trust, better.sure); }
           }
@@ -197,7 +206,8 @@ export async function startOcr(signal, onLoad) {
           lc.drawImage(canvas, 0, 0); lc.fillStyle = '#fff';
           for (const p of pieces) lc.fillRect((p.x0 - 0.8) * scale, (p.y - p.size * 0.9) * scale, (p.x1 - p.x0 + 1.6) * scale, p.size * 1.2 * scale);
           const spots = inkBoxes(left, scale, [], [Math.max(3, usual * 0.55), 0.5]).filter(b => b.ink > 1.5 && b.y1 - b.y0 > usual * 0.4 && b.y1 - b.y0 < usual * 2.2 && !atEdge(b, unit.width, unit.height)).sort((a, b) => a.y0 - b.y0).slice(0, 70);
-          for (const b of spots) {
+          for (const [k, b] of spots.entries()) {
+            await reached(0.75 + 0.2 * k / spots.length);
             const small = b.x1 - b.x0 < usual * 1.4;
             let good;
             for (const more of small ? [1.7] : [1.7, 1.2, 2.4]) {

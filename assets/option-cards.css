@@ -184,3 +184,14 @@
 .oc-first-wide>.oc-group:first-child,.oc-layout-pair>.oc-order{grid-column:1 / -1}
 .oc-first-wide>.oc-group:first-child .oc-list{max-width:420px}
 .oc-fit .oc-name{font-size:13px}
+
+/* PDF to Word and PDF to Excel */
+.oc-layout-office{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 250px}
+.oc-layout-office>.oc-summary{grid-column:3;grid-row:1 / span 2}
+.oc-layout-excel>.oc-summary{grid-row:1 / span 3}
+.oc-office .oc-icon svg{display:block}
+.oc-file-tag{display:grid;place-items:center;min-width:44px;height:30px;padding:0 7px;border:1.5px solid currentColor;border-radius:6px;font:800 12px/1 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.03em}
+@media (max-width:1100px){.oc-layout-office{grid-template-columns:1fr 1fr}.oc-layout-office>.oc-summary{grid-column:1 / -1;grid-row:auto}}
+@media (max-width:640px){.oc-layout-office{grid-template-columns:1fr}}
+.oc-office .oc-card{position:relative}
+.oc-office .oc-badge{position:absolute;left:8px;top:8px;margin:0}

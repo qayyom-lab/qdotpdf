@@ -154,7 +154,8 @@ export async function inkPictures(clean, original, scale, words, width, height) 
           if (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) < 34) data[i] = data[i + 1] = data[i + 2] = 255;
         }
       }
-      for (let i = 0; i < data.length; i += 4) if (data[i] > 234 && data[i + 1] > 234 && data[i + 2] > 234) data[i + 3] = 0; // the paper is see-through, so words and colours behind it show
+      for (let i = 0; i < data.length; i += 4) if (data[i] > 234 && data[i + 1] > 234 && data[i + 2] > 234) { data[i] = data[i + 1] = data[i + 2] = 255; data[i + 3] = 1; } // almost clear, not fully: fully clear dots turn black and leave a dark edge
+      // the paper is see-through, so words and colours behind it show
       c.putImageData(image, 0, 0);
     }
     const box = { x0: x / scale, y0: y / scale, x1: (x + cut.width) / scale, y1: (y + cut.height) / scale };

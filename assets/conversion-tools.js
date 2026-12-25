@@ -55,14 +55,14 @@ const formContent = () => {
     note('This extracts selectable text. Scanned pages without a text layer require OCR, which is not included.')];
   const scans = () => pf('Scanned pages', select('scans', [['read', 'Read them (English)'], ['skip', 'Skip them']], 'read'), 'Only used for pages that are pictures. About 10 to 20 seconds a page.');
   const pages = () => pf('Pages', input('range', { type: 'text', placeholder: 'All pages, or e.g. 1-3, 5' }), 'Leave empty to convert every page.');
-  if (kind === 'word') return [row(pages(), pf('Result', select('look', [['edit', 'Easy to edit'], ['exact', 'Exact look']], 'edit'), 'Easy to edit: normal paragraphs and tables. Exact look: every line stays where it is in the PDF, in text boxes. Good for forms and designs with small changes.'), pf('Pictures', select('pictures', [['yes', 'Keep pictures and logos'], ['no', 'Text and tables only']], 'yes')), scans()),
-    note('Best for simple documents such as letters, reports, contracts and invoices. For forms and busy designs, choose “Exact look”.')];
-  if (kind === 'excel') return [row(pages(), pf('Save as', select('format', [['xlsx', 'Excel (.xlsx)'], ['csv', 'CSV (.csv)']], 'xlsx')),
-    pf('What to take', select('content', [['tables', 'Tables only'], ['all', 'Everything on the page']], 'tables')),
-    pf('Pictures', select('pictures', [['yes', 'Keep pictures and logos'], ['no', 'Leave them out']], 'yes'), 'A CSV file cannot hold pictures.'),
-    pf('Sheets', select('sheets', [['join', 'Join long lists'], ['pages', 'One sheet per page'], ['single', 'All on one sheet']], 'join'), 'A list that runs over several pages becomes one sheet. A CSV file is always one sheet.'),
-    pf('Dates like 05/06/2026', select('dates', [['auto', 'Find out from the PDF'], ['dmy', 'Day first'], ['mdy', 'Month first'], ['text', 'Keep as text']], 'auto'), 'Real dates can be sorted and counted in Excel.'), scans()),
-    note('Best for clear tables such as invoices, price lists and bank statements. Check the totals before you rely on the figures.')];
+  // The visual cards for these settings are in option-cards.js.
+  if (kind === 'word') return [row(pages(), pf('Result', select('look', [['exact', 'Exact look'], ['edit', 'Easy to edit']], 'exact')), pf('Pictures', select('pictures', [['yes', 'Keep pictures and logos'], ['no', 'Text and tables only']], 'yes')), scans()),
+    note('Exact look keeps every line where it is in the PDF, in text boxes. Easy to edit makes normal paragraphs and tables, best for letters and reports you want to rewrite.')];
+  if (kind === 'excel') return [row(pages(), pf('What you get', select('content', [['same', 'Same as the PDF'], ['tables', 'Tables only']], 'same')),
+    pf('Save as', select('format', [['xlsx', 'Excel (.xlsx)'], ['csv', 'CSV (.csv)']], 'xlsx')),
+    pf('Sheets', select('sheets', [['join', 'Join long lists'], ['pages', 'One sheet per page'], ['single', 'All on one sheet']], 'join')),
+    pf('Pictures', select('pictures', [['yes', 'Keep pictures and logos'], ['no', 'Leave them out']], 'yes')), scans()),
+    note('Same as the PDF keeps the columns, fonts, colours and borders of the page. Tables only gives clean rows for sorting and sums. Check the totals before you rely on the figures.')];
   if (kind === 'textpdf') return [pf('Text', fields.text = h('textarea', { id: 'f-text', rows: 10, placeholder: 'Type or paste text here…', 'aria-label': 'Text to convert' }), 'You can also choose a .txt file above. Western Latin characters are supported.'),
     row(pf('Page size', select('size', [['a4', 'A4'], ['letter', 'US Letter']], 'a4')), pf('Font size (pt)', input('fontSize', { type: 'number', min: 6, max: 48, value: 12 })), pf('Margins (mm)', input('margin', { type: 'number', min: 5, max: 50, value: 20 })))];
   if (kind === 'crop') return [row(pf('Crop setup', select('cropMode', [['shared', 'Same crop on all pages'], ['individual', 'Set crop page by page']], 'shared'))),
@@ -481,21 +481,22 @@ async function process(PDFLib, bytes, setProgress, job) {
   if (kind === 'word' || kind === 'excel') {
     const selected = [...pageRange(fields.range.value, state.pageCount)].sort((a, b) => a - b);
     if (!selected.length) throw Error('Choose at least one page to convert.');
-    const [{ readDocument }, files] = await Promise.all([import('./office-reader.js?v=stage-1-53e'), import('./office-files.js?v=stage-1-53e')]);
-    const word = kind === 'word', pdf = await viewPdf(bytes);
+    const [{ readDocument }, files, views] = await Promise.all([import('./office-reader.js?v=stage-1-53f'), import('./office-files.js?v=stage-1-53f'), import('./office-view.js?v=stage-1-53f')]);
+    const word = kind === 'word', csv = !word && fields.format.value === 'csv', same = !word && !csv && fields.content.value === 'same', pdf = await viewPdf(bytes);
     let doc, source;
     try {
       doc = await readDocument(pdf, selected, {
-        ocr: fields.scans.value === 'read', pictures: fields.pictures.value === 'yes' && (word || fields.format.value !== 'csv' && 'copy'), running: word, exact: word && fields.look.value === 'exact', signal: job?.signal,
+        ocr: fields.scans.value === 'read', pictures: fields.pictures.value === 'yes' && (word || same || !csv && 'copy'), running: word, exact: word && fields.look.value === 'exact', signal: job?.signal,
         source: () => source ||= PDFLib.PDFDocument.load(bytes, { updateMetadata: false }),
         step: (done, total, label) => step(label, done, total)
       });
     } finally { await pdf.destroy(); }
-    await step(word ? 'Writing the Word document…' : 'Writing the spreadsheet…');
+    await step(word ? 'Writing the Word document…' : 'Writing the spreadsheet…', selected.length, selected.length);
+    views.clearViews();
     const skipped = doc.pages.filter(p => p.unread).map(p => p.number), scanned = doc.pages.filter(p => p.scanned && !p.unread).map(p => p.number);
     const list = numbers => (numbers.length === 1 ? 'page ' : 'pages ') + rangeText(new Set(numbers));
     const notes = [];
-    if (scanned.length) notes.push('Read from a picture: ' + list(scanned) + '. Please compare names and figures with the PDF.');
+    if (scanned.length) notes.push('Read from a picture: ' + list(scanned) + '. Please compare names and figures with the PDF.' + (fields.pictures.value === 'yes' && !csv && doc.pages.some(p => scanned.includes(p.number) && p.shots?.length) ? ' What could not be read as text, such as handwriting, stamps or Arabic, stays in its place as a picture.' : ''));
     const garbled = skipped.filter(n => doc.pages.find(p => p.number === n).blocks.some(b => b.type !== 'image'));
     if (garbled.length) notes.push('Some letters on ' + list(garbled) + ' are not stored properly in this PDF. Go back and choose “Read them” to read the page as a picture.');
     else if (skipped.length) notes.push('No text found on ' + list(skipped) + (fields.scans.value === 'skip' ? '. To read scans, go back and choose “Read them”.' : '.'));
@@ -505,19 +506,18 @@ async function process(PDFLib, bytes, setProgress, job) {
     if (word) {
       const blob = await files.makeWord(doc, baseName(state.primary));
       notes.push((fields.look.value === 'exact' ? 'Open it in Word or LibreOffice; the text stands in text boxes.' : 'Open it in Word, Google Docs or LibreOffice to edit.') + ' Fonts you don’t have are replaced with similar ones.');
-      return { ...fileBlob(name + '.docx', blob), notes, quick: files.quickLook(doc), count: ['Pages', doc.pages.length] };
+      return { ...fileBlob(name + '.docx', blob), notes, figures: views.viewStrip(views.pageViews(doc)), count: ['Pages', doc.pages.length] };
     }
-    const csv = fields.format.value === 'csv', single = csv || fields.sheets.value === 'single';
-    const options = { single, join: fields.sheets.value === 'join', dates: fields.dates.value };
-    let everything = fields.content.value === 'all', made = files.makeSheets(doc, { ...options, everything });
-    if (!everything && !made.tables) {
-      made = files.makeSheets(doc, { ...options, everything: true });
-      notes.unshift('No clear table was found, so all the text was taken instead.');
+    const options = { single: csv || fields.sheets.value === 'single', join: fields.sheets.value === 'join' };
+    let made = files.makeSheets(doc, same ? { ...options, same } : options);
+    if (!same && !made.tables) {
+      made = files.makeSheets(doc, csv ? { ...options, everything: true } : { ...options, same: true });
+      notes.unshift('No clear table was found, so everything on the page was taken instead.');
     }
     const blob = csv ? files.makeCsv(made.sheets) : await files.makeExcel(made.sheets, baseName(state.primary));
-    if (fields.dates.value === 'auto' && made.dates === 'unsure') notes.push('Dates such as 05/06/2026 were kept as text, because this PDF does not show if the day or the month comes first. Choose “Day first” or “Month first” to get real dates.');
+    if (made.dates === 'unsure') notes.push('Dates such as 05/06/2026 are written as text, because this PDF does not show if the day or the month comes first.');
     notes.push('Check the totals before you rely on the figures.');
-    return { ...fileBlob(name + (csv ? '.csv' : '.xlsx'), blob), notes, quick: files.quickSheets(made.sheets), count: made.tables ? ['Tables', made.tables] : ['Sheets', made.sheets.length] };
+    return { ...fileBlob(name + (csv ? '.csv' : '.xlsx'), blob), notes, ...(made.sheets[0]?.exact ? { figures: views.viewStrip(views.sheetViews(made.sheets)) } : { quick: files.quickSheets(made.sheets) }), count: made.tables ? ['Tables', made.tables] : ['Sheets', made.sheets.length] };
   }
   if (kind === 'text') {
     const selected = pageRange(fields.range.value, state.pageCount);
@@ -1076,7 +1076,7 @@ options.onsubmit = async event => {
     const url = outputUrl = URL.createObjectURL(result.blob), ext = result.name.split('.').pop();
     resultUrls.forEach(URL.revokeObjectURL); resultUrls = [];
     const images = (ext === 'zip' || /^(jpg|png|webp)$/.test(ext)) && result.thumbs?.length;
-    const preview = result.quick ? h('div', { class: 'office-look', tabindex: 0, role: 'region', 'aria-label': 'Quick look at the result' }, result.quick) : ext === 'pdf' ? h('div', { class: 'finish-preview-strip' })
+    const preview = result.quick ? h('div', { class: 'office-look', tabindex: 0, role: 'region', 'aria-label': 'Quick look at the result' }, result.quick) : result.figures ? h('div', { class: 'finish-preview-strip office-strip' + (result.figures.length < 3 ? ' office-few' : ''), tabindex: 0 }, ...result.figures) : ext === 'pdf' ? h('div', { class: 'finish-preview-strip' })
       : images ? h('div', { class: 'finish-preview-strip conversion-strip conversion-image-results', tabindex: 0, 'aria-label': 'Scroll horizontally to preview converted images' })
       : document.createTextNode('');
     if (images) {
@@ -1085,13 +1085,14 @@ options.onsubmit = async event => {
         preview.append(h('figure', { class: 'conversion-card' }, h('div', { class: 'conversion-thumb-button' }, h('img', { alt: '', src: thumbUrl, loading: 'lazy' })), h('figcaption', { text: 'Page ' + entry.page })));
       }
     }
-    const previewZoom = preview.nodeType === 1 && !result.quick ? resultThumbnailZoom(preview, { initial: ext === 'pdf' ? 170 : 112 }) : null;
+    const previewZoom = preview.nodeType === 1 && !result.quick && !result.figures ? resultThumbnailZoom(preview, { initial: ext === 'pdf' ? 170 : 112 }) : null;
     if (previewZoom && ext === 'pdf') previewZoom.hidden = true;
     const previewInfo = h('p', { class: 'finish-preview-info', text: result.notes ? result.notes.join(' ') : ext === 'pdf' ? 'Preparing page previews…' : ext === 'zip' ? 'The ZIP contains one image for each selected page.' : images ? 'One image, made from page ' + result.thumbs[0].page + '.' : 'Extracted text is ready to download.' });
     donePreviewObserver?.disconnect();
     donePreviewObserver = undefined;
     if (doneOutputPdf) { await doneOutputPdf.destroy(); doneOutputPdf = null; }
     if (result.count) { previewInfo.classList.add('office-notes'); previewInfo.dataset.count = result.count.join('|'); }
+    done.qdotSource = kind === 'word' || kind === 'excel' ? state.primary : null; // the finish page can go on with the original PDF
     done.replaceChildren(h('div', { class: 'tick', text: '✓' }), h('h2', { text: config.ready + '!' }), h('p', { class: 'finish-size', text: sizeText(result.blob.size) }), previewInfo, ...(previewZoom ? [previewZoom] : []), preview,
       h('div', { class: 'finish-downloads' }, h('a', { class: 'download', href: url, download: result.name, text: 'Download ' + ext.toUpperCase() })),
       h('p', { class: 'done-note', text: 'Your original file was not changed. Processing happened on this device; nothing was uploaded.' }),

@@ -625,11 +625,11 @@
   }
 
   // PDF to JPG/PNG/WebP: "Pages" group with All pages / Choose pages, and a summary
-  function imagePages(form, qualityGroup) {
+  function imagePages(form, qualityGroup, { step = 2, title = 'Your images', layoutClass = 'oc-layout-img', after = [], describe } = {}) {
     const range = fieldOf('range');
     if (!range) return;
     const fmt = kind.toUpperCase();
-    const g = group(2, 'Pages', 'oc-pages');
+    const g = group(step, 'Pages', 'oc-pages');
     const name = 'oc-pages-' + (++uid), wrap = el('div', 'oc-cards');
     const allCard = el('label', 'oc-card'), allR = el('input', 'oc-radio'); allR.type = 'radio'; allR.name = name;
     const allIc = el('span', 'oc-icon'); allIc.innerHTML = '<svg viewBox="0 0 30 20" width="30" height="20" aria-hidden="true" fill="currentColor"><rect x="2" y="3" width="11" height="14" rx="1.5"/><rect x="16" y="3" width="11" height="14" rx="1.5"/></svg>';
@@ -643,9 +643,9 @@
     chR.addEventListener('change', () => { if (chR.checked) { choosing = true; render(); box.focus(); } });
     box.addEventListener('focus', () => { if (!choosing) { choosing = true; render(); } });
     box.addEventListener('input', () => { choosing = true; range.value = box.value; fire(range); });
-    const { box: sum, line } = summary(form, 'Your images');
-    const layout = el('div', 'oc-layout oc-layout-img');
-    layout.append(qualityGroup, g, sum);
+    const { box: sum, line } = summary(form, title);
+    const layout = el('div', 'oc-layout ' + layoutClass);
+    layout.append(...[qualityGroup].flat(), g, ...after, sum);
     const oldRow = form.querySelector(':scope > .frow');
     if (oldRow) { oldRow.hidden = true; oldRow.classList.add('oc-old'); }
     form.prepend(layout); form.classList.add('oc-form');
@@ -657,7 +657,7 @@
       allCard.classList.toggle('on', !chooseOn); chooseCard.classList.toggle('on', chooseOn);
       if (document.activeElement !== box) box.value = v === 'none' ? '' : v;
       const n = count();
-      const text = !document.querySelector('.conversion-grid') ? fmt + ' images' : n === 0 ? 'Choose at least one page' : n === 1 ? '1 ' + fmt + ' image' : n + ' ' + fmt + ' images in one ZIP';
+      const text = describe ? describe(n) : !document.querySelector('.conversion-grid') ? fmt + ' images' : n === 0 ? 'Choose at least one page' : n === 1 ? '1 ' + fmt + ' image' : n + ' ' + fmt + ' images in one ZIP';
       if (line.textContent !== text) line.textContent = text;
     }
     watchValue(range, render);
@@ -668,9 +668,65 @@
       pending = true; requestAnimationFrame(() => { pending = false; render(); });
     }).observe(document.getElementById('finish'), { childList: true, subtree: true });
     render();
+    return render;
+  }
+
+  // ---------- PDF to Word and PDF to Excel ----------
+  const art = inner => '<svg viewBox="0 0 34 40" width="34" height="40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="30" height="36" rx="2.5"/>' + inner + '</svg>';
+  const ART = {
+    exact: art('<rect x="6" y="6" width="9" height="7" rx="1" class="oc-cell" stroke="none"/><path d="M19 8h9M19 12h6"/><path d="M6 18h22v14H6zM6 23h22M13 18v14M21 18v14"/>'),
+    edit: art('<path d="M7 9h20M7 14h20M7 19h13"/><path d="M14 31l1-4 9-9 3 3-9 9z" class="oc-cell" stroke-linejoin="round"/>'),
+    tables: art('<rect x="6" y="9" width="22" height="5" class="oc-cell" stroke="none"/><path d="M6 9h22v22H6zM6 14.500h22M6 20h22M6 25.500h22M13 9v22M21 9v22"/>'),
+    picture: art('<rect x="6" y="6" width="22" height="15" rx="1.5"/><circle cx="12" cy="11" r="2" class="oc-cell" stroke="none"/><path d="M7 20l6-5 4 3 4-4 6 6M7 27h20M7 32h14"/>'),
+    words: art('<path d="M7 9h20M7 14h20M7 19h20M7 24h20M7 29h13"/>'),
+    read: art('<path d="M7 13V8h5M22 8h5v5M27 27v5h-5M12 32H7v-5"/><path d="M11 17h12M11 21h12M11 25h8"/>'),
+    skip: art('<path d="M7 13V8h5M22 8h5v5M27 27v5h-5M12 32H7v-5"/><path d="M12 15l10 10M22 15L12 25"/>'),
+    join: art('<rect x="6" y="6" width="22" height="4" class="oc-cell" stroke="none"/><path d="M6 14h22M6 18h22M6 22h22M6 26h22M6 30h22M6 34h22" />'),
+    each: '<svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 7V4h25v24h-4"/><rect x="4" y="9" width="25" height="27" rx="2"/><path d="M4 17h25M4 25h25M13 9v27"/></svg>',
+    single: art('<path d="M2 14h30M2 26h30M13 2v36"/>'),
+    tag: text => '<i class="oc-file-tag">' + text + '</i>'
+  };
+  function office(form) {
+    const word = kind === 'word', pictures = fieldOf('pictures'), scans = fieldOf('scans'), content = fieldOf(word ? 'look' : 'content'), format = fieldOf('format'), sheets = fieldOf('sheets');
+    if (!pictures || !scans || !content) return;
+    [content, pictures, scans, format, sheets].filter(Boolean).forEach(restore);
+    let step = 0;
+    const cards = (title, control, options) => { const g = group(++step, title, 'oc-office'); g.append(radios(control, options).node); return g; };
+    const first = [cards(word ? 'Result' : 'What you get', content, word ? [
+      { value: 'exact', label: 'Exact look', sub: 'every line where it is in the PDF', icon: ART.exact },
+      { value: 'edit', label: 'Easy to edit', sub: 'normal paragraphs and tables', icon: ART.edit }
+    ] : [
+      { value: 'same', label: 'Same as the PDF', sub: 'its columns, fonts and colours', icon: ART.exact },
+      { value: 'tables', label: 'Tables only', sub: 'clean rows to sort and add up', icon: ART.tables }
+    ])];
+    first[0].querySelector('.oc-name').append(el('span', 'oc-badge', 'Best match'));
+    const after = [];
+    if (!word) first.push(cards('Save as', format, [{ value: 'xlsx', label: 'Excel', sub: 'colours and pictures', icon: ART.tag('XLSX') }, { value: 'csv', label: 'CSV', sub: 'plain data, one list', icon: ART.tag('CSV') }]));
+    step++;
+    const place = step;
+    if (!word) after.push(cards('Sheets', sheets, [{ value: 'join', label: 'Join long lists', sub: 'one list, one sheet', icon: ART.join }, { value: 'pages', label: 'Sheet per page', sub: 'page 1 is sheet 1', icon: ART.each }, { value: 'single', label: 'One sheet', sub: 'all pages together', icon: ART.single }]));
+    after.push(cards('Pictures', pictures, [{ value: 'yes', label: 'Keep', sub: 'pictures and logos', icon: ART.picture }, { value: 'no', label: 'Leave out', sub: word ? 'text and tables only' : 'words and figures only', icon: ART.words }]));
+    after.push(cards('Scanned pages', scans, [{ value: 'read', label: 'Read them', sub: 'English, 5 to 20 seconds a page', icon: ART.read }, { value: 'skip', label: 'Skip them', sub: 'faster', icon: ART.skip }]));
+    const chosen = control => control.options[control.selectedIndex]?.text || '';
+    const render = imagePages(form, first, { step: place, title: word ? 'Your Word document' : 'Your spreadsheet', layoutClass: 'oc-layout-office' + (word ? '' : ' oc-layout-excel'), after, describe: n => {
+      const csv = format?.value === 'csv', all = document.querySelector('.conversion-grid');
+      return [all ? n ? pagesText(n) : 'Choose at least one page' : '', word ? chosen(content) : csv ? 'CSV' : chosen(content), !csv && pictures.value === 'yes' ? 'with pictures' : 'no pictures'].filter(Boolean).join(' · ');
+    } });
+    const fit = () => { // a CSV file is one plain list: no pictures, no sheets
+      if (!word) for (const g of after.slice(0, 2)) { const off = format.value === 'csv'; g.classList.toggle('oc-disabled', off); g.querySelectorAll('input').forEach(i => { i.disabled = off; }); }
+      if (!word) { const off = format.value === 'csv'; first[0].classList.toggle('oc-disabled', off); first[0].querySelectorAll('input').forEach(i => { i.disabled = off; }); }
+      render?.();
+    };
+    for (const control of [content, pictures, format].filter(Boolean)) watchValue(control, fit);
+    fit();
   }
 
   function start() {
+    if (kind === 'word' || kind === 'excel') {
+      const form = document.querySelector('#finish form.finish-form');
+      if (!form || !fieldOf('scans') || !form.querySelector(':scope > .bar')) return false;
+      office(form); return true;
+    }
     if (kind === 'images') {
       const form = document.querySelector('#finish form.finish-form');
       if (!form || !document.getElementById('f-size')) return false;
