@@ -4,7 +4,7 @@ import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-51b
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fontNameFor } from './font-catalog.js?v=stage-1-51b';
 import { hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
 import { sendToSplit } from './split-handoff.js?v=stage-1-52';
-import { moreTools, sendToTool } from './continue-handoff.js?v=stage-1-52';
+import { moreTools, sendToTool } from './continue-handoff.js?v=stage-1-53';
 import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-49';
 import { createRulers } from './edit-rulers.js?v=stage-1-47b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';

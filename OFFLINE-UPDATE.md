@@ -1,15 +1,15 @@
-# QdotPDF Stage 1.52 (23 Dec 2026), test copy, not published
+# QdotPDF Stage 1.53 (25 Dec 2026), test copy, not published
 
-Fixes for Safari, iPhone and older browsers. To test: double-click Start-QdotPDF.cmd in this folder.
+Two new tools: PDF to Word and PDF to Excel. To test: double-click Start-QdotPDF.cmd in this folder.
 
-- Create PDF: Arabic and English on the same line no longer print on top of each other when the PDF is made in Safari.
-- PDF to WebP: Safari now gives real WebP pictures. Before, they were PNG pictures with a .webp name.
-- Safari Private Browsing: a file chosen on the homepage, "Continue with this PDF" and the new Fill PDF Forms screen now receive the file.
-- Older browsers: PDFs now open in Safari before 17.4 and Firefox before 121.
-- Protect PDF: the page no longer slides sideways on a phone.
-- iPhone: tapping the option boxes should no longer zoom the page (needs a check on a real iPhone).
-- iPhone and Mac: dragging objects should no longer select text (needs a check on a real device).
-- The extension link is hidden in Safari, Firefox and iPhone browsers, which can't use it. Chrome and Edge still show it.
-- Create PDF: typing above a table at the top of the page keeps the letters in order (all browsers).
+- PDF to Word: makes an editable .docx with text styles, lists, tables, pictures, two-column pages and repeated headers and footers.
+- PDF to Excel: takes the tables out as Excel (.xlsx) or CSV, one sheet per page or all on one sheet. Amounts become real numbers.
+- Both read scanned pages in English on the device. Choose "Skip them" to turn that off.
+- Both show a quick look of the result, with a note on what to check, before the download.
+- Homepage: both tools in the Convert column, 37 tools, new answer to "Can I convert PDF to Word or Excel?", search finds them by word, docx, excel, csv and bank statement.
+- Both tools are also in the drop-a-file pop-up and in "Continue with this PDF".
+- About, the no-limits page and the iLovePDF and Sejda comparison pages now say what is and is not converted. Sitemap has the two new pages.
 
-Not included: Arabic OCR.
+Known limits: complex designs need tidying in Word. Arabic text can have single letters wrong and scanned Arabic is not read. Logos in scans are not kept. Slanted watermarks are left out. dd/mm/yyyy dates stay as text in Excel.
+
+Not included: Word, Excel or PowerPoint to PDF, and PDF to PowerPoint.

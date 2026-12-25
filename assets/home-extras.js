@@ -67,7 +67,7 @@
   }
 
   /* ---------- Drop a file anywhere on the homepage ---------- */
-  const PDF_TOOLS = ['edit-pdf.html', 'compress-pdf.html', 'sign-pdf.html', 'split-pdf.html', 'organize-pdf.html', 'rotate-pdf.html', 'protect-pdf.html', 'pdf-to-jpg.html'];
+  const PDF_TOOLS = ['edit-pdf.html', 'compress-pdf.html', 'sign-pdf.html', 'split-pdf.html', 'organize-pdf.html', 'rotate-pdf.html', 'protect-pdf.html', 'pdf-to-jpg.html', 'pdf-to-word.html', 'pdf-to-excel.html'];
   const IMG_TOOLS = ['images-to-pdf.html', 'jpg-to-pdf.html', 'png-to-pdf.html', 'webp-to-pdf.html'];
   const isPdf = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
   const isImg = (f) => /^image\/(jpeg|png|webp)$/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name);

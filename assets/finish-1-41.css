@@ -209,3 +209,14 @@ body.f141-busy .stage-progress{display:none!important}
 :is(#print-sources .pdf-print-thumb-image,#sheet-thumbnails .pages-per-sheet-media,.conversion-thumb-panel .conversion-thumb-button){width:auto!important;aspect-ratio:auto!important;height:var(--th)!important;min-width:calc(var(--th) * .7)}
 :is(#print-sources .pdf-print-thumb-image,#sheet-thumbnails .pages-per-sheet-media,.conversion-thumb-panel .conversion-thumb-button) :is(canvas,img){height:var(--th)!important;width:auto!important;max-width:none!important;max-height:none!important}
 .conversion-thumb-panel .conversion-card :is(.conversion-caption,.conversion-checkbox){width:0;min-width:100%;box-sizing:border-box}
+
+/* Stage 1.53: quick look at a Word or Excel result */
+.f141 .f141-preview .finish-preview-info.office-notes{display:block!important;margin:0 0 12px;padding:10px 14px;border-radius:10px;background:var(--surface-2,#eef6f5);color:var(--ink,#102b3d);font-size:13.5px;line-height:1.5;text-align:left;max-width:none}
+.office-look{flex:1;min-height:240px;max-height:620px;overflow:auto;padding:18px 20px;border:1px solid var(--line,#dce7e5);border-radius:14px;background:var(--surface,#fff);color:var(--ink,#102b3d);font-size:13.5px;line-height:1.5;text-align:left}
+.office-look p{margin:0 0 8px;max-width:none;white-space:pre-wrap;color:inherit}
+.office-look h3{margin:0 0 8px;font-size:13px;color:var(--ink-2,#51636f)}
+.office-look table{border-collapse:collapse;margin:0 0 16px;font-size:12.5px}
+.office-look td{border:1px solid var(--line,#dce7e5);padding:4px 8px;vertical-align:top;white-space:pre-wrap}
+.office-look td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.office-look img{display:block;max-width:min(100%,320px);max-height:200px;margin:0 0 10px;background:#fff}
+@media (max-width:600px){.office-look{max-height:60vh;padding:14px}}

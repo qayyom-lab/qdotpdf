@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://qdotpdf.com/</loc><lastmod>2026-12-21</lastmod></url>
+  <url><loc>https://qdotpdf.com/</loc><lastmod>2026-12-25</lastmod></url>
   <url><loc>https://qdotpdf.com/add-blank-page-to-pdf.html</loc><lastmod>2026-12-21</lastmod></url>
   <url><loc>https://qdotpdf.com/add-page-numbers-to-pdf.html</loc><lastmod>2026-12-21</lastmod></url>
   <url><loc>https://qdotpdf.com/booklet-pdf.html</loc><lastmod>2026-12-21</lastmod></url>
@@ -20,6 +20,8 @@
   <url><loc>https://qdotpdf.com/ocr-pdf.html</loc><lastmod>2026-12-21</lastmod></url>
   <url><loc>https://qdotpdf.com/organize-pdf.html</loc><lastmod>2026-12-21</lastmod></url>
   <url><loc>https://qdotpdf.com/pdf-metadata.html</loc><lastmod>2026-12-21</lastmod></url>
+  <url><loc>https://qdotpdf.com/pdf-to-excel.html</loc><lastmod>2026-12-25</lastmod></url>
+  <url><loc>https://qdotpdf.com/pdf-to-word.html</loc><lastmod>2026-12-25</lastmod></url>
   <url><loc>https://qdotpdf.com/pdf-to-jpg.html</loc><lastmod>2026-12-21</lastmod></url>
   <url><loc>https://qdotpdf.com/pdf-to-png.html</loc><lastmod>2026-12-21</lastmod></url>
   <url><loc>https://qdotpdf.com/pdf-to-text.html</loc><lastmod>2026-12-21</lastmod></url>
@@ -45,10 +47,10 @@
   <url><loc>https://qdotpdf.com/sign-pdf-without-uploading.html</loc><lastmod>2026-12-21</lastmod></url>
   <url><loc>https://qdotpdf.com/redact-bank-statement-pdf.html</loc><lastmod>2026-12-21</lastmod></url>
   <url><loc>https://qdotpdf.com/are-online-pdf-tools-safe.html</loc><lastmod>2026-12-21</lastmod></url>
-  <url><loc>https://qdotpdf.com/free-pdf-tools-no-limits.html</loc><lastmod>2026-12-21</lastmod></url>
-  <url><loc>https://qdotpdf.com/qdotpdf-vs-ilovepdf.html</loc><lastmod>2026-12-21</lastmod></url>
-  <url><loc>https://qdotpdf.com/qdotpdf-vs-sejda.html</loc><lastmod>2026-12-21</lastmod></url>
-  <url><loc>https://qdotpdf.com/about.html</loc><lastmod>2026-12-21</lastmod></url>
+  <url><loc>https://qdotpdf.com/free-pdf-tools-no-limits.html</loc><lastmod>2026-12-25</lastmod></url>
+  <url><loc>https://qdotpdf.com/qdotpdf-vs-ilovepdf.html</loc><lastmod>2026-12-25</lastmod></url>
+  <url><loc>https://qdotpdf.com/qdotpdf-vs-sejda.html</loc><lastmod>2026-12-25</lastmod></url>
+  <url><loc>https://qdotpdf.com/about.html</loc><lastmod>2026-12-25</lastmod></url>
   <url><loc>https://qdotpdf.com/privacy.html</loc><lastmod>2026-12-21</lastmod></url>
   <url><loc>https://qdotpdf.com/terms.html</loc><lastmod>2026-12-21</lastmod></url>
   <url><loc>https://qdotpdf.com/contact.html</loc><lastmod>2026-12-23</lastmod></url>

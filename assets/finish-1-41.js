@@ -40,7 +40,7 @@
       ['grayscale-pdf.html', 'Grayscale PDF'], ['multiple-pages-per-sheet.html', 'Pages per sheet'], ['booklet-pdf.html', 'Booklet PDF']]],
     ['Edit & sign', [['edit-pdf.html', 'Edit PDF'], ['sign-pdf.html', 'Sign PDF'], ['fill-pdf-forms.html', 'Fill PDF forms'], ['flatten-pdf.html', 'Flatten PDF'],
       ['add-page-numbers-to-pdf.html', 'Add page numbers'], ['watermark-pdf.html', 'Watermark PDF']]],
-    ['Convert', [['pdf-to-jpg.html', 'PDF to JPG'], ['pdf-to-png.html', 'PDF to PNG'], ['pdf-to-webp.html', 'PDF to WebP'], ['pdf-to-text.html', 'PDF to text']]],
+    ['Convert', [['pdf-to-word.html', 'PDF to Word'], ['pdf-to-excel.html', 'PDF to Excel'], ['pdf-to-jpg.html', 'PDF to JPG'], ['pdf-to-png.html', 'PDF to PNG'], ['pdf-to-webp.html', 'PDF to WebP'], ['pdf-to-text.html', 'PDF to text']]],
     ['Security', [['protect-pdf.html', 'Protect PDF'], ['unlock-pdf.html', 'Unlock PDF'], ['redact-pdf.html', 'Redact PDF'], ['pdf-metadata.html', 'PDF metadata']]]
   ];
   const handoff = async (target, link) => {
@@ -188,7 +188,7 @@
         continue;
       }
       if (n.tagName === 'BUTTON') { placeButton(v, n); continue; }
-      if (n.id === 'result-preview' || n.matches('.sp-results, .merge-result-strip, .preview-strip, .finish-preview-strip, .finish-preview-info, .preview-info, .qdot-result-zoom, .finish-size')) { v.preview.append(n); continue; }
+      if (n.id === 'result-preview' || n.matches('.sp-results, .merge-result-strip, .preview-strip, .finish-preview-strip, .finish-preview-info, .preview-info, .qdot-result-zoom, .finish-size, .office-look')) { v.preview.append(n); continue; }
       if (c.contains('next-tools')) { n.classList.add('f141-gone'); continue; }
       v.extras.append(n); // anything else stays visible, under the pages
     }
@@ -231,6 +231,9 @@
     const e = exts[0];
     if (e === 'pdf') return ['Done.', 'Your PDF is ready'];
     if (e === 'txt') return ['Done.', 'Your text file is ready'];
+    if (e === 'docx') return ['Done.', 'Your Word document is ready'];
+    if (e === 'xlsx') return ['Done.', 'Your Excel file is ready'];
+    if (e === 'csv') return ['Done.', 'Your CSV file is ready'];
     if (isImg(e)) return ['Done.', 'Your image is ready'];
     if (e === 'zip') return ['Done.', imagePage ? 'Your images are ready' : 'Your files are ready'];
     return null;
@@ -316,8 +319,9 @@
     const known = links.length > 0 && links.every((a) => sizes.get(a.getAttribute('href')));
     const txt = links.length === 1 && exts[0] === 'txt' ? texts.get(links[0].getAttribute('href')) : null;
     const words = txt != null ? (txt.match(/\S+/g) || []).length : null;
-    const countLabel = exts[0] === 'txt' && links.length === 1 ? 'Words' : isPdf ? 'Pages' : (exts.length && exts.every(isImg)) || imagePage ? 'Images' : 'Files';
-    const count = isPdf ? (pagesFromInfo || figures || counted || (sizes.get(links[0]?.getAttribute('href')) ? '—' : '…')) : countLabel === 'Images' ? (figures || links.length || '…') : countLabel === 'Words' ? (words == null ? '…' : words.toLocaleString('en')) : links.length;
+    const look = v.preview.querySelector('.office-look'), [ownLabel, ownCount] = (v.preview.querySelector('.office-notes')?.dataset.count || '').split('|');
+    const countLabel = ownLabel ? ownLabel : exts[0] === 'txt' && links.length === 1 ? 'Words' : isPdf ? 'Pages' : (exts.length && exts.every(isImg)) || imagePage ? 'Images' : 'Files';
+    const count = ownLabel ? ownCount : isPdf ? (pagesFromInfo || figures || counted || (sizes.get(links[0]?.getAttribute('href')) ? '—' : '…')) : countLabel === 'Images' ? (figures || links.length || '…') : countLabel === 'Words' ? (words == null ? '…' : words.toLocaleString('en')) : links.length;
     const saved = ((v.preview.querySelector('.finish-size')?.textContent || '').match(/([\d.]+)\s*%\s*smaller/i) || [])[1];
     const files = document.body.dataset.mode === 'merge' ? ((($('document-count')?.textContent || '').match(/(\d+)\s+files?/) || [])[1]) : null;
     const fourth = saved ? fact('Saved', Math.round(Number(saved)) + '%', 'extra')
@@ -344,11 +348,12 @@
       v.preview.append(box);
       v.gridText.innerHTML = '<b>Text preview</b> · the start of your file';
     }
-    if (!strip && txt == null && links.length && !v.preview.querySelector('.f141-nopreview')) {
+    if (look) v.gridText.innerHTML = '<b>Quick look</b> · the start of your file, not its exact layout';
+    if (!strip && !look && txt == null && links.length && !v.preview.querySelector('.f141-nopreview')) {
       v.preview.append(make('div', 'f141-nopreview', '<b>Ready to download</b><span>This tool does not draw a preview here. Open the downloaded copy to check every page before you share it.</span>'));
     }
-    if (strip || txt != null) v.preview.querySelector('.f141-nopreview')?.remove();
-    const hasTxt = !!v.preview.querySelector('.f141-txt, .f141-nopreview');
+    if (strip || look || txt != null) v.preview.querySelector('.f141-nopreview')?.remove();
+    const hasTxt = !!v.preview.querySelector('.f141-txt, .f141-nopreview, .office-look');
     setHidden(v.gridHead, !strip && !hasTxt);
     setHidden(v.zoom, !strip || !!list);
     setHidden(v.cont, !isPdf);
