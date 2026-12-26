@@ -771,7 +771,7 @@
     const bar = document.querySelector('.conversion-toolbar') || document.querySelector('#finish > .finish-file'), grid = document.querySelector('.conversion-grid');
     if (!bar) return;
     const card = el('div', 'os-file'), tile = el('span', 'os-tile'), names = el('span', 'os-names'), name = el('b'), facts = el('small');
-    tile.innerHTML = LINE.pages.replace('width="15" height="15"', 'width="20" height="20"'); tile.append(el('i', '', 'PDF'));
+    tile.innerHTML = '<img src="assets/brand/qdotpdf-file-pdf.png" alt="" width="39" height="46">'; // the file icon of the finish page
     names.append(name, facts); card.append(tile, names);
     const showFile = () => {
       const meta = bar.querySelector('.conversion-meta');
