@@ -1,6 +1,6 @@
 // Stage 1.53: reads scanned pages for PDF to Word and PDF to Excel with the local English OCR engine (no upload).
 // It also finds the lines of printed tables in the page picture.
-import { skewOf, takeTints, inkBoxes, atEdge, inkPictures, spaced, lookAt, styleLines } from './office-print.js?v=stage-1-54b';
+import { skewOf, takeTints, inkBoxes, atEdge, inkPictures, spaced, lookAt, styleLines } from './office-print.js?v=stage-1-54c';
 const vendorOcr = new URL('./vendor/ocr/', import.meta.url);
 function loadScript() {
   if (globalThis.Tesseract) return Promise.resolve();

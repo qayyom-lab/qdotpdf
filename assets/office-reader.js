@@ -4,8 +4,8 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51b';
 import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53j';
-import { startOcr } from './office-ocr.js?v=stage-1-54b';
-import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-54b';
+import { startOcr } from './office-ocr.js?v=stage-1-54c';
+import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-54c';
 
 const { OPS, Util } = pdfjs;
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g;
@@ -839,6 +839,7 @@ function finishParagraph(p) {
     }
     push(read.runs);
   });
+  if (p.tabs) rtl = false; // words with tabs between them are set from left to right, as they stand on the page
   if (p.strip && runs[0]) { runs[0].text = runs[0].text.replace(BULLET, ''); while (runs.length > 1 && !runs[0].text.trim() && !runs[0].tab) runs.shift(); if (runs[0].text) runs[0].text = runs[0].text.trimStart(); }
   const first = p.lines[0], rest = p.lines.slice(1);
   const left = rest.length ? median(rest.map(l => l.x0)) : first.x0;

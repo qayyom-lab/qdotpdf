@@ -1,8 +1,8 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { layoutSheets } from './office-grid.js?v=stage-1-54b';
-import { WIDTHS } from './office-fonts.js?v=stage-1-54b';
-import { NUMERIC } from './office-reader.js?v=stage-1-54b';
+import { layoutSheets } from './office-grid.js?v=stage-1-54c';
+import { WIDTHS } from './office-fonts.js?v=stage-1-54c';
+import { NUMERIC } from './office-reader.js?v=stage-1-54c';
 
 const enc = new TextEncoder();
 const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
@@ -56,10 +56,10 @@ const relsXml = rels => XML + '<Relationships xmlns="http://schemas.openxmlforma
 const tw = points => Math.round(points * 20);
 const emu = points => Math.max(1, Math.round(points * 12700));
 // Height of one line for each font, as a multiple of the letter size (Word's "single" spacing).
-const LINE = { Calibri: 1.22, Cambria: 1.17, Arial: 1.15, 'Times New Roman': 1.15, 'Courier New': 1.13, Verdana: 1.215, Tahoma: 1.207, Georgia: 1.136, 'Segoe UI': 1.33, 'Open Sans': 1.36, Aptos: 1.28, Poppins: 1.5, Montserrat: 1.22 };
+const LINE = { Calibri: 1.22, Cambria: 1.17, Arial: 1.15, 'Times New Roman': 1.15, 'Courier New': 1.13, Verdana: 1.215, Tahoma: 1.207, Georgia: 1.136, 'Segoe UI': 1.33, 'Open Sans': 1.36, Aptos: 1.28, Poppins: 1.5, Montserrat: 1.22, 'Arial Black': 1.41, 'Arial Narrow': 1.15, 'Trebuchet MS': 1.161, 'Century Gothic': 1.226, Garamond: 1.125, 'Comic Sans MS': 1.394, Consolas: 1.171, 'Palatino Linotype': 1.35 };
 
 // Height of the letters above the line they stand on.
-const RISE = { Calibri: 0.952, Cambria: 0.95, Arial: 0.905, 'Times New Roman': 0.891, 'Courier New': 0.833, Verdana: 1.005, Tahoma: 1, Georgia: 0.917, 'Segoe UI': 1.079 };
+const RISE = { Calibri: 0.952, Cambria: 0.95, Arial: 0.905, 'Times New Roman': 0.891, 'Courier New': 0.833, Verdana: 1.005, Tahoma: 1, Georgia: 0.917, 'Segoe UI': 1.079, 'Arial Black': 1.1 };
 const DRAWN = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
 
 export async function makeWord({ pages, running }, title) {
@@ -248,13 +248,14 @@ export async function makeWord({ pages, running }, title) {
     const x0 = p => Math.min(p.x0, p.edge0 ?? p.x0), x1 = p => p.edge ?? p.x1 ?? p.R, out = [];
     for (let i = 0; i < blocks.length; i++) {
       const group = [blocks[i]];
-      const joins = (a, b) => a?.type === 'para' && b?.type === 'para' && b.y - a.y1 < 0.75 * Math.min(lineOf(a).height, lineOf(b).height) && b.y > a.y - 1 && !group.some(g => x0(g) < x1(b) + 2 && x1(g) > x0(b) - 2 && b.y - g.y1 < 0.75 * lineOf(b).height);
+      const joins = (a, b) => a?.type === 'para' && b?.type === 'para' && b.y - a.y1 < 0.75 * Math.min(lineOf(a).height, lineOf(b).height) && b.y > a.y - 1 && !group.some(g => x0(g) < x1(b) + 6 && x1(g) > x0(b) - 6 && b.y - g.y1 < 0.75 * lineOf(b).height);
       while (joins(group.at(-1), blocks[i + group.length])) group.push(blocks[i + group.length]);
       const parts = [];
-      if (group.length > 1) for (const p of [...group].sort((a, b) => x0(a) - x0(b))) { const part = parts.find(q => x0(p) < q.x1 + 2 && x1(p) > q.x0 - 2); if (part) { part.paras.push(p); part.x0 = Math.min(part.x0, x0(p)); part.x1 = Math.max(part.x1, x1(p)); } else parts.push({ paras: [p], x0: x0(p), x1: x1(p) }); }
+      if (group.length > 1) for (const p of [...group].sort((a, b) => x0(a) - x0(b))) { const part = parts.find(q => x0(p) < q.x1 + 6 && x1(p) > q.x0 - 6); if (part) { part.paras.push(p); part.x0 = Math.min(part.x0, x0(p)); part.x1 = Math.max(part.x1, x1(p)); } else parts.push({ paras: [p], x0: x0(p), x1: x1(p) }); }
       if (parts.length < 2) { out.push(blocks[i]); continue; }
       const y0 = Math.min(...group.map(p => p.y - lineOf(p).height * 0.8)), y1 = Math.max(...group.map(p => p.y1 + lineOf(p).height * 0.25)), end = parts.at(-1);
-      const xs = [parts[0].x0 - 2, ...parts.slice(1).map((p, k) => (p.x0 + parts[k].x1) / 2), end.paras.some(p => p.align === 'right') ? end.x1 + 2 : Math.max(end.x1 + 2, right)];
+      // Each cell ends or begins exactly at its words on the side they are lined up with; the free room is on the other side.
+      const toRight = part => part.paras.some(p => p.align !== 'left'), xs = [parts[0].x0 - (toRight(parts[0]) ? 12 : 2), ...parts.slice(1).map((p, k) => toRight(parts[k]) ? parts[k].x1 + 2 : p.x0 - (toRight(p) ? Math.min(12, (p.x0 - parts[k].x1) / 2) : 2)), toRight(end) ? end.x1 + 2 : Math.max(end.x1 + 12, right)];
       out.push({ type: 'table', ruled: false, xs, ys: [y0, y1], x0: xs[0], x1: xs.at(-1), y0, y1, cells: parts.map((part, c) => ({ r0: 0, r1: 0, c0: c, c1: c, pieces: [], paras: part.paras.sort((a, b) => a.y - b.y), box: { x0: xs[c], x1: xs[c + 1], y0, y1 } })) });
       i += group.length - 1;
     }

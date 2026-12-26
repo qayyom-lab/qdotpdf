@@ -3,7 +3,7 @@
 To test: double-click Start-QdotPDF.cmd in this folder.
 
 - PDF to Word and PDF to Excel: small signs beside words and amounts, such as the UAE dirham sign or picture bullets, are no longer left out. The amounts stay real numbers in Excel.
-- PDF to Word, Easy to edit: two texts side by side at the bottom or top of a page stay side by side, so the document keeps its number of pages. Every page starts at the same height as in the PDF. A footer with a page number stays on one line, and no longer goes missing on the first page.
+- PDF to Word, Easy to edit: two texts side by side at the bottom or top of a page stay side by side, so the document keeps its number of pages. Every page starts at the same height as in the PDF. A footer with a page number stays on one line, and no longer goes missing on the first page. English and Arabic on one line keep their sides.
 - Compress PDF and Edit metadata: the page previews keep their exact width in Safari.
 
 # QdotPDF Stage 1.53 (26 Dec 2026)
