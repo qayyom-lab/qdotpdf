@@ -4,7 +4,6 @@ body.ocr-tool #finish > :is(#ocr-workspace,#finish-done)[hidden],
 body.ocr-tool.qdot-job-complete #ocr-workspace { display:none!important; }
 .ocr-files { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .ocr-files strong { flex:1 1 180px; min-width:0; overflow-wrap:anywhere; }
-.ocr-files #ocr-reset { margin-inline-start:auto; }
 #ocr-form h2 { margin-top:0; }
 #ocr-form p { color:var(--ink-2); }
 #ocr-actions button[hidden], #ocr-progress-panel[hidden] { display:none; }

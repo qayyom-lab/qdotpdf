@@ -30,7 +30,16 @@ document.body.classList.add('t2p-ready');
 
 // The Exit button (exit-button.js) asks before it leaves when there is work to lose.
 addEventListener('qdot-exit', event => { if (!editor.isEmpty()) event.preventDefault(); });
-function markEmpty() { editor.paper.classList.toggle('doc-empty', editor.isEmpty()); }
+function markEmpty() {
+  editor.paper.classList.toggle('doc-empty', editor.isEmpty());
+  document.body.toggleAttribute('data-job', !editor.isEmpty() && !card.hidden);
+}
+function startOver() {
+  if (!editor.isEmpty() && !confirm('Clear this text and start over?')) return false;
+  editor.setHtml(''); fileName = ''; setStatus(''); markEmpty(); editor.focus();
+  return true;
+}
+addEventListener('qdot-start-over', () => { if (!card.hidden && !convert.disabled) startOver(); });
 markEmpty();
 
 async function loadFile(file) {
@@ -81,10 +90,10 @@ async function run() {
     await stageYield();
     const result = await makePdf(editor.getHtml(), editor.settings, { title: fileName || 'Text to PDF' });
     job.end();
-    card.hidden = true;
+    card.hidden = true; markEmpty();
     setStatus('');
-    await showDone(done, { ...result, name: safeName(fileName, 'text'), backLabel: '← Back to Text to PDF', back: () => { card.hidden = false; editor.focus(); },
-      startOver: () => { if (!editor.isEmpty() && !confirm('Clear this text and start over?')) { card.hidden = false; return; } editor.setHtml(''); fileName = ''; card.hidden = false; markEmpty(); } });
+    await showDone(done, { ...result, name: safeName(fileName, 'text'), backLabel: '← Back to Text to PDF', back: () => { card.hidden = false; markEmpty(); editor.focus(); },
+      startOver: () => { card.hidden = false; if (!startOver()) markEmpty(); } });
   } catch (error) {
     job.end();
     fail(error.message || 'Something went wrong.');

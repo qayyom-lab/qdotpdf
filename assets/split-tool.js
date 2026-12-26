@@ -299,7 +299,7 @@ async function load(file) {
     document.getElementById('sp-n').value = state.every;
     renderDoc = nextRenderDoc;
     ui.file.replaceChildren(h('span', { text: 'Selected: ' }), h('strong', { text: file.name }), h('span', { class: 'sp-dim', text: ' · ' + state.count + ' pages · ' + sizeText(bytes.length) }),
-      h('label', { class: 'link-button sp-change-file' }, 'Change file', ui.changeInput));
+      h('button', { type: 'button', class: 'btn btn-secondary sp-change-file', onclick: () => { if (!busy) window.qdotChangeFile(() => ui.changeInput.click()); } }, 'Change file'), ui.changeInput);
     start.hidden = true; ui.work.hidden = false;
     document.body.classList.add('has-files');
     say(''); buildGrid(); setMode(state.mode);

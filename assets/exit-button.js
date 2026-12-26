@@ -28,10 +28,30 @@
     }
     box.showModal();
   }
-  function exit() {
-    // A tool with work to lose cancels this event.
-    if (dispatchEvent(new CustomEvent('qdot-exit', { cancelable: true }))) leave(); else ask();
-  }
+  // A tool with work to lose cancels this event.
+  const nothingToLose = () => dispatchEvent(new CustomEvent('qdot-exit', { cancelable: true }));
+  function exit() { if (nothingToLose()) leave(); else ask(); }
+
+  // Stage 1.55: "Change file" on every tool asks first when there is work to lose. pick() opens the file window;
+  // it runs inside the click, because browsers open that window only right after a click.
+  let changeBox;
+  window.qdotChangeFile = (pick, what = 'file') => {
+    if (nothingToLose()) { pick(); return; }
+    if (!changeBox) {
+      changeBox = document.createElement('dialog');
+      changeBox.className = 'tool-exit-box';
+      changeBox.innerHTML = '<h2></h2><p>Your work here is not saved yet and will be lost. Your original file stays as it is.</p><div><button type="button" class="btn btn-secondary">Cancel</button><button type="button" class="btn btn-primary"></button></div>';
+      document.body.append(changeBox);
+    }
+    const title = 'Change the ' + what + '?';
+    changeBox.setAttribute('aria-label', title);
+    changeBox.querySelector('h2').textContent = title;
+    const [stay, go] = changeBox.querySelectorAll('button');
+    go.textContent = 'Change ' + what;
+    stay.onclick = () => changeBox.close();
+    go.onclick = () => { changeBox.close(); pick(); };
+    changeBox.showModal();
+  };
 
   function make(extra) {
     const b = document.createElement('button');
@@ -46,15 +66,22 @@
 
   function place() {
     if (document.querySelector('a.edit-exit:not([hidden]), .cp-exit')) return;
-    for (const row of document.querySelectorAll('main .job-reset-group, main .ocr-files')) {
-      if (row.matches('.edit-history .job-reset-group') || row.querySelector('.tool-exit')) continue;
-      const views = document.querySelector('body[data-mode="merge"] #merge-views'); // Merge: last, after Files view / Pages view
-      if (!views) row.append(make());
-      else if (!views.nextElementSibling?.matches('.tool-exit')) views.after(make());
+    for (const row of document.querySelectorAll('main .job-reset-group')) {
+      if (row.matches('.edit-shell .job-reset-group') || row.querySelector('.tool-exit')) continue;
+      row.append(make());
     }
     if (/\/(compare-pdf|text-to-pdf)(\.html)?$/.test(location.pathname)) {
       const line = document.querySelector('.qdot-tool-heading');
-      if (line && !line.querySelector('.tool-exit')) line.append(make(' tool-exit-title'));
+      if (line && !line.querySelector('.tool-exit')) {
+        // Start Over shows once there is something to clear (the tool sets data-job on the page).
+        const again = document.createElement('button');
+        again.type = 'button';
+        again.className = 'btn btn-secondary tool-start-over-title';
+        again.setAttribute('data-job-start-over', '');
+        again.textContent = 'Start Over';
+        again.addEventListener('click', () => dispatchEvent(new Event('qdot-start-over')));
+        line.append(again, make(' tool-exit-title'));
+      }
     }
   }
 

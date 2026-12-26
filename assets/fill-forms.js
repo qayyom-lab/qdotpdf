@@ -61,6 +61,8 @@ function showStart() {
   host.hidden = true;
   drop.hidden = startGuide.hidden = false;
 }
+// Exit and Change file (exit-button.js) ask first when there is work to lose.
+addEventListener('qdot-exit', event => { if (pending()) event.preventDefault(); });
 function startOver() {
   if (busy) return;
   if (pending() && !confirm('Start over and discard the current form or undownloaded result?')) return;
@@ -145,9 +147,8 @@ function buildWorkspace() {
     }
     empty.hidden = !!shown;
   });
-  const reopen = btn('+ Change PDF', () => {
-    if (busy || (pending() && !confirm('Choose a new PDF and discard the current edits or undownloaded result?'))) return;
-    input.value = ''; input.click();
+  const reopen = btn('Change file', () => {
+    if (!busy) window.qdotChangeFile(() => { input.value = ''; input.click(); });
   });
   const reset = btn('Reset', () => {
     if (busy || (!changes().length) || !confirm('Restore the values from the original PDF?')) return;

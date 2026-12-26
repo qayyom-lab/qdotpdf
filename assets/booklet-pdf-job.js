@@ -142,7 +142,7 @@ export function startPrintTool({ build, preview, countPreview, countResultLabel,
     finally{running=false;lock(false);}
   };
   pick.onchange=()=>{const file=pick.files[0];pick.value='';void load(file);};
-  e('print-change').onclick=()=>pick.click();
+  e('print-change').onclick=()=>window.qdotChangeFile(()=>pick.click());
   e('print-reset').onclick=reset;e('print-start').onclick=e('print-result-start').onclick=clearJob;
   e('print-back').onclick=()=>{closeJobResult(result,form.querySelector('select,input'));renderPreview();};
   previous.onclick=()=>{viewNumber--;renderPreview();};next.onclick=()=>{viewNumber++;renderPreview();};

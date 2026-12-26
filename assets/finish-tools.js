@@ -355,7 +355,7 @@ function build() {
       thumbnailZoom(sourceStrip, { initial: matchMedia('(max-width: 760px)').matches ? 86 : 104 })),
     sourceStatus, sourceStrip);
   const controls = h('div', { class: 'finish-job-toolbar', hidden: true, 'aria-label': 'File and settings actions' });
-  const changeFile = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => pick.click(), text: '+ Change PDF' });
+  const changeFile = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => window.qdotChangeFile(() => pick.click()), text: 'Change file' });
   const reset = h('button', { type: 'button', class: 'btn btn-secondary', 'data-job-reset': '', onclick: resetSettings, text: 'Reset' });
   const restart = h('button', { type: 'button', class: 'btn btn-secondary', 'data-job-start-over': '', onclick: startOver, text: 'Start Over' });
   controls.append(changeFile, h('div', { class: 'job-reset-group' }, reset, restart));
@@ -391,6 +391,8 @@ function build() {
   let donePdf, sourcePdf, sourceGallery, resultGallery;
   let loadToken = 0, pageToken = 0, loading = false;
   let outputAccessed = false;
+  // Exit and Change file (exit-button.js) ask first when a finished PDF was not downloaded yet.
+  addEventListener('qdot-exit', event => { if (resultUrl && !outputAccessed) event.preventDefault(); });
   const defaults = new Map(Object.values(fields).map(control => [control,
     control.type === 'checkbox' ? control.checked : control.value]));
   const settingsDirty = () => [...defaults].some(([control, value]) =>

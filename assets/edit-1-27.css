@@ -19,30 +19,39 @@ body[data-edit-refined] .edit-title-actions #switch-tool[data-label="icon"]:hove
 body[data-edit-refined] .edit-title-actions #switch-tool[hidden] { display: none; }
 body[data-edit-refined] .edit-title-divider { width: 1px; height: 24px; margin: 0 2px; background: var(--line-2); flex: none; }
 body[data-edit-refined] .edit-title-actions .edit-exit { order: 99; margin-left: 0; min-height: 34px; border-radius: 9px; }
-body[data-edit-refined] .edit-title-divider { order: 98; }
 
-/* ---------- Tools row: shapes as icons, Reset / Start Over after Undo · Redo ---------- */
+/* ---------- Tools row: shapes as icons ---------- */
 body[data-edit-refined] .edit-tool-row .tool-group.icon-only button { padding-inline: 8px; }
 body[data-edit-refined] .edit-tool-row .tool-group.icon-only button span { display: none; }
-body[data-edit-refined] .edit-history .job-reset-group:not([hidden]) {
-  display: inline-flex; align-items: center; gap: 6px; margin: 0; flex: none;
+body[data-edit-refined] .edit-tool-row .edit-history { margin-left: 0; }
+/* Stage 1.55: Change file | Reset, Start Over, Exit stand together at the end of the title bar. */
+body[data-edit-refined] .edit-title-actions #change-file { order: 90; margin-left: 6px; }
+body[data-edit-refined] .edit-title-divider { order: 91; }
+body[data-edit-refined] .edit-title-actions .job-reset-group:not([hidden]) { order: 92; display: inline-flex; gap: 0; margin: 0; flex: none; }
+body[data-edit-refined] .edit-title-actions :is(#change-file, .job-reset-group > button) {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px;
+  border: 1px solid var(--line-2); border-radius: 9px; background: var(--surface); color: var(--ink);
+  font-size: .8125rem; font-weight: 600; white-space: nowrap;
 }
-body[data-edit-refined] .edit-history-divider { width: 1.5px; height: 24px; margin: 0 8px 0 10px; background: var(--line-2); flex: none; }
-body[data-edit-refined] .edit-history .job-reset-group > button {
-  display: inline-flex; align-items: center; gap: 5px; min-height: 30px; padding: 0 11px;
-  border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); color: var(--ink);
-  font-size: .78rem; font-weight: 500; white-space: nowrap;
+body[data-edit-refined] .edit-title-actions #change-file[hidden] { display: none; }
+body[data-edit-refined] .edit-title-actions #change-file:hover { background: var(--hover-2, var(--hover)); border-color: var(--accent-edge); }
+body[data-edit-refined][data-visual-toolbar] .edit-title-actions .job-reset-group > button { padding: 0 9px; }
+body[data-edit-refined][data-visual-toolbar] .edit-title-actions .job-reset-group > button:not(:hover, :focus-visible) { border-color: transparent !important; background: none !important; color: var(--ink-2) !important; }
+body[data-edit-refined][data-visual-toolbar] .edit-title-actions .job-reset-group > button:disabled { opacity: .45; }
+@media (max-width: 1180px) {
+  body[data-edit-refined] .edit-title-actions :is(#change-file, .job-reset-group > button) > span { display: none; }
 }
-body[data-edit-refined] .edit-history .job-reset-group > button:hover:not(:disabled) { background: var(--hover-2, var(--hover)); border-color: var(--accent-edge); }
-body[data-edit-refined] .edit-history .job-reset-group > button:disabled { opacity: .45; }
-@media (max-width: 1280px) {
-  body[data-edit-refined] .edit-history .job-reset-group > button span { display: inline; }
+@media (max-width: 760px) {
+  body[data-edit-refined] .edit-title-actions .job-reset-group:not([hidden]) { flex-basis: auto; }
+  body[data-edit-refined] .edit-title-actions #change-file { margin-left: 0; padding: 0 9px; }
+  body[data-edit-refined][data-visual-toolbar] .edit-title-actions .job-reset-group > button { padding: 0 8px; }
 }
-@media (max-width: 900px) {
-  body[data-edit-refined] .edit-history .job-reset-group > button { padding: 0 7px; }
-  body[data-edit-refined] .edit-history .job-reset-group > button span { display: none; }
-  body[data-edit-refined] .edit-history-divider { margin: 0 4px; }
+@media (max-width: 510px) {
+  body[data-edit-refined] .edit-title-actions { gap: 4px; }
+  body[data-edit-refined] .edit-title-actions #run { padding-inline: 9px; }
+  body[data-edit-refined] .edit-title-divider { display: none; }
 }
+@media (max-width: 380px) { body[data-edit-refined] .edit-title-actions #run > svg { display: none; } }
 
 /* ---------- Hover names for icon buttons ---------- */
 body[data-edit-refined] [data-tip] { position: relative; }
@@ -262,8 +271,6 @@ body[data-edit-refined] .edit-options[data-tool="image"][data-image-selected="tr
   body[data-edit-refined] .object-format .format-group > h4 { display: none; }
   body[data-edit-refined] .object-format .fill-choice { padding: 0 9px; }
   body[data-edit-refined] .object-format .pf-range > span:first-child { display: none; }
-  body[data-edit-refined] .edit-history .job-reset-group > button span { display: none; }
-  body[data-edit-refined] .edit-history .job-reset-group > button { padding: 0 8px; }
   body[data-edit-refined] .object-format .pf-range input[type="range"] { width: 70px; }
   body[data-edit-refined] .object-format .pf select { width: 118px; }
   body[data-edit-refined] .edit-options .media-replace > span { display: none; }

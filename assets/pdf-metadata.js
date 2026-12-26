@@ -113,9 +113,8 @@ function workspace() {
     if (busy || (!changes().length && !removeXmp?.checked)) return;
     if (confirm(cleaned ? 'Reset to the cleaned copy’s metadata?' : 'Restore the original values?')) { controls.forEach(({ control, initial }) => { control.value = initial; }); if (removeXmp) removeXmp.checked = false; }
   }, { 'data-job-reset': true });
-  const reopen = btn('+ Change PDF', () => {
-    if (busy || (pending() && !confirm('Choose a new PDF and discard the current metadata changes or undownloaded result?'))) return;
-    picker.value = ''; picker.click();
+  const reopen = btn('Change file', () => {
+    if (!busy) window.qdotChangeFile(() => { picker.value = ''; picker.click(); });
   });
   host.replaceChildren(h('div', { class:'finish-file' }, h('strong', { text:file.name }), h('span', { text:' · ' + pageCount + (pageCount === 1 ? ' page' : ' pages') })),
     h('div', { class:'metadata-toolbar', 'aria-label':'Document job actions' }, reopen,

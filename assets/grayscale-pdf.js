@@ -1,4 +1,4 @@
-import { startPrintTool, fileStem } from './booklet-pdf-job.js?v=stage-1-48';
+import { startPrintTool, fileStem } from './booklet-pdf-job.js?v=stage-1-55-top';
 import { dropUnreferenced } from './pdf-clean.js';
 import { beginStageProgress, checkStageCancel, stageYield } from './stage-progress.js?v=141';
 import { OPS, AnnotationMode } from './vendor/pdf.min.mjs';

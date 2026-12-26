@@ -34,7 +34,7 @@ function scan() {
   for (const b of document.querySelectorAll('button.btn, button.f141-btn, a.f141-btn')) {
     if (b.querySelector('svg, img')) continue;
     const t = b.textContent.trim();
-    if (/^\+?\s*Change (PDF|File|Files|Images)$/.test(t)) dress(b, SWAP, t.replace(/^\+\s*/, ''));
+    if (/^Change (file|images)$/.test(t)) dress(b, SWAP);
     else if (t === 'Reset' && (b.hasAttribute('data-job-reset') || b.closest('.job-reset-group, #finish, .finish-controls'))) dress(b, ic('reset'));
     else if (/^Start over$/i.test(t)) dress(b, ic('start-over'));
     else if (t === 'All tools' && b.classList.contains('f141-btn')) dress(b, GRID);

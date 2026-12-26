@@ -1,5 +1,5 @@
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { startPrintTool, fileStem } from './booklet-pdf-job.js?v=stage-1-48';
+import { startPrintTool, fileStem } from './booklet-pdf-job.js?v=stage-1-55-top';
 
 const mm = 72/25.4, edge = 8*mm, gap = 3*mm;
 const papers = {a4:[841.89,595.28],a3:[1190.55,841.89],letter:[792,612]};

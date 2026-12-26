@@ -6,7 +6,6 @@ body[data-mode='split'] .sp-grid {
 .sp-job-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-block-end: 13px; }
 .sp-job-top .sp-fileline { flex: 1 1 320px; margin: 0; }
 .sp-job-controls { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; margin-inline-start:auto; max-width:100%; }
-.sp-change-file::before { content: '+ '; text-decoration: none; }
 body[data-mode='split'] .split-start #drop.sp-drop-active {
   background: var(--accent-soft-2); border-color: var(--brand); outline: 2px solid var(--brand); outline-offset: -2px;
 }

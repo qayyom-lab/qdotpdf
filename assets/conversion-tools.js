@@ -269,7 +269,7 @@ function fileBlob(name, blob) { return { name, blob }; }
 
 const fullCrop = () => ({ x: 0, y: 0, w: 1, h: 1 });
 let sourcePdf, resizeTimer, resizeToken = 0, cropToken = 0, dragCrop, drawNewCrop = true, doneOutputPdf, donePreviewObserver;
-let clearThumbnailObserver = () => {}, textPreviewPdf, textPreviewToken = 0, imageStartOrder = [], startSettings = {};
+let clearThumbnailObserver = () => {}, textPreviewPdf, textPreviewToken = 0, imageStartOrder = [], imagesAppended = false, startSettings = {};
 let resultUrls = [], imageUrls = new Map(), working = false, fileToken = 0, thumbEpoch = 0;
 function currentCrop() {
   return fields.cropMode?.value === 'shared' ? state.sharedCrop : (state.cropRects[state.currentPage - 1] || fullCrop());
@@ -1074,6 +1074,13 @@ function resetSettings() {
   setStatus('Settings reset. Your input is still loaded.');
 }
 
+// Exit and Change file (exit-button.js) ask first when a crop, or images that were added or put in order, would be lost.
+const isCropped = rect => rect && (rect.x > .001 || rect.y > .001 || rect.w < .998 || rect.h < .998);
+addEventListener('qdot-exit', event => {
+  const lost = kind === 'crop' ? isCropped(state.sharedCrop) || state.cropRects.some(isCropped)
+    : kind === 'images' && (imagesAppended || state.files.length !== imageStartOrder.length || state.files.some((file, i) => file !== imageStartOrder[i]));
+  if (lost) event.preventDefault();
+});
 function startOver() {
   if (working) return;
   if (!confirm('Clear this job and start over? Download any results you want to keep first.')) return;
@@ -1091,7 +1098,7 @@ function startOver() {
   outputUrl = undefined;
   if (live) setZoom(100);
   Object.assign(state, { files: [], primary: null, bytes: null, pageCount: 0, currentPage: 1, cropRects: [], sharedCrop: fullCrop() });
-  imageStartOrder = [];
+  imageStartOrder = []; imagesAppended = false;
   imageSelection.clear();
   dragCrop = null; drawNewCrop = true;
   if (kind === 'crop') { forgetLook(); togetherBox.checked = false; showCheck(); }
@@ -1116,8 +1123,8 @@ function showInput() {
   root.classList.add('has-job-file'); document.body.classList.remove('qdot-job-complete'); document.body.classList.add('has-files');
   startSettings = Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value]));
   info.replaceChildren(...[h('strong', { class: 'conversion-meta' }),
-    makeButton(kind === 'images' ? 'Change Images' : 'Change File', () => changePick.click()),
-    kind === 'images' ? makeButton('+ Add Images', () => addPick.click()) : null,
+    makeButton(kind === 'images' ? 'Change images' : 'Change file', () => window.qdotChangeFile(() => changePick.click(), kind === 'images' ? 'images' : 'file')),
+    kind === 'images' ? makeButton('+ Add images', () => addPick.click()) : null,
     h('div', { class: 'job-reset-group conversion-reset-group' },
       makeButton('Reset', resetSettings, { 'data-job-reset': true }),
       makeButton('Start Over', startOver, { 'data-job-start-over': true })),
@@ -1202,9 +1209,9 @@ async function loadFiles(files, append = false) {
     showInput(); void refreshTextPreview();
   } else {
     if (append) {
-      state.files.push(...accepted); imageStartOrder.push(...accepted);
+      state.files.push(...accepted); imageStartOrder.push(...accepted); imagesAppended = true;
     } else {
-      state.files = accepted; state.primary = accepted[0]; imageStartOrder = [...accepted];
+      state.files = accepted; state.primary = accepted[0]; imageStartOrder = [...accepted]; imagesAppended = false;
       imageSelection.clear();
       showInput();
     }
