@@ -58,6 +58,10 @@ export function pageGallery({ pdf, strip, h, output = false, jump }) {
     const total = galleryDone + active + queue.size;
     galleryJob?.set('Rendering page previews…', galleryDone, total);
   };
+  const shape = (stage, w, h) => { // the ratio as a number too: Safari does not work out the width from the height by itself
+    if (stage.style.aspectRatio) return;
+    stage.style.aspectRatio = w + ' / ' + h; stage.style.setProperty('--wide', (w / h).toFixed(4));
+  };
   const drain = () => {
     while (queue.size && active < 3 && !disposed) {
       const card = queue.values().next().value; queue.delete(card);
@@ -98,7 +102,7 @@ export function pageGallery({ pdf, strip, h, output = false, jump }) {
       else {
         queue.delete(card);
         const shown = card.stage.querySelector('canvas');
-        if (shown?.width && !card.stage.style.aspectRatio) card.stage.style.aspectRatio = shown.width + ' / ' + shown.height;
+        if (shown?.width) shape(card.stage, shown.width, shown.height);
         card.stage.replaceChildren();
         card.rendered = false;
       }
@@ -112,7 +116,7 @@ export function pageGallery({ pdf, strip, h, output = false, jump }) {
       if (disposed) return;
       try {
         const base = (await pdf.getPage(card.number)).getViewport({ scale: 1 });
-        if (!card.stage.style.aspectRatio) card.stage.style.aspectRatio = base.width + ' / ' + base.height;
+        shape(card.stage, base.width, base.height);
       } catch { return; }
     }
   })();

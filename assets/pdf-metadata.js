@@ -1,5 +1,5 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { pageGallery } from './finish-refinements.js?v=stage-1-48';
+import { pageGallery } from './finish-refinements.js?v=stage-1-54';
 import { openJobResult, closeJobResult } from './job-result.js';
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
 import { readMetadata, writeMetadata } from './pdf-metadata-model.js?v=stage-1-19';

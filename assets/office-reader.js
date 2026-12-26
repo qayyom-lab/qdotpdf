@@ -4,8 +4,8 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51b';
 import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53j';
-import { startOcr } from './office-ocr.js?v=stage-1-53m';
-import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-53m';
+import { startOcr } from './office-ocr.js?v=stage-1-54';
+import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-54';
 
 const { OPS, Util } = pdfjs;
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g;
@@ -295,16 +295,21 @@ async function pictureOf(page, image, under = false) {
     context.putImageData(pixels, 0, 0);
     return { ...await encode(canvas, false), glass: true };
   }
-  return encode(canvas, !see && colors.size > 180);
+  return { ...await encode(canvas, !see && colors.size > 180), ...(colors.size < 2 ? { oneColour: true } : {}) };
 }
-async function cropOf(page, box) {
-  const scale = Math.min(3, 1800 / Math.max(box.x1 - box.x0, box.y1 - box.y0));
+async function cropOf(page, box, sharp = 3) {
+  const scale = Math.min(sharp, 1800 / Math.max(box.x1 - box.x0, box.y1 - box.y0));
   const viewport = page.getViewport({ scale });
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.ceil((box.x1 - box.x0) * scale)); canvas.height = Math.max(1, Math.ceil((box.y1 - box.y0) * scale));
   await page.render({ canvasContext: canvas.getContext('2d'), viewport, transform: [1, 0, 0, 1, -box.x0 * scale, -box.y0 * scale], background: '#fff', annotationMode: 0 }).promise;
   return encode(canvas, false);
 }
+/** Small marks that belong to the words beside them: on the same line, and close by. */
+const besideWords = (box, pieces, fits = () => true) => pieces.some(p => !p.turned && !p.hidden && box.y1 - box.y0 < 1.4 * p.size && (box.y0 + box.y1) / 2 < p.y + 0.2 * p.size && (box.y0 + box.y1) / 2 > p.y - p.size
+  && Math.max(p.x0 - box.x1, box.x0 - p.x1) < 1.6 * p.size && Math.max(p.x0 - box.x1, box.x0 - p.x1) > -0.5 && fits(p.str.trim()));
+/** A currency sign drawn with lines stands beside an amount; other small shapes are bullets. */
+const signFor = (box, pieces) => besideWords(box, pieces, text => /^\(?-?\d[\d,. ]*[.,]\d\d\)?(\s|$)/.test(text));
 /** Logos and drawings made of shapes: groups of shapes that are not simple boxes. */
 function drawingsOf(drawing, items, width, height) {
   const inside = box => items.filter(i => (i.x0 + i.x1) / 2 > box.x0 && (i.x0 + i.x1) / 2 < box.x1 && i.y - i.size * 0.35 > box.y0 && i.y - i.size * 0.35 < box.y1);
@@ -1043,6 +1048,7 @@ async function readPage(pdf, number, index, options) {
     const { pictures, dots } = drawingsOf(drawing, pieces.filter(p => !p.turned), width, height);
     for (const dot of dots) { // bullets drawn as small shapes
       const y = (dot.y0 + dot.y1) / 2;
+      if (dot.y1 - dot.y0 > 3 && signFor(dot, pieces)) { try { out.pictures.push({ type: 'image', x0: dot.x0, y0: dot.y0, x1: dot.x1, y1: dot.y1, sign: true, ...await cropOf(page, dot, 8) }); continue; } catch { /* as a bullet */ } }
       const owner = pieces.filter(p => !p.turned && p.x0 > dot.x1 && p.x0 - dot.x1 < 26 && y < p.y + 1 && y > p.y - p.size * 0.8).sort((a, b) => a.x0 - b.x0)[0];
       if (owner) pieces.push({ ...owner, str: '•', x0: dot.x0, x1: dot.x1, underline: false, href: undefined });
     }
@@ -1063,7 +1069,8 @@ async function readPage(pdf, number, index, options) {
     }
     for (const image of drawing.images) {
       const w = image.x1 - image.x0, h = image.y1 - image.y0;
-      if (w < 6 || h < 6 || image.x1 <= 0 || image.y1 <= 0 || image.x0 >= width || image.y0 >= height) continue;
+      const sign = (w < 6 || h < 6) && w > 2.5 && h > 2.5 && near(w, h, 0.5 * Math.max(w, h)) && besideWords(image, pieces); // a small mark, such as the dirham sign before an amount
+      if ((w < 6 || h < 6) && !sign || image.x1 <= 0 || image.y1 <= 0 || image.x0 >= width || image.y0 >= height) continue;
       if (hiddenText && area(image) > 0.5 * width * height) continue; // the scan behind an OCR text layer
       // Already in a drawing, or the same picture twice. A small picture on a big one, such as a signature on a watermark, is kept.
       if (out.pictures.some(o => overlapArea(o, image) > 0.85 * area(image) && (o.order == null || area(image) > 0.85 * area(o)))) continue;
@@ -1071,7 +1078,8 @@ async function readPage(pdf, number, index, options) {
         && !drawing.fills.some(f => f.order < image.order && f.color !== 'FFFFFF' && overlapArea(f, image) > 0.03 * area(image));
       let made;
       try { made = await pictureOf(page, image, under) || await cropOf(page, image); } catch { continue; }
-      out.pictures.push({ type: 'image', x0: image.x0, y0: image.y0, x1: image.x1, y1: image.y1, order: image.order, ...made });
+      if (sign && made.oneColour) continue; // a speck
+      out.pictures.push({ type: 'image', x0: image.x0, y0: image.y0, x1: image.x1, y1: image.y1, order: image.order, ...(sign ? { sign } : {}), ...made });
     }
   }
   page.cleanup();

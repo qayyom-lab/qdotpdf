@@ -189,7 +189,7 @@ body.f141-busy .stage-progress{display:none!important}
 .f141 .merge-result-strip,.f141 .preview-strip,.f141 .finish-preview-strip{display:flex!important;flex-wrap:wrap;align-items:flex-start;align-content:flex-start;container-type:inline-size;--h:calc((100cqw - (var(--f141-cols,7) - 1) * 14px) / var(--f141-cols,7) * 1.25)}
 .f141 :is(.merge-result-strip,.preview-strip,.finish-preview-strip)>figure{flex:none!important;flex-basis:auto!important;width:auto!important;max-width:100%!important}
 .f141 :is(.preview-strip,.finish-preview-strip) :is(.finish-gallery-page,.pdf-print-thumb-image,.conversion-thumb-button){width:auto!important;height:auto!important;min-height:0!important;aspect-ratio:auto!important;max-width:100%}
-.f141 .finish-preview-strip .finish-gallery-stage{width:auto!important;height:var(--h)!important;min-height:0!important;max-width:100%}
+.f141 .finish-preview-strip .finish-gallery-stage{width:calc(var(--h) * var(--wide,.7))!important;height:var(--h)!important;min-height:0!important;max-width:100%}
 .f141 .merge-result-page{height:var(--h)!important;width:auto!important;min-width:calc(var(--h) / 1.414);max-width:100%;aspect-ratio:auto}
 .f141 .merge-result-page canvas{height:100%!important;width:auto!important;max-width:100%;max-height:none}
 .f141 .preview-strip:not(.merge-result-strip) canvas,.f141 .finish-preview-strip canvas,.f141 .finish-preview-strip img{height:var(--h)!important;width:auto!important;max-width:100%;max-height:none!important;object-fit:contain}
@@ -197,7 +197,7 @@ body.f141-busy .stage-progress{display:none!important}
 /* Stage 1.44: page tiles in the work area (Original pages, Source pages, Page thumbnails) keep each page's real shape */
 .finish-input-gallery>figure{flex:none!important;flex-basis:auto!important;width:auto!important}
 .finish-input-gallery .finish-gallery-page{width:auto!important;min-width:calc(var(--qdot-thumb-size,89px) * .8)}
-.finish-input-gallery .finish-gallery-stage{width:auto!important;min-width:calc(var(--qdot-thumb-size,89px) * .7)}
+.finish-input-gallery .finish-gallery-stage{width:calc(var(--th) * var(--wide,.7))!important;min-width:calc(var(--qdot-thumb-size,89px) * .7)}
 .finish-input-gallery{--th:calc(var(--qdot-thumb-size, calc(var(--qdot-gallery-height,108px) / 1.21)) * 1.21)}
 .finish-input-gallery .finish-gallery-stage canvas{height:var(--th)!important;width:auto!important;max-width:none!important;max-height:none!important}
 #print-sources,#sheet-thumbnails,.conversion-thumb-panel .conversion-grid{display:flex!important;flex-wrap:wrap;align-items:flex-start;gap:8px}

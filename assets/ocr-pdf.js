@@ -1,6 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { openJobResult, closeJobResult } from './job-result.js';
-import { pageGallery } from './finish-refinements.js?v=stage-1-48';
+import { pageGallery } from './finish-refinements.js?v=stage-1-54';
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
 
 const vendor = new URL('./vendor/', import.meta.url);

@@ -1,3 +1,10 @@
+# QdotPDF Stage 1.54, test copy, not published
+
+To test: double-click Start-QdotPDF.cmd in this folder.
+
+- PDF to Word and PDF to Excel: small signs beside words and amounts, such as the UAE dirham sign or picture bullets, are no longer left out. The amounts stay real numbers in Excel.
+- Compress PDF and Edit metadata: the page previews keep their exact width in Safari.
+
 # QdotPDF Stage 1.53 (26 Dec 2026)
 
 Two new tools: PDF to Word and PDF to Excel. To test: double-click Start-QdotPDF.cmd in this folder.
