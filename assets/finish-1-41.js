@@ -78,10 +78,12 @@
     v.sub = make('p', 'f141-sub');
     v.facts = make('div', 'f141-facts');
     v.dl = make('div', 'f141-dl');
+    v.scan = make('p', 'scan-note f141-scan'); // the same note above Download, where the file card stands first (phone, tablet)
+    v.scan.hidden = true;
     v.noteBox = make('div', 'f141-notebox');
     v.row = make('div', 'f141-row');
     v.shareBox = make('div', 'f141-sharebox');
-    v.left.append(v.phoneHead, make('span', 'f141-tag', 'YOUR FILE'), v.icon, v.name, v.sub, v.facts, v.dl, v.noteBox, v.row, v.shareBox);
+    v.left.append(v.phoneHead, make('span', 'f141-tag', 'YOUR FILE'), v.icon, v.name, v.sub, v.facts, v.scan, v.dl, v.noteBox, v.row, v.shareBox);
 
     v.right = make('div', 'f141-card f141-right');
     v.backBox = make('div', 'f141-backbox');
@@ -189,7 +191,7 @@
         continue;
       }
       if (n.tagName === 'BUTTON') { placeButton(v, n); continue; }
-      if (n.id === 'result-preview' || n.matches('.sp-results, .merge-result-strip, .preview-strip, .finish-preview-strip, .finish-preview-info, .preview-info, .qdot-result-zoom, .finish-size, .office-look')) { v.preview.append(n); continue; }
+      if (n.id === 'result-preview' || n.matches('.sp-results, .merge-result-strip, .preview-strip, .finish-preview-strip, .finish-preview-info, .preview-info, .qdot-result-zoom, .finish-size, .office-look, .scan-note')) { v.preview.append(n); continue; }
       if (c.contains('next-tools')) { n.classList.add('f141-gone'); continue; }
       v.extras.append(n); // anything else stays visible, under the pages
     }
@@ -333,6 +335,10 @@
     const html = (parts > 1 ? fact('PDFs', String(parts)) : fact(countLabel, String(count))) + fact('Format', format)
       + fact(links.length > 1 ? 'Total size' : 'Size', known ? sizeText(total) : '…', 'size') + fourth;
     if (v.facts.dataset.v !== html) { v.facts.dataset.v = html; v.facts.innerHTML = html; }
+
+    const caution = v.preview.querySelector('.scan-note:not([hidden])')?.textContent || '';
+    if (v.scan.textContent !== caution) v.scan.textContent = caution;
+    setHidden(v.scan, !caution);
 
     // pages grid
     const list = v.preview.querySelector('.sp-results');

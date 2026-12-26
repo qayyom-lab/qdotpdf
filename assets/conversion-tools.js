@@ -481,7 +481,7 @@ async function process(PDFLib, bytes, setProgress, job) {
   if (kind === 'word' || kind === 'excel') {
     const selected = [...pageRange(fields.range.value, state.pageCount)].sort((a, b) => a - b);
     if (!selected.length) throw Error('Choose at least one page to convert.');
-    const [{ readDocument }, files, views] = await Promise.all([import('./office-reader.js?v=stage-1-53m'), import('./office-files.js?v=stage-1-53m'), import('./office-view.js?v=stage-1-53m')]);
+    const [{ readDocument }, files, views] = await Promise.all([import('./office-reader.js?v=stage-1-54g'), import('./office-files.js?v=stage-1-54g'), import('./office-view.js?v=stage-1-54g')]);
     const word = kind === 'word', csv = !word && fields.format.value === 'csv', same = !word && !csv && fields.content.value === 'same', pdf = await viewPdf(bytes);
     let doc, source;
     try {
@@ -496,7 +496,8 @@ async function process(PDFLib, bytes, setProgress, job) {
     const skipped = doc.pages.filter(p => p.unread).map(p => p.number), scanned = doc.pages.filter(p => p.scanned && !p.unread).map(p => p.number);
     const list = numbers => (numbers.length === 1 ? 'page ' : 'pages ') + rangeText(new Set(numbers));
     const notes = [];
-    if (scanned.length) notes.push('Read from a picture: ' + list(scanned) + '. Please compare names and figures with the PDF.' + (fields.pictures.value === 'yes' && !csv && doc.pages.some(p => scanned.includes(p.number) && p.shots?.length) ? ' What could not be read as text, such as handwriting, stamps or Arabic, stays in its place as a picture.' : ''));
+    const caution = scanned.length ? (scanned.length === 1 ? 'Page ' + scanned[0] + ' is a scan.' : 'Scans: ' + list(scanned) + '.') + ' If a scan is not clear, a few letters or numbers can be read wrongly. Please check names, dates and amounts with the PDF.' : '';
+    if (scanned.length) notes.push((fields.pictures.value === 'yes' && !csv && doc.pages.some(p => scanned.includes(p.number) && p.shots?.length) ? 'What could not be read as text, such as handwriting, stamps or Arabic, stays in its place as a picture.' : ''));
     const garbled = skipped.filter(n => doc.pages.find(p => p.number === n).blocks.some(b => b.type !== 'image'));
     if (garbled.length) notes.push('Some letters on ' + list(garbled) + ' are not stored properly in this PDF. Go back and choose “Run OCR” to read the page as a picture.');
     else if (skipped.length) notes.push('No text found on ' + list(skipped) + (fields.scans.value === 'skip' ? '. To read scans, go back and choose “Run OCR”.' : '.'));
@@ -506,7 +507,7 @@ async function process(PDFLib, bytes, setProgress, job) {
     if (word) {
       const blob = await files.makeWord(doc, baseName(state.primary));
       notes.push((fields.look.value === 'exact' ? 'Open it in Word or LibreOffice; the text stands in text boxes.' : 'Open it in Word, Google Docs or LibreOffice to edit.') + ' Fonts you don’t have are replaced with similar ones.');
-      return { ...fileBlob(name + '.docx', blob), notes, figures: views.viewStrip(views.pageViews(doc)), count: ['Pages', doc.pages.length] };
+      return { ...fileBlob(name + '.docx', blob), caution, notes, figures: views.viewStrip(views.pageViews(doc)), count: ['Pages', doc.pages.length] };
     }
     const options = { single: csv || fields.sheets.value === 'single', join: fields.sheets.value === 'join' };
     let made = files.makeSheets(doc, same ? { ...options, same } : options);
@@ -517,7 +518,7 @@ async function process(PDFLib, bytes, setProgress, job) {
     const blob = csv ? files.makeCsv(made.sheets) : await files.makeExcel(made.sheets, baseName(state.primary));
     if (made.dates === 'unsure') notes.push('Dates such as 05/06/2026 are written as text, because this PDF does not show if the day or the month comes first.');
     notes.push('Check the totals before you rely on the figures.');
-    return { ...fileBlob(name + (csv ? '.csv' : '.xlsx'), blob), notes, ...(made.sheets[0]?.exact ? { figures: views.viewStrip(views.sheetViews(made.sheets)) } : { quick: files.quickSheets(made.sheets) }), count: made.tables ? ['Tables', made.tables] : ['Sheets', made.sheets.length] };
+    return { ...fileBlob(name + (csv ? '.csv' : '.xlsx'), blob), caution, notes, ...(made.sheets[0]?.exact ? { figures: views.viewStrip(views.sheetViews(made.sheets)) } : { quick: files.quickSheets(made.sheets) }), count: made.tables ? ['Tables', made.tables] : ['Sheets', made.sheets.length] };
   }
   if (kind === 'text') {
     const selected = pageRange(fields.range.value, state.pageCount);
@@ -1087,13 +1088,13 @@ options.onsubmit = async event => {
     }
     const previewZoom = preview.nodeType === 1 && !result.quick && !result.figures ? resultThumbnailZoom(preview, { initial: ext === 'pdf' ? 170 : 112 }) : null;
     if (previewZoom && ext === 'pdf') previewZoom.hidden = true;
-    const previewInfo = h('p', { class: 'finish-preview-info', text: result.notes ? result.notes.join(' ') : ext === 'pdf' ? 'Preparing page previews…' : ext === 'zip' ? 'The ZIP contains one image for each selected page.' : images ? 'One image, made from page ' + result.thumbs[0].page + '.' : 'Extracted text is ready to download.' });
+    const previewInfo = h('p', { class: 'finish-preview-info', text: result.notes ? result.notes.filter(Boolean).join(' ') : ext === 'pdf' ? 'Preparing page previews…' : ext === 'zip' ? 'The ZIP contains one image for each selected page.' : images ? 'One image, made from page ' + result.thumbs[0].page + '.' : 'Extracted text is ready to download.' });
     donePreviewObserver?.disconnect();
     donePreviewObserver = undefined;
     if (doneOutputPdf) { await doneOutputPdf.destroy(); doneOutputPdf = null; }
     if (result.count) { previewInfo.classList.add('office-notes'); previewInfo.dataset.count = result.count.join('|'); }
     done.qdotSource = kind === 'word' || kind === 'excel' ? state.primary : null; // the finish page can go on with the original PDF
-    done.replaceChildren(h('div', { class: 'tick', text: '✓' }), h('h2', { text: config.ready + '!' }), h('p', { class: 'finish-size', text: sizeText(result.blob.size) }), previewInfo, ...(previewZoom ? [previewZoom] : []), preview,
+    done.replaceChildren(h('div', { class: 'tick', text: '✓' }), h('h2', { text: config.ready + '!' }), h('p', { class: 'finish-size', text: sizeText(result.blob.size) }), ...(result.caution ? [h('p', { class: 'scan-note', text: result.caution })] : []), previewInfo, ...(previewZoom ? [previewZoom] : []), preview,
       h('div', { class: 'finish-downloads' }, h('a', { class: 'download', href: url, download: result.name, text: 'Download ' + ext.toUpperCase() })),
       h('p', { class: 'done-note', text: 'Your original file was not changed. Processing happened on this device; nothing was uploaded.' }),
       h('div', { class: 'conversion-result-actions' },

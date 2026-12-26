@@ -731,7 +731,7 @@
       ['no', 'Exclude', 'Only text and tables are taken, no pictures or logos.']
     ]);
     const scan = choice('OCR (Scanned)', 'scans', scans, [
-      ['read', 'Run OCR', 'Run OCR reads the English text in scanned pages on your device, 5 to 20 seconds a page.'],
+      ['read', 'Run OCR', 'Run OCR reads the English text in scanned pages on your device, 5 to 20 seconds a page. Clear, straight scans give the best result.'],
       ['skip', 'Skip OCR', 'Skip OCR leaves scanned pages unread. This is faster.']
     ]);
 

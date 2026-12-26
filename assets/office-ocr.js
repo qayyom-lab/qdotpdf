@@ -1,6 +1,6 @@
 // Stage 1.53: reads scanned pages for PDF to Word and PDF to Excel with the local English OCR engine (no upload).
 // It also finds the lines of printed tables in the page picture.
-import { skewOf, takeTints, inkBoxes, atEdge, inkPictures, spaced, lookAt, styleLines } from './office-print.js?v=stage-1-53m';
+import { skewOf, takeTints, inkBoxes, atEdge, inkPictures, spaced, lookAt, styleLines } from './office-print.js?v=stage-1-54g';
 const vendorOcr = new URL('./vendor/ocr/', import.meta.url);
 function loadScript() {
   if (globalThis.Tesseract) return Promise.resolve();
@@ -265,7 +265,7 @@ export async function startOcr(signal, onLoad) {
         }
         const pictures = [];
         if (wantPictures) {
-          pictures.push(...await inkPictures(canvas, original, scale, pieces.filter(p => p.sure > 50), unit.width, unit.height));
+          pictures.push(...await inkPictures(canvas, original, scale, pieces.filter(p => p.sure > 50), unit.width, unit.height, lines));
           // Letters guessed inside a logo go away with it.
           for (const b of pictures) for (let i = pieces.length; i--;) {
             const p = pieces[i], x = (p.x0 + p.x1) / 2, y = p.y - p.size * 0.3;
@@ -275,6 +275,9 @@ export async function startOcr(signal, onLoad) {
         // A dark block without words that touches a picture is a piece of that logo.
         lines.bands = lines.bands.filter(b => pieces.some(p => p.x0 > b.x0 - 2 && p.x1 < b.x1 + 2 && p.y > b.y0 && p.y - p.size * 0.4 < b.y1) || !pictures.some(i => i.x0 < b.x1 + 6 && i.x1 > b.x0 - 6 && i.y0 < b.y1 + 6 && i.y1 > b.y0 - 6));
         for (const p of pieces) { delete p.line; delete p.stem; }
+        // Straight strokes inside a logo or stamp are part of that picture, not lines of a table.
+        const drawn = (x0, x1, y0, y1) => pictures.some(i => Math.max(0, Math.min(x1, i.x1 - 2) - Math.max(x0, i.x0 + 2)) * Math.max(0, Math.min(y1, i.y1 - 2) - Math.max(y0, i.y0 + 2)) > 0.7 * (x1 - x0) * (y1 - y0));
+        lines.h = lines.h.filter(l => !drawn(l.x0, l.x1, l.y - 0.1, l.y + 0.1)); lines.v = lines.v.filter(l => !drawn(l.x - 0.1, l.x + 0.1, l.y0, l.y1));
         return { pieces, pictures, ...lines, bands: [...tints, ...lines.bands] };
       } finally { canvas.width = canvas.height = original.width = original.height = 0; }
     },

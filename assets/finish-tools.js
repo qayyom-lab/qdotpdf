@@ -1,7 +1,7 @@
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
 // Page numbers, watermark, compress, protect and unlock. One simple page each: choose a PDF, set options, download.
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
-import { pageGallery } from './finish-refinements.js?v=stage-1-48';
+import { pageGallery } from './finish-refinements.js?v=stage-1-54';
 import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { icon } from './icons.js?v=stage-1-48';
