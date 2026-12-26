@@ -1,7 +1,7 @@
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
 // Page numbers, watermark, compress, protect and unlock. One simple page each: choose a PDF, set options, download.
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
-import { pageGallery } from './finish-refinements.js?v=stage-1-54';
+import { pageGallery } from './finish-refinements.js?v=stage-1-54i';
 import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { icon } from './icons.js?v=stage-1-48';
@@ -20,6 +20,7 @@ const h = (tag, attrs = {}, ...kids) => {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {
     if (key === 'class') node.className = value; else if (key === 'text') node.textContent = value;
+    else if (key === 'html') node.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + value + '</svg>';
     else if (key.startsWith('on')) node[key] = value; else if (value !== false && value != null) node.setAttribute(key, value === true ? '' : value);
   }
   node.append(...kids.flat().filter(kid => kid != null));
@@ -348,7 +349,8 @@ function build() {
   const info = h('div', { class: 'finish-file', hidden: true });
   const sourceStrip = h('div', { class: 'finish-gallery finish-input-gallery' });
   const sourceStatus = h('p', { text: '' });
-  const sourcePanel = h('section', { class: 'finish-source-panel', hidden: true, 'aria-label': 'Original PDF pages' },
+  const sourcePanel = config.livePreview ? h('section', { class: 'finish-source-panel', hidden: true, 'aria-label': 'Pages' }, h('h2', { text: 'Pages' }), sourceStatus, sourceStrip)
+    : h('section', { class: 'finish-source-panel', hidden: true, 'aria-label': 'Original PDF pages' },
     h('div', { class: 'finish-source-zoom-head' }, h('h2', { text: 'Original pages' }),
       thumbnailZoom(sourceStrip, { initial: matchMedia('(max-width: 760px)').matches ? 86 : 104 })),
     sourceStatus, sourceStrip);
@@ -369,16 +371,19 @@ function build() {
   const liveStage = config.livePreview ? h('div', { class: 'live-preview-stage' }, liveCanvas, marksCanvas, watermarkOverlay) : null;
   const liveStatus = config.livePreview ? h('p', { class: 'live-preview-status', role: 'status', 'aria-live': 'polite', text: 'Choose a PDF to preview.' }) : null;
   const livePageLabel = config.livePreview ? h('span', { class: 'live-page-label', text: 'Page 1' }) : null;
-  const livePrevious = config.livePreview ? h('button', { type: 'button', class: 'btn btn-secondary', text: 'Previous page', disabled: true }) : null;
-  const liveNext = config.livePreview ? h('button', { type: 'button', class: 'btn btn-secondary', text: 'Next page', disabled: true }) : null;
+  const small = (label, shape) => config.livePreview ? h('button', { type: 'button', class: 'live-step', 'aria-label': label, title: label, disabled: true, html: shape }) : null;
+  const livePrevious = small('Previous page', '<path d="M15 5l-7 7 7 7"/>'), liveNext = small('Next page', '<path d="M9 5l7 7-7 7"/>');
+  const zoomOut = small('Smaller', '<path d="M5 12h14"/>'), zoomIn = small('Larger', '<path d="M5 12h14M12 5v14"/>');
+  const zoomLabel = config.livePreview ? h('button', { type: 'button', class: 'live-zoom-label', title: 'Back to 100%', text: '100%' }) : null;
+  const liveScroll = config.livePreview ? h('div', { class: 'live-preview-scroll' }, liveStage) : null;
   const livePanel = config.livePreview ? h('section', { class: 'live-preview-panel', 'aria-label': 'Live preview' },
-    h('h2', { text: 'Live preview' }), h('div', { class: 'live-preview-nav' }, livePrevious, livePageLabel, liveNext), liveStage, liveStatus) : null;
-  const workspace = h('div', { class: config.livePreview ? 'finish-workspace with-live-preview' : 'finish-workspace' }, options, livePanel);
+    h('div', { class: 'live-preview-nav' }, h('span', { class: 'live-pages' }, livePrevious, livePageLabel, liveNext), h('span', { class: 'live-zoom' }, zoomOut, zoomLabel, zoomIn)), liveScroll, liveStatus) : null;
+  const workspace = h('div', { class: config.livePreview ? 'finish-workspace mark-workspace' : 'finish-workspace' }, options, config.livePreview ? sourcePanel : null, livePanel);
   workspace.hidden = true;
   options.append(h('div', { class: 'bar' }, run));
   // Stage 1.44: the page HTML already shows a matching drop box so nothing jumps while scripts load; swap it for the live one.
   { const stale = document.getElementById('drop'); const cap = stale?.querySelector('.tool-cap'); if (cap) drop.append(cap); stale?.remove(); }
-  root.append(drop, info, controls, sourcePanel, workspace, status, done);
+  root.append(...[drop, info, controls, config.livePreview ? null : sourcePanel, workspace, status, done].filter(Boolean));
   config.wire?.();
   const setStatus = text => { status.textContent = text || ''; status.classList.remove('error'); };
   const fail = text => { status.textContent = text; status.classList.add('error'); };
@@ -461,20 +466,43 @@ function build() {
     const pdf = livePdf, token = ++pageToken;
     const page = await pdf.getPage(number);
     if (token !== pageToken || pdf !== livePdf) return;
+    const [x1, y1, x2, y2] = page.view, side = page.rotate % 180 !== 0;
+    const size = { w: side ? y2 - y1 : x2 - x1, h: side ? x2 - x1 : y2 - y1 };
+    // A wide page may take more room than a tall one; both keep their whole height in view where possible.
+    const before = liveStage.style.getPropertyValue('--shape');
+    liveStage.style.setProperty('--shape', (size.w / size.h).toFixed(4));
+    const wide = liveStage.clientWidth;
+    if (before) liveStage.style.setProperty('--shape', before); // the old page keeps its shape until the new one is ready
     const unit = page.getViewport({ scale: 1 });
-    const scale = Math.min(1100, liveStage.clientWidth || 560) / unit.width * Math.min(2, (window.devicePixelRatio || 1));
+    const scale = dotsFor(wide) / unit.width;
     const viewport = page.getViewport({ scale });
     const buffer = document.createElement('canvas');
     buffer.width = Math.ceil(viewport.width); buffer.height = Math.ceil(viewport.height);
     await page.render({ canvasContext: buffer.getContext('2d'), viewport }).promise;
     if (token !== pageToken || pdf !== livePdf) return;
+    liveStage.style.setProperty('--shape', (size.w / size.h).toFixed(4));
     liveCanvas.width = buffer.width; liveCanvas.height = buffer.height;
     liveCanvas.getContext('2d').drawImage(buffer, 0, 0);
-    const [x1, y1, x2, y2] = page.view, side = page.rotate % 180 !== 0;
-    shownPage = { number, w: side ? y2 - y1 : x2 - x1, h: side ? x2 - x1 : y2 - y1 };
+    shownPage = { number, ...size, sharp: scale * unit.width };
     livePageLabel.textContent = 'Page ' + number + ' of ' + pdf.numPages;
     livePrevious.disabled = number <= 1; liveNext.disabled = number >= pdf.numPages;
     await paintMarks();
+  }
+  const dotsFor = wide => Math.min(1600, wide || 560) * Math.min(2, window.devicePixelRatio || 1);
+  /** A larger page is drawn again, so it stays sharp. */
+  let sharpenTimer;
+  function sharpen() {
+    clearTimeout(sharpenTimer);
+    sharpenTimer = setTimeout(() => { if (shownPage?.number === livePage && dotsFor(liveStage.clientWidth) > shownPage.sharp * 1.1) paintPage(livePage).catch(() => {}); }, 200);
+  }
+  const ZOOMS = [50, 75, 100, 125, 150, 200, 300];
+  let zoom = 100;
+  function setZoom(value) {
+    zoom = value;
+    liveStage.style.setProperty('--zoom', zoom / 100);
+    zoomLabel.textContent = zoom + '%';
+    zoomOut.disabled = zoom === ZOOMS[0]; zoomIn.disabled = zoom === ZOOMS.at(-1);
+    liveScroll.scrollLeft = (liveScroll.scrollWidth - liveScroll.clientWidth) / 2;
   }
   /** At most one redraw per screen frame, however fast a slider or the mouse moves. */
   function drawMarks() {
@@ -586,7 +614,11 @@ function build() {
       control.addEventListener('input', drawMarks);
       control.addEventListener('change', drawMarks);
     });
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(drawMarks).observe(liveStage);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { drawMarks(); sharpen(); }).observe(liveStage);
+    zoomOut.onclick = () => setZoom(ZOOMS[ZOOMS.indexOf(zoom) - 1]);
+    zoomIn.onclick = () => setZoom(ZOOMS[ZOOMS.indexOf(zoom) + 1]);
+    zoomLabel.onclick = () => setZoom(100);
+    setZoom(100);
     livePrevious.onclick = () => { if (livePage > 1) navigateLive(livePage - 1); };
     liveNext.onclick = () => { if (livePage < state.pages) navigateLive(livePage + 1); };
   }
@@ -620,14 +652,14 @@ function build() {
       info.hidden = options.hidden = controls.hidden = run.hidden = workspace.hidden = false;
       drop.hidden = true;
       root.classList.add('has-job-file'); document.body.classList.add('has-files'); setStatus('');
-      if (config.livePreview) { livePage = 1; liveStatus.textContent = 'Opening the preview…'; }
+      if (config.livePreview) { livePage = 1; setZoom(100); liveStatus.textContent = 'Opening the preview…'; }
       if (kind !== 'unlock') {
         sourcePanel.hidden = false;
-        sourceStatus.textContent = 'Loading original pages…';
+        sourceStatus.textContent = config.livePreview ? '' : 'Loading original pages…';
         view(bytes).then(doc => {
           if (loadToken !== token || state.file !== file) { safelyDestroy(doc); return; }
           sourcePdf = doc;
-          sourceStatus.textContent = config.livePreview ? 'Select a page to jump to it, or use the magnifier to enlarge the original.' : 'Select a thumbnail to enlarge it.';
+          sourceStatus.textContent = config.livePreview ? '' : 'Select a thumbnail to enlarge it.';
           sourceGallery = pageGallery({ pdf: doc, strip: sourceStrip, h, jump: config.livePreview ? navigateLive : undefined });
           sourceGallery.choose(livePage);
           if (config.livePreview) { livePdf = doc; navigateLive(livePage); }

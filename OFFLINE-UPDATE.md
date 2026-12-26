@@ -1,7 +1,9 @@
-# QdotPDF Stage 1.54 test copy: Watermark speed (26 Dec 2026)
+# QdotPDF Stage 1.54 test copy: Watermark and Page numbers (26 Dec 2026)
 
 Not live. To test: double-click Start-QdotPDF.cmd in this folder.
 
+- Watermark and Add page numbers: new layout. All settings stand in one slim row on top, the pages on the left and the page itself on the right, with zoom buttons. The chosen page stays in view in the list.
+- Watermark: the angle can also be typed. Page numbers: "Skip page 1" stands beside the first number.
 - Watermark and Add page numbers: a changed setting shows at once. The page itself is drawn only once, so it no longer refreshes on every small change. Dragging is smooth.
 - Watermark: a picture can now be dragged and turned on the page, as text could already. The preview leaves out pages that are not chosen.
 - Watermark: a phone photo used as a watermark is no longer saved on its side.
