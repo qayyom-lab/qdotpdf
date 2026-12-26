@@ -1,8 +1,8 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { layoutSheets } from './office-grid.js?v=stage-1-54e';
-import { WIDTHS } from './office-fonts.js?v=stage-1-54e';
-import { NUMERIC } from './office-reader.js?v=stage-1-54e';
+import { layoutSheets } from './office-grid.js?v=stage-1-54f';
+import { WIDTHS } from './office-fonts.js?v=stage-1-54f';
+import { NUMERIC } from './office-reader.js?v=stage-1-54f';
 
 const enc = new TextEncoder();
 const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
@@ -295,10 +295,10 @@ export async function makeWord({ pages, running }, title) {
         if (cell.fill) pr += '<w:shd w:val="clear" w:color="auto" w:fill="' + cell.fill + '"/>';
         const x0 = cell.box.x0 + 2, x1 = cell.box.x1 - 2;
         // Numbers and short single lines never wrap onto a second line because of a slightly wider font.
-        const first = cell.paras[0], topGap = first && !cell.middle ? Math.max(0, first.y - cell.box.y0 - lineOf(first).height * 0.8) : 0;
-        pr += '<w:vAlign w:val="' + (cell.middle ? 'center' : 'top') + '"/>';
+        // A cell with pictures keeps the exact heights of the page: "in the middle" would move the words and pictures against each other.
+        const first = cell.paras[0], inside = r > cell.r0 || !first && cell.inner ? '' : cellPictures(cell, first ? first.y - lineOf(first).height * 0.8 : cell.box.y0), middle = cell.middle && !inside, topGap = first && !middle ? Math.max(0, first.y - cell.box.y0 - lineOf(first).height * 0.8) : 0;
+        pr += '<w:vAlign w:val="' + (middle ? 'center' : 'top') + '"/>';
         xml += '<w:tc><w:tcPr>' + pr + '</w:tcPr>';
-        const inside = r > cell.r0 || !first && cell.inner ? '' : cellPictures(cell, first ? first.y - lineOf(first).height * 0.8 : cell.box.y0);
         if ((!first && !cell.inner) || r > cell.r0) xml += '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:rPr><w:sz w:val="4"/></w:rPr></w:pPr>' + inside + '</w:p>';
         else {
           let end = null;
@@ -314,7 +314,9 @@ export async function makeWord({ pages, running }, title) {
             nest(p.y);
             const lh = lineOf(p), exact = tight ? Math.max(p.size * 1.04, Math.min(lh.height, high)) : 0;
             const gap = end == null ? (tight ? Math.max(0, Math.min(lead, room - gaps - exact * count)) : lead) : Math.max(0, p.y - end - lh.height);
-            xml += paraXml(p, x0, x1, gap, { inCell: true, exact, hang: p === first ? inside : '' })();
+            const apart = p === first && inside && gap > 1;
+            if (apart) xml += gapXml(gap)();
+            xml += paraXml(p, x0, x1, apart ? 0 : gap, { inCell: true, exact, hang: p === first ? inside : '' })();
             end = p.y1;
           }
           nest(Infinity);

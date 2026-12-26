@@ -131,7 +131,7 @@ export function inkBoxes(clean, scale, words, reach) {
 export const atEdge = (b, width, height) => b.x1 < 24 || b.x0 > width - 24 || b.y1 < 16 || b.y0 > height - 16;
 
 /** Logos, stamps, signatures and all writing that could not be read stay as pictures at their place. */
-export async function inkPictures(clean, original, scale, words, width, height) {
+export async function inkPictures(clean, original, scale, words, width, height, lines = { h: [], v: [] }) {
   const out = [];
   const boxes = inkBoxes(clean, scale, words, [6, 5]).filter(b => {
     const w = b.x1 - b.x0, h = b.y1 - b.y0;
@@ -155,6 +155,9 @@ export async function inkPictures(clean, original, scale, words, width, height) 
     if (p) { p.str += b.y1 > p.y + 0.06 * p.size ? ',' : '.'; boxes.splice(i, 1); }
   }
   for (const b of boxes.sort((a, b) => b.ink - a.ink).slice(0, 80)) {
+    // A table line that touches the picture is drawn by the table, so it is not cut out with the picture.
+    const above = lines.h.filter(l => Math.abs(l.y - b.y0) < 3 && l.x0 < b.x0 + 3 && l.x1 > b.x1 - 3), beside = lines.v.filter(l => Math.abs(l.x - b.x0) < 3 && l.y0 < b.y0 + 3 && l.y1 > b.y1 - 3);
+    b.y0 = Math.max(b.y0, ...above.map(l => l.y + 1.8)); b.x0 = Math.max(b.x0, ...beside.map(l => l.x + 1.8));
     const x = Math.max(0, Math.floor((b.x0 - 0.5) * scale)), y = Math.max(0, Math.floor((b.y0 - 0.5) * scale)), cut = document.createElement('canvas');
     cut.width = Math.min(clean.width - x, Math.ceil((b.x1 - b.x0 + 1) * scale)); cut.height = Math.min(clean.height - y, Math.ceil((b.y1 - b.y0 + 1) * scale));
     cut.getContext('2d').drawImage(original, x, y, cut.width, cut.height, 0, 0, cut.width, cut.height);

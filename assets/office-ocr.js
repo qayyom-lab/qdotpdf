@@ -1,6 +1,6 @@
 // Stage 1.53: reads scanned pages for PDF to Word and PDF to Excel with the local English OCR engine (no upload).
 // It also finds the lines of printed tables in the page picture.
-import { skewOf, takeTints, inkBoxes, atEdge, inkPictures, spaced, lookAt, styleLines } from './office-print.js?v=stage-1-54e';
+import { skewOf, takeTints, inkBoxes, atEdge, inkPictures, spaced, lookAt, styleLines } from './office-print.js?v=stage-1-54f';
 const vendorOcr = new URL('./vendor/ocr/', import.meta.url);
 function loadScript() {
   if (globalThis.Tesseract) return Promise.resolve();
@@ -265,7 +265,7 @@ export async function startOcr(signal, onLoad) {
         }
         const pictures = [];
         if (wantPictures) {
-          pictures.push(...await inkPictures(canvas, original, scale, pieces.filter(p => p.sure > 50), unit.width, unit.height));
+          pictures.push(...await inkPictures(canvas, original, scale, pieces.filter(p => p.sure > 50), unit.width, unit.height, lines));
           // Letters guessed inside a logo go away with it.
           for (const b of pictures) for (let i = pieces.length; i--;) {
             const p = pieces[i], x = (p.x0 + p.x1) / 2, y = p.y - p.size * 0.3;

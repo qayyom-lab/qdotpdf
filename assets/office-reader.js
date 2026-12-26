@@ -4,8 +4,8 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51b';
 import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53j';
-import { startOcr } from './office-ocr.js?v=stage-1-54e';
-import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-54e';
+import { startOcr } from './office-ocr.js?v=stage-1-54f';
+import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-54f';
 
 const { OPS, Util } = pdfjs;
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g;
