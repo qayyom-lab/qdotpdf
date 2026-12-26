@@ -1,7 +1,7 @@
 /** "Same as the PDF" for Excel: the page becomes one grid of columns and rows, taken from its own tables, lines and words.
  *  Everything stands in the cells that cover its place on the page, with its own font, colours, borders and size.
  */
-import { makeLines, runsOf } from './office-reader.js?v=stage-1-54d';
+import { makeLines, runsOf } from './office-reader.js?v=stage-1-54e';
 const near = (a, b, by) => Math.abs(a - b) <= by;
 const SPREAD = 1.04; // a little room, because letters are never exactly as wide on another computer
 const TALL = 1.08; // Excel prints columns a little wider than it says, so the rows go along
@@ -246,7 +246,10 @@ function gridOf(parts, name, valueOf) {
   const spot = (list, sizes, v) => { const k = Math.max(0, lowest(list, v)), share = Math.max(0, Math.min(1, (v - list[k]) / (list[k + 1] - list[k]))); return [k, share * sizes[k]]; };
   const pictures = shots.map(image => {
     const [col, dx] = spot(X, wide, image.x0), [row, dy] = spot(Y, high, image.y0);
-    return { image, col, dx, row, dy, w: (image.x1 - image.x0) * SPREAD, h: (image.y1 - image.y0) * SPREAD };
+    const w = (image.x1 - image.x0) * SPREAD, h = (image.y1 - image.y0) * SPREAD;
+    // A small sign before an amount goes up and down with the words of its row, which Excel sets in the middle of their cell.
+    const beside = image.sign && h < high[row] && cells[row].some((cell, c) => cell?.raw && cell.vertical === 'center' && Math.abs(c - col) < 3 && !merges.some(m => m[0] <= row && m[2] >= row && m[1] <= c && m[3] >= c && m[2] > m[0]));
+    return { image, col, dx, row, dy: beside ? (high[row] - h) / 2 : dy, w, h };
   });
   const lead = parts[0], main = parts.length > 1 && !starts.length && lead.heading && lead.tables.find(t => t.cells.length > 8 && t.cells.filter(c => c.r0 === 0).every(c => c.r1 === 0)); // its heading is printed again on every page
   return { name, exact: true, rows: cells, widths: wide, heights: high.map(h => Math.min(409, h)), merges, pictures, tables: tables.length, head: main && main.grid.row[1] - main.grid.row[0] === 1 ? main.grid.row[0] : -1,
