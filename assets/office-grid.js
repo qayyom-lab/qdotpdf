@@ -1,7 +1,7 @@
 /** "Same as the PDF" for Excel: the page becomes one grid of columns and rows, taken from its own tables, lines and words.
  *  Everything stands in the cells that cover its place on the page, with its own font, colours, borders and size.
  */
-import { makeLines, runsOf } from './office-reader.js?v=stage-1-53l';
+import { makeLines, runsOf } from './office-reader.js?v=stage-1-53m';
 const near = (a, b, by) => Math.abs(a - b) <= by;
 const SPREAD = 1.04; // a little room, because letters are never exactly as wide on another computer
 const TALL = 1.08; // Excel prints columns a little wider than it says, so the rows go along
@@ -86,6 +86,7 @@ function gridOf(parts, name, valueOf) {
   // 1. The tables, the largest first: their columns are the columns of the sheet.
   const placed = new Map();
   for (const t of [...tables].sort((a, b) => b.cells.length - a.cells.length)) placed.set(t, { cs: cols.edges(t.xs), rs: rows.edges(t.ys) });
+  const starts = parts.flatMap((p, k) => k && p.fresh ? [rows.add((endOf(parts[k - 1]) + startOf(p)) / 2)] : []); // where the next page of the PDF begins
   cols.snap(x0, 3); cols.snap(x1, 6); rows.snap(y0, 2); rows.snap(y1, 3);
   const free = items.filter(i => !i.cell), inside = (b, x, y) => x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1;
   const cuts = (y, a, b) => free.some(i => !i.turn && !i.within && i.top + 1.5 < y && i.bottom - 1.5 > y && i.x0 < b && i.x1 > a);
@@ -247,9 +248,9 @@ function gridOf(parts, name, valueOf) {
     const [col, dx] = spot(X, wide, image.x0), [row, dy] = spot(Y, high, image.y0);
     return { image, col, dx, row, dy, w: (image.x1 - image.x0) * SPREAD, h: (image.y1 - image.y0) * SPREAD };
   });
-  const lead = parts[0], main = parts.length > 1 && lead.heading && lead.tables.find(t => t.cells.length > 8 && t.cells.filter(c => c.r0 === 0).every(c => c.r1 === 0)); // its heading is printed again on every page
+  const lead = parts[0], main = parts.length > 1 && !starts.length && lead.heading && lead.tables.find(t => t.cells.length > 8 && t.cells.filter(c => c.r0 === 0).every(c => c.r1 === 0)); // its heading is printed again on every page
   return { name, exact: true, rows: cells, widths: wide, heights: high.map(h => Math.min(409, h)), merges, pictures, tables: tables.length, head: main && main.grid.row[1] - main.grid.row[0] === 1 ? main.grid.row[0] : -1,
-    paper: { width: lead.width, height: lead.height, left: x0, right: Math.max(0, lead.width - x1), top: y0, bottom: Math.max(0, lead.height - y1) }, pages: parts.length };
+    paper: { width: lead.width, height: lead.height, left: x0, right: Math.max(0, lead.width - x1), top: y0, bottom: Math.max(0, lead.height - y1) }, pages: parts.length, breaks: starts.map(y => Y.indexOf(y)) };
 }
 
 const shift = (part, by) => { // moves a page under the one before it
@@ -302,7 +303,7 @@ export function layoutSheets(pages, { single = false, join = false, valueOf, fol
       const end = Math.max(...part.tables.map(t => t.y1)), under = o => (o.top ?? o.y0) > end - 2, feet = [...part.items.filter(x => !x.cell && under(x)), ...part.shots.filter(under), ...part.fills.filter(under), ...part.rules.filter(under)];
       const gap = Math.min(...feet.map(o => o.top ?? o.y0)) - end;
       if (gap > 24 && gap < Infinity) for (const o of feet) for (const key of ['top', 'bottom', 'y', 'y0', 'y1']) if (o[key] != null) o[key] -= gap - 16; // the foot of the page follows the end of the list
-    } else shift(part, endOf(before) + 14 - startOf(part));
+    } else { part.fresh = true; shift(part, endOf(before) + 14 - startOf(part)); }
     groups.at(-1).push(part);
     if (!goes) tables += part.tables.length;
   }

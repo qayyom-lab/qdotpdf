@@ -1,8 +1,8 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { layoutSheets } from './office-grid.js?v=stage-1-53l';
-import { WIDTHS } from './office-fonts.js?v=stage-1-53l';
-import { NUMERIC } from './office-reader.js?v=stage-1-53l';
+import { layoutSheets } from './office-grid.js?v=stage-1-53m';
+import { WIDTHS } from './office-fonts.js?v=stage-1-53m';
+import { NUMERIC } from './office-reader.js?v=stage-1-53m';
 
 const enc = new TextEncoder();
 const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
@@ -666,6 +666,7 @@ export function makeSheets({ pages }, { everything = false, single = false, join
         if (cell.r0 === cell.r1) row.high = Math.max(row.high || 0, need);
         sheet.pictures.push({ image, row: base + cell.r0, col: cell.c0, last: cell.c1, below: !!cell.text });
       }
+      if (sheet.head !== undefined && !goesOn) sheet.head = -1; // another table follows, so the first heading does not belong above every page
       if (sheet.head === undefined) { // only a real heading is printed again: no figures in it, and bold or coloured unlike the rows below
         const named = R > 5 && rows[0].every(c => !c || c.number == null) && rows[0].some(c => c?.raw) && (rows[0].every(c => !c?.raw || c.bold) || rows.slice(1, 5).every(row => row[0]?.fill !== rows[0][0]?.fill));
         sheet.head = named ? base : -1;
@@ -772,9 +773,16 @@ export async function makeExcel(sheets, title) {
     }).join('') + '</row>').join('');
     const inch = points => Math.max(0.1, Math.min(1.5, points / 72)).toFixed(2), sizes = [[595, 842, 9], [842, 1191, 8], [612, 792, 1], [612, 1008, 5], [420, 595, 11]];
     const low = Math.min(paper.width, paper.height), tall = Math.max(paper.width, paper.height), size = sizes.find(([w, h]) => Math.abs(w - low) < 6 && Math.abs(h - tall) < 6)?.[2] || 9;
-    return XML + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="' + REL + '"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + Math.min(255, w * 96 / 72 / 7).toFixed(3) + '" customWidth="1"/>').join('') + '</cols><sheetData>' + rows + '</sheetData>'
+    const bottom = Math.min(paper.bottom, 36), breaks = sheet.breaks || [];
+    let fit = '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>', setup = 'fitToWidth="1" fitToHeight="' + (sheet.pages > 1 ? 0 : 1) + '"/>';
+    if (breaks.length) { // every page of the PDF is printed on a page of its own; Excel follows such breaks only with a fixed scale
+      const total = list => list.reduce((n, v) => n + v, 0), ends = [0, ...breaks, heights.length], highest = Math.max(...ends.slice(1).map((end, k) => total(heights.slice(ends[k], end))));
+      const across = paper.width - 72 * (+inch(paper.left) + +inch(paper.right)), down = paper.height - 72 * (+inch(paper.top) + +inch(bottom));
+      fit = ''; setup = 'scale="' + Math.max(10, Math.min(100, Math.floor(97 * Math.min(across / (total(widths) * 1.08), down / highest)))) + '"/><rowBreaks count="' + breaks.length + '" manualBreakCount="' + breaks.length + '">' + breaks.map(r => '<brk id="' + r + '" max="16383" man="1"/>').join('') + '</rowBreaks>'; // 1.08: Excel prints columns wider than it says
+    }
+    return XML + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="' + REL + '">' + fit + '<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + Math.min(255, w * 96 / 72 / 7).toFixed(3) + '" customWidth="1"/>').join('') + '</cols><sheetData>' + rows + '</sheetData>'
       + (sheet.merges.length ? '<mergeCells count="' + sheet.merges.length + '">' + sheet.merges.map(([a, b, c, d]) => '<mergeCell ref="' + columnName(b) + (a + 1) + ':' + columnName(d) + (c + 1) + '"/>').join('') + '</mergeCells>' : '')
-      + '<pageMargins left="' + inch(paper.left) + '" right="' + inch(paper.right) + '" top="' + inch(paper.top) + '" bottom="' + inch(Math.min(paper.bottom, 36)) + '" header="0.1" footer="0.1"/><pageSetup paperSize="' + size + '" orientation="' + (paper.width > paper.height ? 'landscape' : 'portrait') + '" fitToWidth="1" fitToHeight="' + (sheet.pages > 1 ? 0 : 1) + '"/>'
+      + '<pageMargins left="' + inch(paper.left) + '" right="' + inch(paper.right) + '" top="' + inch(paper.top) + '" bottom="' + inch(bottom) + '" header="0.1" footer="0.1"/><pageSetup paperSize="' + size + '" orientation="' + (paper.width > paper.height ? 'landscape' : 'portrait') + '" ' + setup
       + (sheet.pictures.length ? '<drawing r:id="rId1"/>' : '') + '</worksheet>';
   };
   const parts = sheets.map(sheet => {

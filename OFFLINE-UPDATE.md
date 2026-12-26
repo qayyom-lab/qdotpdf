@@ -41,6 +41,7 @@ Changed after the second test (25 Dec, afternoon). Where this differs from the l
 - PDF to Word and PDF to Excel: a pale watermark picture behind the words is now see-through, so it no longer hides cells in Excel. Table lines and underlines on a watermark, and small pictures on it such as a signature, are no longer left out.
 - PDF to Excel: words beside a label (such as a payment term) no longer lose their first letters.
 - PDF to Word, Easy to edit: a letterhead or address strip that reaches into the page margins now stays in its place and is not cut off.
+- PDF to Excel, one sheet: every page of the PDF now prints on a page of its own, and the heading of a table is printed again only when that table really goes on over the page.
 - Finish page of both tools: all pages are shown and can be scrolled and made larger. "Continue with the original PDF" opens the PDF in another tool. The ring shows real progress, also inside one page, and does not play a second time (all tools). DOCX, XLSX and CSV stand in the middle of the orange band.
 - All tools with settings remember the last ones on this device: also Split, Protect (allowed actions, never the password), Page numbers, Watermark, Compress, Resize, Crop, Booklet, Pages per sheet, Compare, Redact quality and the preview sizes.
 
