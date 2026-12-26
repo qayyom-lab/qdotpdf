@@ -1,8 +1,8 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { layoutSheets } from './office-grid.js?v=stage-1-54';
-import { WIDTHS } from './office-fonts.js?v=stage-1-54';
-import { NUMERIC } from './office-reader.js?v=stage-1-54';
+import { layoutSheets } from './office-grid.js?v=stage-1-54b';
+import { WIDTHS } from './office-fonts.js?v=stage-1-54b';
+import { NUMERIC } from './office-reader.js?v=stage-1-54b';
 
 const enc = new TextEncoder();
 const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
@@ -97,7 +97,8 @@ export async function makeWord({ pages, running }, title) {
     if (!links.has(r.href)) links.set(r.href, rel('hyperlink', r.href, true));
     return '<w:hyperlink r:id="' + links.get(r.href) + '">' + xml + '</w:hyperlink>';
   };
-  const lineOf = p => { const natural = (LINE[p.runs.find(r => r.text)?.family] || 1.2) * p.size; const ratio = p.pitch ? Math.min(2.6, Math.max(0.85, p.pitch / natural)) : p.tight > 0 && p.tight < natural ? Math.max(0.8, p.tight / natural) : 1; return { ratio, height: ratio * natural }; };
+  const whole = size => Math.max(2, Math.round(size * 2)) / 2; // Word knows only whole and half sizes
+  const lineOf = p => { const natural = (LINE[p.runs.find(r => r.text)?.family] || 1.2) * p.size; const ratio = p.pitch ? Math.min(2.6, Math.max(0.85, p.pitch / natural * p.size / whole(p.size))) : p.tight > 0 && p.tight < natural ? Math.max(0.8, p.tight / natural) : 1; return { ratio, height: ratio * natural, real: p.rtl && p.lines > 1 && p.pitch > 0 ? p.pitch : ratio * natural * whole(p.size) / p.size }; }; // `real`: the height it gets in Word
   /** One paragraph. `left`/`right` are the edges it is measured from, `before` the space above it. */
   const paraXml = (p, left, right, before, { inCell = false, breakPage = false, exact = 0, hang = '' } = {}) => sect => {
     const { ratio } = lineOf(p);
@@ -141,7 +142,8 @@ export async function makeWord({ pages, running }, title) {
     return '<w:p><w:pPr>' + ppr + size + (sect || '') + '</w:pPr>' + hang + runs.map(p.rtl ? run => runXml({ ...run, rtl: true }) : runXml).join('').replaceAll('<w:r><w:tab/></w:r>', '<w:r>' + size + '<w:tab/></w:r>') + '</w:p>';
   };
   const gapXml = (high, breakPage) => sect => '<w:p><w:pPr>' + (breakPage ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="' + Math.max(20, tw(high)) + '" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr>' + (sect || '') + '</w:pPr></w:p>';
-  const spacer = (before, breakPage) => sect => '<w:p><w:pPr>' + (breakPage ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="' + tw(Math.max(0, before - 1)) + '" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr>' + (sect || '') + '</w:pPr></w:p>';
+  // Word leaves out the space above the first words of a new page, so there the space is a line of its own.
+  const spacer = (before, breakPage) => breakPage && before > 2 ? gapXml(before, true) : sect => '<w:p><w:pPr>' + (breakPage ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="' + tw(Math.max(0, before - 1)) + '" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr>' + (sect || '') + '</w:pPr></w:p>';
 
   // A coloured panel or line is one coloured dot, stretched.
   const dots = new Map();
@@ -241,6 +243,23 @@ export async function makeWord({ pages, running }, title) {
     return xml;
   };
   let placed = new Set();
+  /** Words that stand side by side at slightly different heights, such as two texts in a footer, share a row without lines; under each other they would need more room than the page has. */
+  const besides = (blocks, right) => {
+    const x0 = p => Math.min(p.x0, p.edge0 ?? p.x0), x1 = p => p.edge ?? p.x1 ?? p.R, out = [];
+    for (let i = 0; i < blocks.length; i++) {
+      const group = [blocks[i]];
+      const joins = (a, b) => a?.type === 'para' && b?.type === 'para' && b.y - a.y1 < 0.75 * Math.min(lineOf(a).height, lineOf(b).height) && b.y > a.y - 1 && !group.some(g => x0(g) < x1(b) + 2 && x1(g) > x0(b) - 2 && b.y - g.y1 < 0.75 * lineOf(b).height);
+      while (joins(group.at(-1), blocks[i + group.length])) group.push(blocks[i + group.length]);
+      const parts = [];
+      if (group.length > 1) for (const p of [...group].sort((a, b) => x0(a) - x0(b))) { const part = parts.find(q => x0(p) < q.x1 + 2 && x1(p) > q.x0 - 2); if (part) { part.paras.push(p); part.x0 = Math.min(part.x0, x0(p)); part.x1 = Math.max(part.x1, x1(p)); } else parts.push({ paras: [p], x0: x0(p), x1: x1(p) }); }
+      if (parts.length < 2) { out.push(blocks[i]); continue; }
+      const y0 = Math.min(...group.map(p => p.y - lineOf(p).height * 0.8)), y1 = Math.max(...group.map(p => p.y1 + lineOf(p).height * 0.25)), end = parts.at(-1);
+      const xs = [parts[0].x0 - 2, ...parts.slice(1).map((p, k) => (p.x0 + parts[k].x1) / 2), end.paras.some(p => p.align === 'right') ? end.x1 + 2 : Math.max(end.x1 + 2, right)];
+      out.push({ type: 'table', ruled: false, xs, ys: [y0, y1], x0: xs[0], x1: xs.at(-1), y0, y1, cells: parts.map((part, c) => ({ r0: 0, r1: 0, c0: c, c1: c, pieces: [], paras: part.paras.sort((a, b) => a.y - b.y), box: { x0: xs[c], x1: xs[c + 1], y0, y1 } })) });
+      i += group.length - 1;
+    }
+    return out;
+  };
   const tableXml = (t, left) => {
     const C = t.xs.length - 1, R = t.ys.length - 1, widths = t.xs.slice(1).map((x, i) => Math.max(40, tw(x - t.xs[i])));
     const line = t.ruled ? 'w:val="single" w:sz="' + Math.max(2, Math.min(24, Math.round((t.thick || 0.5) * 8))) + '" w:space="0" w:color="' + (t.color || '000000') + '"' : 'w:val="nil"';
@@ -325,9 +344,22 @@ export async function makeWord({ pages, running }, title) {
     if (m.left === Infinity) Object.assign(m, { left: 54, right: m.width - 54, top: 54, bottom: m.height - 54 });
     m.left = Math.max(14, m.left); m.right = Math.min(m.width - 14, Math.max(m.right, m.left + 100)); m.top = Math.max(running?.header.length ? 40 : 14, m.top);
     if (m.width - m.right > m.left * 1.6) m.right = m.width - m.left; // a page of short lines keeps an ordinary right margin
-    m.foot = Math.max(running?.footer.length ? 34 : 14, Math.min(running?.footer.length ? 46 : 36, m.height - m.bottom - 6)); // room at the end, so small font differences do not push a line to a new page
+    m.foot = Math.max(running?.footer.length ? 34 : 8, Math.min(running?.footer.length ? 46 : 36, m.height - m.bottom - 6)); // room at the end, so small font differences do not push a line to a new page
   }
 
+  const live = (xml, number, shown) => { // the page number becomes a live field
+    let k = -1;
+    return xml.replace(/<w:r>(<w:rPr>(?:(?!<\/w:rPr>).)*<\/w:rPr>)<w:t xml:space="preserve">([^<]*)<\/w:t><\/w:r>/g, (all, style, s) => {
+      let out = '', from = 0;
+      for (const hit of s.matchAll(/\d+/g)) if (++k === number && hit[0] === shown) {
+        const part = t => t ? '<w:r>' + style + '<w:t xml:space="preserve">' + t + '</w:t></w:r>' : '';
+        out = part(s.slice(0, hit.index)) + '<w:r>' + style + '<w:fldChar w:fldCharType="begin"/></w:r><w:r>' + style + '<w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r>' + style + '<w:fldChar w:fldCharType="separate"/></w:r><w:r>' + style + '<w:t>' + hit[0] + '</w:t></w:r><w:r>' + style + '<w:fldChar w:fldCharType="end"/></w:r>';
+        from = hit.index + hit[0].length;
+        return out + part(s.slice(from));
+      }
+      return all;
+    });
+  };
   // Repeated top and bottom lines become a real header and footer.
   let marks = '';
   const extra = [];
@@ -338,25 +370,24 @@ export async function makeWord({ pages, running }, title) {
     for (const where of ['header', 'footer']) if (running[where].length) {
       const list = running[where].sort((a, b) => a.para.y - b.para.y), tag = where === 'header' ? 'hdr' : 'ftr';
       let end = null;
-      const body = list.map(({ para, number, shown, middle }) => {
+      const digits = p => p.runs.reduce((n, run) => n + (run.text?.match(/\d+/g)?.length || 0), 0);
+      let ended = false;
+      const body = besides(list.map(item => item.para), m.right).map(b => {
+        if (b.type === 'table') { // two texts beside each other
+          const gap = end == null ? 0 : Math.max(0, b.y0 - end), paras = b.cells.flatMap(c => c.paras);
+          let xml = tableXml(b, m.left);
+          for (const { para, number, shown } of list) if (number >= 0 && paras.includes(para)) xml = live(xml, number + paras.slice(0, paras.indexOf(para)).reduce((n, p) => n + digits(p), 0), shown);
+          end = b.y1; ended = true;
+          return (gap > 1 ? gapXml(gap)() : '') + xml;
+        }
+        ended = false;
+        const { para, number, shown, middle } = list.find(item => item.para === b);
         const gap = end == null ? 0 : Math.max(0, para.y - end - lineOf(para).height);
         end = para.y;
         let xml = paraXml({ ...para, L: m.left, R: m.right, align: middle ? 'center' : para.align }, m.left, m.right, gap, { inCell: true })();
-        if (number >= 0) { // the page number becomes a live field
-          let k = -1;
-          xml = xml.replace(/<w:r>(<w:rPr>.*?<\/w:rPr>)<w:t xml:space="preserve">([^<]*)<\/w:t><\/w:r>/g, (all, style, s) => {
-            let out = '', from = 0;
-            for (const hit of s.matchAll(/\d+/g)) if (++k === number && hit[0] === shown) {
-              const part = t => t ? '<w:r>' + style + '<w:t xml:space="preserve">' + t + '</w:t></w:r>' : '';
-              out = part(s.slice(0, hit.index)) + '<w:r>' + style + '<w:fldChar w:fldCharType="begin"/></w:r><w:r>' + style + '<w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r>' + style + '<w:fldChar w:fldCharType="separate"/></w:r><w:r>' + style + '<w:t>' + hit[0] + '</w:t></w:r><w:r>' + style + '<w:fldChar w:fldCharType="end"/></w:r>';
-              from = hit.index + hit[0].length;
-              return out + part(s.slice(from));
-            }
-            return all;
-          });
-        }
+        if (number >= 0) xml = live(xml, number, shown);
         return xml;
-      }).join('');
+      }).join('') + (ended ? spacer(0)() : '');
       extra.push(['word/' + where + '1.xml', XML + '<w:' + tag + ' xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="' + REL + '">' + body + '</w:' + tag + '>', where]);
       marks += '<w:' + where + 'Reference w:type="default" r:id="' + rel(where, where + '1.xml') + '"/>';
       const y = where === 'header' ? list[0].para.y - list[0].para.size : m.height - list.at(-1).para.y - list.at(-1).para.size * 0.3;
@@ -441,7 +472,7 @@ export async function makeWord({ pages, running }, title) {
     };
     let cursor = m.top; // where Word's next line starts, in points from the top of the page
     const place = (blocks, left, right) => {
-      for (const b of blocks) {
+      for (const b of besides(blocks, right)) {
         if (b.type === 'columns') {
           const columns = b.columns.map(c => ({ ...c }));
           // The space above the columns belongs to the part before them, so all columns start level.
@@ -470,12 +501,15 @@ export async function makeWord({ pages, running }, title) {
           const topLine = b.y - height * 0.8, before = Math.max(0, Math.min(500, topLine - cursor));
           const hang = attached(b, topLine);
           // Word and LibreOffice measure from different points when a paragraph has space above it, so that space stands on its own.
-          if (hang && before > 1) { open.out.push({ xml: gapXml(before, breakPage), para: true }); breakPage = false; }
-          open.out.push({ xml: paraXml(b, left, right, hang && before > 1 ? 0 : before, { breakPage, hang }), para: true });
-          cursor += before + height * b.lines;
+          const apart = before > 1 && (hang || breakPage);
+          if (apart) { open.out.push({ xml: gapXml(before, breakPage), para: true }); breakPage = false; }
+          open.out.push({ xml: paraXml(b, left, right, apart ? 0 : before, { breakPage, hang }), para: true });
+          cursor += before + lineOf(b).real * b.lines;
         } else if (b.type === 'image') {
           const before = Math.max(0, b.y0 - cursor);
-          open.out.push({ xml: inlinePicture(b, left, right, before, breakPage), para: true });
+          const apart = breakPage && before > 1;
+          if (apart) open.out.push({ xml: gapXml(before, true), para: true });
+          open.out.push({ xml: inlinePicture(b, left, right, apart ? 0 : before, breakPage && !apart), para: true });
           cursor += before + (b.y1 - b.y0) + 2;
         } else if (b.type === 'table') {
           const before = Math.max(0, b.y0 - cursor);

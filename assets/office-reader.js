@@ -4,8 +4,8 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51b';
 import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53j';
-import { startOcr } from './office-ocr.js?v=stage-1-54';
-import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-54';
+import { startOcr } from './office-ocr.js?v=stage-1-54b';
+import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-54b';
 
 const { OPS, Util } = pdfjs;
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g;
@@ -954,7 +954,7 @@ function findRunning(pages) {
     lines.slice(-3).filter(l => l.y > page.height - zone).forEach(l => mark(l, 'footer'));
   }
   const need = Math.max(2, Math.ceil(pages.length * 0.6));
-  const result = { header: [], footer: [], first: true };
+  const result = { header: [], footer: [], first: true }, found = [];
   for (const group of seen.values()) {
     if (group.length < need || new Set(group.map(g => g.page)).size !== group.length) continue;
     // The numbers inside must be the same everywhere, or count up with the pages.
@@ -967,8 +967,13 @@ function findRunning(pages) {
       if (values.every((v, i) => v - group[i].page.index === shift)) { count = k; offset = shift; } else ok = false;
     });
     if (!ok) continue;
+    found.push({ group, count, offset, opens: group.some(g => g.page.index === 0) });
+  }
+  // The first page has all of them or none: lines that begin on the second page stay in the text when others are on the first page too.
+  result.first = found.some(f => f.opens);
+  for (const { group, count, offset, opens } of found) {
+    if (opens !== result.first) continue;
     const sample = group.at(-1);
-    if (!group.some(g => g.page.index === 0)) result.first = false;
     const [para] = paragraphs([sample.line], sample.line.x0, sample.line.x1);
     result[sample.where].push({ para, x0: sample.line.x0, x1: sample.line.x1, middle: near((sample.line.x0 + sample.line.x1) / 2, sample.page.width / 2, 5) && sample.line.segs.length === 1, number: count, shown: sample.text.match(/\d+/g)?.[count], offset });
     for (const g of group) for (const p of g.line.parts) p.used = true;
