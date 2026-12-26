@@ -47,7 +47,9 @@
     if (document.querySelector('a.edit-exit:not([hidden]), .cp-exit')) return;
     for (const row of document.querySelectorAll('main .job-reset-group, main .ocr-files')) {
       if (row.matches('.edit-history .job-reset-group') || row.querySelector('.tool-exit')) continue;
-      row.append(make());
+      const views = document.querySelector('body[data-mode="merge"] #merge-views'); // Merge: last, after Files view / Pages view
+      if (!views) row.append(make());
+      else if (!views.nextElementSibling?.matches('.tool-exit')) views.after(make());
     }
     if (/\/(compare-pdf|text-to-pdf)(\.html)?$/.test(location.pathname)) {
       const line = document.querySelector('.qdot-tool-heading');

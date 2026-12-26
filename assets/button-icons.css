@@ -29,3 +29,8 @@
 .tool-exit-box p{margin:0 0 18px;font-size:.95rem;line-height:1.5;color:var(--ink-2)}
 .tool-exit-box div{display:flex;justify-content:flex-end;gap:8px}
 @media (max-width:640px){.tool-exit.tool-exit{min-width:40px;padding-inline:10px}.job-reset-group>.tool-exit{align-self:stretch}.tool-exit span{display:none}.redact-tool .job-reset-group:not([hidden]){flex-wrap:wrap}.ocr-files>.tool-exit{margin-inline-start:auto}}
+
+/* Merge: Exit is the last button of the top row */
+body[data-mode='merge'] #page-heading:has(>.tool-exit){flex-direction:row!important;align-items:center!important;flex-wrap:nowrap;gap:10px!important}
+body[data-mode='merge'] #page-heading>.tool-exit{min-height:38px;padding-block:0;margin-inline-start:0;font-size:.85rem}
+@media (max-width:640px){body[data-mode='merge'] #page-heading>.tool-exit{margin-inline-start:auto}}
