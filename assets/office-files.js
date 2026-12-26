@@ -1,8 +1,8 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { layoutSheets } from './office-grid.js?v=stage-1-53k';
-import { WIDTHS } from './office-fonts.js?v=stage-1-53k';
-import { NUMERIC } from './office-reader.js?v=stage-1-53k';
+import { layoutSheets } from './office-grid.js?v=stage-1-53l';
+import { WIDTHS } from './office-fonts.js?v=stage-1-53l';
+import { NUMERIC } from './office-reader.js?v=stage-1-53l';
 
 const enc = new TextEncoder();
 const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
@@ -169,11 +169,12 @@ export async function makeWord({ pages, running }, title) {
   };
   const inlinePicture = (image, left, right, before, breakPage) => sect => {
     let w = image.x1 - image.x0, h = image.y1 - image.y0;
-    const shrink = Math.min(1, (right - left + 40) / w); w *= shrink; h *= shrink;
-    const [doc, body] = graphic(image, w, h), start = Math.max(0, image.x0 - left);
-    const centered = Math.abs((image.x0 - left) - (right - image.x1)) < 8;
+    const out = image.x0 < left - 2 || image.x1 > right + 2; // a letterhead reaches into the margins and stays there
+    const shrink = out ? 1 : Math.min(1, (right - left + 40) / w); w *= shrink; h *= shrink;
+    const [doc, body] = graphic(image, w, h), start = out ? Math.max(-left, image.x0 - left) : Math.max(0, image.x0 - left);
+    const centered = !out && Math.abs((image.x0 - left) - (right - image.x1)) < 8;
     return '<w:p><w:pPr>' + (breakPage ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="' + tw(before) + '" w:after="0" w:line="240" w:lineRule="auto"/>'
-      + (centered ? '<w:jc w:val="center"/>' : start > 2 ? '<w:ind w:left="' + tw(start) + '"/>' : '') + (sect || '') + '</w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + emu(w) + '" cy="' + emu(h) + '"/>' + doc + body + '</wp:inline></w:drawing></w:r></w:p>';
+      + (centered ? '<w:jc w:val="center"/>' : out ? '<w:ind w:left="' + tw(start) + '" w:right="' + tw(Math.min(0, right - image.x1)) + '"/>' : start > 2 ? '<w:ind w:left="' + tw(start) + '"/>' : '') + (sect || '') + '</w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + emu(w) + '" cy="' + emu(h) + '"/>' + doc + body + '</wp:inline></w:drawing></w:r></w:p>';
   };
   /** A shape or text box drawn by Word itself, at an exact place. */
   const drawn = (box, inner, { behind = false, from = 'page', y = box.y0, x = null } = {}) => {

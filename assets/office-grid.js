@@ -1,7 +1,7 @@
 /** "Same as the PDF" for Excel: the page becomes one grid of columns and rows, taken from its own tables, lines and words.
  *  Everything stands in the cells that cover its place on the page, with its own font, colours, borders and size.
  */
-import { makeLines, runsOf } from './office-reader.js?v=stage-1-53k';
+import { makeLines, runsOf } from './office-reader.js?v=stage-1-53l';
 const near = (a, b, by) => Math.abs(a - b) <= by;
 const SPREAD = 1.04; // a little room, because letters are never exactly as wide on another computer
 const TALL = 1.08; // Excel prints columns a little wider than it says, so the rows go along
@@ -229,6 +229,7 @@ function gridOf(parts, name, valueOf) {
       while (!wideEnough() && nextFree()) c1++;
     }
     if (align === 'left' && !multi && !i.rtl && indent > 12 && X[c1 + 1] - i.x1 < i.x0 - X[first]) { align = 'right'; indent = steps(X[c1 + 1] - i.x1); } // a page number at the right
+    if (align === 'right' && !multi && !i.rtl && indent > 12) { align = 'left'; indent = steps(i.x0 - X[c0]); } // Excel cuts the start of words that stand far from the right side
     // One line of words may run over the empty cells beside it, so its cells stay single.
     const single = !multi && align === 'left' && !number;
     if (single && r1 === r0) { write([r0, c0, r0, c0], i.runs, { align, indent, vertical: 'center', wrap: false }, i); claim(r0, c0, r0, c1); }

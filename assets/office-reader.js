@@ -4,8 +4,8 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51b';
 import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53j';
-import { startOcr } from './office-ocr.js?v=stage-1-53k';
-import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-53k';
+import { startOcr } from './office-ocr.js?v=stage-1-53l';
+import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-53l';
 
 const { OPS, Util } = pdfjs;
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g;
@@ -921,7 +921,8 @@ function fillCells(table, fills) {
     const align = mid ? 'center' : rightSpread < 2.5 && (leftSpread > 4 || body.every(cell => cell.numeric && cell.gapRight < cell.gapLeft)) ? 'right' : 'left';
     for (const cell of cells) {
       let own = align;
-      if (cell.r0 === 0 && !body.includes(cell)) own = near(cell.gapLeft, cell.gapRight, 4) && cell.gapLeft > 7 ? 'center' : cell.gapRight + 4 < cell.gapLeft && cell.gapRight < 8 ? 'right' : cell.gapLeft < 9 ? 'left' : align;
+      const level = align === 'left' && leftSpread < 4 && body.some(o => near(o.gapLeft, cell.gapLeft, 2)); // starts exactly where the words under it start
+      if (cell.r0 === 0 && !body.includes(cell) && !level) own = near(cell.gapLeft, cell.gapRight, 4) && cell.gapLeft > 7 ? 'center' : cell.gapRight + 4 < cell.gapLeft && cell.gapRight < 8 ? 'right' : cell.gapLeft < 9 ? 'left' : align;
       for (const p of cell.paras) p.align = own;
     }
   }
