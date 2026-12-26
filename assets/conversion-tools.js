@@ -3,7 +3,7 @@ import { beginStageProgress, stageYield, checkStageCancel } from './stage-progre
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
 import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { isFileDrag, emphasizeDrop, paintPdfPage, lazyPaint, showConversionPreview, rangeText } from './conversion-refinements.js?v=stage-1-48';
+import { isFileDrag, emphasizeDrop, paintPdfPage, lazyPaint, showConversionPreview, rangeText } from './conversion-refinements.js?v=stage-1-54j';
 
 const vendor = new URL('./vendor/', import.meta.url);
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
@@ -14,6 +14,7 @@ const h = (tag, attrs = {}, ...kids) => {
   for (const [key, value] of Object.entries(attrs)) {
     if (key === 'class') node.className = value;
     else if (key === 'text') node.textContent = value;
+    else if (key === 'svg') node.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + value + '</svg>';
     else if (key.startsWith('on')) node[key] = value;
     else if (value !== false && value != null) node.setAttribute(key, value === true ? '' : value);
   }
@@ -74,6 +75,7 @@ const formContent = () => {
     note('“Keep each page size” preserves original dimensions. Choosing A4, A3, Letter or Legal resizes every page; text and vector artwork remain vector-based where supported.')];
 };
 
+const live = ['crop', 'resize'].includes(kind); // the page itself is shown beside the settings
 const state = { files: [], primary: null, bytes: null, pageCount: 0, currentPage: 1, cropRects: [], sharedCrop: { x: 0, y: 0, w: 1, h: 1 } };
 const pick = h('input', { type: 'file', id: 'pick', accept: config.accept, multiple: config.multiple || false, disabled: true });
 const drop = h('div', { id: 'drop' }, h('label', { class: 'pick' }, kind === 'images' ? 'Choose images' : kind === 'textpdf' ? 'Choose a text file (optional)' : 'Choose PDF', pick), h('p', { text: 'or drop files here' }));
@@ -81,9 +83,9 @@ const info = h('div', { class: 'finish-file conversion-toolbar', hidden: true })
 const makeButton = (text, onClick, attrs = {}) => h('button', { type: 'button', class: 'btn btn-secondary', text, onclick: onClick, ...attrs });
 const changePick = h('input', { type: 'file', accept: config.accept, multiple: config.multiple || false, hidden: true });
 const addPick = h('input', { type: 'file', accept: config.accept, multiple: true, hidden: true });
-const thumbTitle = h('h2', { text: kind === 'images' ? 'Image order' : kind === 'textpdf' ? 'PDF preview' : kind === 'word' || kind === 'excel' ? 'Document preview' : 'Page thumbnails' });
+const thumbTitle = h('h2', { text: live ? 'Pages' : kind === 'images' ? 'Image order' : kind === 'textpdf' ? 'PDF preview' : kind === 'word' || kind === 'excel' ? 'Document preview' : 'Page thumbnails' });
 const thumbStatus = h('p', { role: 'status' });
-const thumbGrid = h('div', { class: ['crop', 'resize'].includes(kind) ? 'conversion-strip' : 'conversion-grid', 'aria-label': 'Thumbnails' });
+const thumbGrid = h('div', { class: live ? 'conversion-strip' : 'conversion-grid', 'aria-label': 'Thumbnails' });
 if (thumbGrid.classList.contains('conversion-strip')) thumbGrid.tabIndex = 0;
 const thumbPanel = h('section', { class: 'conversion-thumb-panel', hidden: true, 'aria-label': 'Conversion thumbnails' });
 const thumbHead = h('div', { class: 'conversion-thumb-head' }, thumbTitle);
@@ -111,20 +113,23 @@ thumbPanel.append(thumbHead, thumbStatus, thumbGrid);
 const run = h('button', { type: 'submit', class: 'btn btn-primary finish-run', hidden: true }, config.action);
 const status = h('p', { id: 'finish-status', role: 'status', 'aria-live': 'polite' });
 const done = h('section', { id: 'finish-done', hidden: true });
-const previewCanvas = ['crop', 'resize'].includes(kind) ? h('canvas', { class: 'live-preview-canvas', 'aria-label': 'Live PDF page preview' }) : null;
+const previewCanvas = live ? h('canvas', { class: 'live-preview-canvas', 'aria-label': 'Live PDF page preview' }) : null;
 const cropSelection = kind === 'crop' ? h('div', { class: 'crop-selection', 'aria-label': 'Crop area' },
   ['nw','n','ne','e','se','s','sw','w'].map(pos => h('span', { class: 'crop-handle crop-handle-' + pos, 'data-handle': pos, 'aria-hidden': true }))) : null;
-const previewStage = kind === 'crop' ? h('div', { class: 'crop-live-stage' }, previewCanvas, cropSelection)
-  : previewCanvas;
-const previewPageLabel = ['crop', 'resize'].includes(kind) ? h('span', { class: 'live-page-label', text: 'Page 1' }) : null;
-const previewPrevious = ['crop', 'resize'].includes(kind) ? h('button', { type: 'button', class: 'btn btn-secondary', text: 'Previous page', disabled: true }) : null;
-const previewNext = ['crop', 'resize'].includes(kind) ? h('button', { type: 'button', class: 'btn btn-secondary', text: 'Next page', disabled: true }) : null;
-const resetCrop = kind === 'crop' ? h('button', { type: 'button', class: 'btn btn-secondary', text: 'Reset crop box' }) : null;
-const previewStatus = ['crop', 'resize'].includes(kind) ? h('p', { class: 'live-preview-status', role: 'status', 'aria-live': 'polite' }) : null;
-const cropReadout = kind === 'crop' ? h('p', { class: 'crop-readout', text: 'Drag on the page to draw a crop area. Drag the box to move it or a handle to resize it.' }) : null;
-const previewPanel = ['crop', 'resize'].includes(kind) ? h('section', { class: 'live-preview-panel', 'aria-label': 'Live preview' },
-  h('h2', { text: 'Live preview' }), h('div', { class: 'live-preview-nav' }, previewPrevious, previewPageLabel, previewNext, resetCrop), previewStage, cropReadout, previewStatus) : null;
-const workspace = h('div', { class: previewPanel ? 'finish-workspace with-live-preview' : 'finish-workspace' }, options, previewPanel);
+const previewStage = live ? h('div', { class: kind === 'crop' ? 'live-preview-stage crop-live-stage' : 'live-preview-stage' }, previewCanvas, cropSelection) : null;
+const previewPageLabel = live ? h('span', { class: 'live-page-label', text: 'Page 1' }) : null;
+const stepButton = (label, shape) => live ? h('button', { type: 'button', class: 'live-step', 'aria-label': label, title: label, disabled: true, svg: shape }) : null;
+const previewPrevious = stepButton('Previous page', '<path d="M15 5l-7 7 7 7"/>'), previewNext = stepButton('Next page', '<path d="M9 5l7 7-7 7"/>');
+const zoomOut = stepButton('Smaller', '<path d="M5 12h14"/>'), zoomIn = stepButton('Larger', '<path d="M5 12h14M12 5v14"/>');
+const zoomLabel = live ? h('button', { type: 'button', class: 'live-zoom-label', title: 'Back to 100%', text: '100%' }) : null;
+const previewStatus = live ? h('p', { class: 'live-preview-status', role: 'status', 'aria-live': 'polite' }) : null;
+// option-cards.js moves these two into the settings row.
+const resetCrop = kind === 'crop' ? h('button', { type: 'button', class: 'crop-reset', text: 'Reset', title: 'Back to the whole page' }) : null;
+const cropReadout = kind === 'crop' ? h('span', { class: 'crop-readout', text: 'Whole page' }) : null;
+const previewPanel = live ? h('section', { class: 'live-preview-panel', 'aria-label': 'Live preview' },
+  h('div', { class: 'live-preview-nav' }, h('span', { class: 'live-pages' }, previewPrevious, previewPageLabel, previewNext), h('span', { class: 'live-zoom' }, zoomOut, zoomLabel, zoomIn)),
+  h('div', { class: 'live-preview-scroll' }, previewStage), cropReadout, resetCrop, previewStatus) : null;
+const workspace = h('div', { class: live ? 'finish-workspace mark-workspace' : 'finish-workspace' }, options, previewPanel);
 workspace.hidden = true;
 if (kind === 'textpdf') {
   drop.append(makeButton('Type or paste text', () => {
@@ -140,11 +145,11 @@ if (rangeMaster) {
     rangeCount, rangeClear));
 }
 const inputZoomDefault = thumbGrid.classList.contains('conversion-strip') ? 112 : matchMedia('(pointer: coarse)').matches ? 116 : 102;
-thumbHead.append(thumbnailZoom(thumbGrid, { initial: inputZoomDefault, min: 88 }));
+if (!live) thumbHead.append(thumbnailZoom(thumbGrid, { initial: inputZoomDefault, min: 88 }));
 // Stage 1.44: the page HTML already shows a matching drop box so nothing jumps while scripts load; swap it for the live one.
 { const stale = document.getElementById('drop'); const cap = stale?.querySelector('.tool-cap'); if (cap) drop.append(cap); stale?.remove(); }
 root.append(drop, info, workspace, thumbPanel, status, done);
-if (previewPanel) previewPanel.append(thumbPanel);
+if (live) previewPanel.before(thumbPanel);
 emphasizeDrop(drop, kind === 'images' ? 'Drop images here' : kind === 'textpdf' ? 'Drop a text file here' : 'Drop PDF here');
 const fail = text => { status.textContent = text; status.classList.add('error'); };
 const setStatus = text => { status.textContent = text || ''; status.classList.remove('error'); };
@@ -281,46 +286,84 @@ async function updateCropReadout() {
   const page = await pdf.getPage(number), unit = page.getViewport({ scale: 1 }), rect = currentCrop();
   if (pdf !== sourcePdf || number !== state.currentPage) return;
   const wmm = unit.width * rect.w * 25.4 / 72, hmm = unit.height * rect.h * 25.4 / 72;
-  cropReadout.textContent = Math.round(wmm) + ' × ' + Math.round(hmm) + ' mm crop area. Drag inside the box to move it; drag a handle to resize.';
+  cropReadout.textContent = Math.round(wmm) + ' × ' + Math.round(hmm) + ' mm';
+  resetCrop.disabled = rect.w > 0.995 && rect.h > 0.995;
+}
+function sayCrop() {
+  previewStatus.textContent = fields.cropMode.value === 'shared' ? 'Drag on the page to mark the part to keep. Every page is cropped the same way.' : 'Drag on the page to mark the part to keep, then go to the next page.';
 }
 async function renderCropPreview() {
   if (!sourcePdf) return;
   const token = ++cropToken, pdf = sourcePdf, number = state.currentPage;
   const canvas = document.createElement('canvas');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   try {
-    await paintPdfPage(pdf, number, canvas, 760 * dpr, 900 * dpr);
+    const width = previewDots();
+    await paintPdfPage(pdf, number, canvas, width, width * 1.5);
     if (token !== cropToken || pdf !== sourcePdf) return;
     commitLiveCanvas(canvas, number, pdf.numPages);
     drawCropSelection();
     await updateCropReadout();
     if (token !== cropToken) return;
-    previewStatus.textContent = fields.cropMode.value === 'shared' ? 'This crop will be used on every page.' : 'Adjust this page, then move through the document to crop other pages.';
+    sayCrop();
   } catch (error) { if (token === cropToken) previewStatus.textContent = error.message || 'Preview unavailable.'; }
 }
+/** Dots across the page picture: sharp on this screen, at the zoom in use. */
+const previewDots = () => Math.min(2600, Math.max(620, previewStage.clientWidth) * Math.min(window.devicePixelRatio || 1, 2));
+const ZOOMS = [50, 75, 100, 125, 150, 200, 300];
+let zoom = 100, sharpenTimer;
+function setZoom(value) {
+  zoom = value;
+  previewStage.style.setProperty('--zoom', zoom / 100);
+  zoomLabel.textContent = zoom + '%';
+  zoomOut.disabled = zoom === ZOOMS[0]; zoomIn.disabled = zoom === ZOOMS.at(-1);
+}
+function sharpen() {
+  clearTimeout(sharpenTimer);
+  sharpenTimer = setTimeout(() => { if (sourcePdf && previewCanvas.width && previewDots() > previewCanvas.width * 1.1) kind === 'crop' ? void renderCropPreview() : scheduleResizePreview(); }, 200);
+}
+function setupZoom() {
+  if (!live) return;
+  zoomOut.onclick = () => setZoom(ZOOMS[ZOOMS.indexOf(zoom) - 1]);
+  zoomIn.onclick = () => setZoom(ZOOMS[ZOOMS.indexOf(zoom) + 1]);
+  zoomLabel.onclick = () => setZoom(100);
+  setZoom(100);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(sharpen).observe(previewStage);
+}
 function commitLiveCanvas(canvas, number, count) {
+  previewStage.style.setProperty('--shape', (canvas.width / canvas.height).toFixed(4));
   previewCanvas.width = canvas.width; previewCanvas.height = canvas.height;
   previewCanvas.getContext('2d').drawImage(canvas, 0, 0);
   previewPageLabel.textContent = 'Page ' + number + ' of ' + count;
   previewPrevious.disabled = number <= 1; previewNext.disabled = number >= count;
   syncCurrentPage();
 }
+/** The page on show as a PDF of its own, so a changed setting does not rebuild the whole document for the preview. */
+let single = {};
+function singlePage(number) {
+  if (single.of !== state.bytes || single.number !== number) single = { of: state.bytes, number, bytes: (async (bytes) => {
+    const [source, doc] = await Promise.all([window.PDFLib.PDFDocument.load(bytes, { updateMetadata: false }), window.PDFLib.PDFDocument.create()]);
+    doc.addPage((await doc.copyPages(source, [number - 1]))[0]);
+    return doc.save();
+  })(state.bytes) };
+  return single.bytes;
+}
 async function renderResizePreview() {
   if (!state.bytes) return;
   const token = ++resizeToken, number = state.currentPage;
-  previewStatus.textContent = 'Updating resized preview…';
   let doc;
   try {
-    const result = await process(window.PDFLib, state.bytes, () => {});
+    const one = await singlePage(number);
+    if (token !== resizeToken) return;
+    const result = await process(window.PDFLib, one, () => {});
     if (token !== resizeToken) return;
     doc = await viewPdf(new Uint8Array(await result.blob.arrayBuffer()));
     if (token !== resizeToken) return;
     const canvas = document.createElement('canvas');
-    const size = Math.min(620, previewCanvas.parentElement.clientWidth || 620) * Math.min(window.devicePixelRatio || 1, 2);
-    await paintPdfPage(doc, Math.min(number, doc.numPages), canvas, size, size * 1.7);
+    const size = previewDots();
+    await paintPdfPage(doc, 1, canvas, size, size * 1.7);
     if (token !== resizeToken) return;
-    commitLiveCanvas(canvas, number, doc.numPages);
-    previewStatus.textContent = 'Preview reflects the selected page size and fit settings.';
+    commitLiveCanvas(canvas, number, state.pageCount);
+    previewStatus.textContent = 'The page shows the result as it will be saved.';
   } catch (error) { if (token === resizeToken) previewStatus.textContent = error.message || 'Preview unavailable.'; }
   finally { await doc?.destroy().catch(() => {}); }
 }
@@ -359,11 +402,11 @@ function setupCropInteraction() {
   });
   const end = () => { if (dragCrop) cropChanged(dragCrop.latest); dragCrop = null; };
   previewStage.addEventListener('pointerup', end); previewStage.addEventListener('pointercancel', end);
-  resetCrop.onclick = () => { drawNewCrop = true; cropChanged(fullCrop()); previewStatus.textContent = 'Crop box reset. Drag on the page to draw a crop area.'; };
+  resetCrop.onclick = () => { drawNewCrop = true; cropChanged(fullCrop()); sayCrop(); };
   fields.cropMode.addEventListener('change', () => {
     if (fields.cropMode.value === 'individual') state.cropRects = Array.from({ length: state.pageCount }, () => ({ ...(state.sharedCrop || fullCrop()) }));
     else state.sharedCrop = { ...(state.cropRects[state.currentPage - 1] || fullCrop()) };
-    renderCropPreview();
+    drawCropSelection(); void updateCropReadout(); sayCrop();
   });
   previewPrevious.onclick = () => { if (state.currentPage > 1) { state.currentPage--; drawNewCrop = false; renderCropPreview(); } };
   previewNext.onclick = () => { if (state.currentPage < state.pageCount) { state.currentPage++; drawNewCrop = false; renderCropPreview(); } };
@@ -598,12 +641,17 @@ fields.range?.addEventListener('input', syncRangeChecks);
 fields.range?.addEventListener('change', syncRangeChecks);
 
 function syncCurrentPage() {
-  if (!previewPanel) return;
+  if (!live) return;
   for (const card of thumbGrid.children) {
     const current = Number(card.dataset.page) === state.currentPage;
     card.toggleAttribute('data-is-current', current);
     const button = card.querySelector('.conversion-thumb-button');
-    if (current) button.setAttribute('aria-current', 'page');
+    if (current) {
+      button.setAttribute('aria-current', 'page');
+      const box = card.getBoundingClientRect(), list = thumbGrid.getBoundingClientRect(); // only the list moves, never the page
+      if (box.top < list.top || box.bottom > list.bottom) thumbGrid.scrollTop += box.top - list.top - (list.height - box.height) / 2;
+      if (box.left < list.left || box.right > list.right) thumbGrid.scrollLeft += box.left - list.left - (list.width - box.width) / 2;
+    }
     else button.removeAttribute('aria-current');
   }
 }
@@ -643,8 +691,7 @@ function pdfThumbCards(pdf, { allowSelection = false, navigate = false } = {}) {
     };
     const chip = allowSelection ? h('label', { class: 'conversion-checkbox' }, check, document.createTextNode('Page ' + page))
       : h('span', { class: 'conversion-caption', text: 'Page ' + page });
-    const controls = navigate ? h('div', { class: 'conversion-card-actions' }, makeButton('⌕', inspect, { 'aria-label': 'Preview page ' + page })) : null;
-    const card = h('article', { class: 'conversion-card', 'data-page': page }, chip, button, controls);
+    const card = h('article', { class: 'conversion-card', 'data-page': page }, chip, button);
     cards.append(card);
     entries.push({ card, canvas, page });
   }
@@ -915,6 +962,7 @@ function startOver() {
   resultUrls.forEach(URL.revokeObjectURL); resultUrls = [];
   if (outputUrl) URL.revokeObjectURL(outputUrl);
   outputUrl = undefined;
+  if (live) setZoom(100);
   Object.assign(state, { files: [], primary: null, bytes: null, pageCount: 0, currentPage: 1, cropRects: [], sharedCrop: fullCrop() });
   imageStartOrder = [];
   imageSelection.clear();
@@ -1052,6 +1100,7 @@ document.addEventListener('drop', event => {
   void loadFiles([...event.dataTransfer.files]);
 });
 
+setupZoom();
 if (kind === 'crop') setupCropInteraction();
 if (kind === 'resize') {
   options.querySelectorAll('input,select').forEach(control => { control.addEventListener('input', scheduleResizePreview); control.addEventListener('change', scheduleResizePreview); });

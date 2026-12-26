@@ -47,6 +47,12 @@ export function pageGallery({ pdf, strip, h, output = false, jump }) {
     cards.forEach(({ button }, index) => {
       if (jump) button.setAttribute('aria-current', index === number - 1 ? 'page' : 'false');
     });
+    // Bring the chosen page into view inside the list, without moving the window.
+    const figure = jump && cards[number - 1]?.figure;
+    if (!figure) return;
+    const list = strip.getBoundingClientRect(), tile = figure.getBoundingClientRect(), gap = 8;
+    strip.scrollTop += Math.min(0, tile.top - list.top - gap) + Math.max(0, tile.bottom - list.bottom + gap);
+    strip.scrollLeft += Math.min(0, tile.left - list.left - gap) + Math.max(0, tile.right - list.right + gap);
   };
   const queue = new Set();
   const pageLimit = output ? 340 : 208;
@@ -108,7 +114,7 @@ export function pageGallery({ pdf, strip, h, output = false, jump }) {
       }
     }
     drain();
-  }, { root: strip, rootMargin: '0px 260px' }) : null;
+  }, { root: strip, rootMargin: '260px' }) : null;
   cards.forEach(card => observer ? observer.observe(card.figure) : (card.near = true, queue.add(card)));
   // read every page's shape up front, so tiles keep a steady size while pictures load and unload
   (async () => {
