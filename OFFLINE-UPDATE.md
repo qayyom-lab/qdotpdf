@@ -1,4 +1,4 @@
-# QdotPDF Stage 1.53 (25 Dec 2026), test copy, not published
+# QdotPDF Stage 1.53 (26 Dec 2026)
 
 Two new tools: PDF to Word and PDF to Excel. To test: double-click Start-QdotPDF.cmd in this folder.
 
