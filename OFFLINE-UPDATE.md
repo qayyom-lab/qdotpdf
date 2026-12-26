@@ -30,6 +30,7 @@ Changed after the second test (25 Dec, afternoon). Where this differs from the l
 - Word: "Exact look" with pictures is the standard choice.
 - Both tools: one slim card holds the file name with the QdotPDF file icon, the settings and the Convert button. Every setting is a small card with an icon, joined buttons and a tick on the chosen one. The line under it explains the choice you just made. On smaller screens the Convert button moves down into that line.
 - Every tool: an Exit button beside Reset and Start Over. It closes the file and opens the All tools list, and asks first when there is work to lose. Compare PDF and Text to PDF have it in the title line. Edit, Sign, Fill, Flatten and Create PDF keep the Exit button they had. Merge, Organize, Rotate, Delete, Extract and Add blank pages ask only after a real change.
+- Create PDF and Text to PDF: the word "null" no longer shows under the finish page.
 - Finish page of both tools: all pages are shown and can be scrolled and made larger. "Continue with the original PDF" opens the PDF in another tool. The ring shows real progress, also inside one page, and does not play a second time (all tools). DOCX, XLSX and CSV stand in the middle of the orange band.
 - All tools with settings remember the last ones on this device: also Split, Protect (allowed actions, never the password), Page numbers, Watermark, Compress, Resize, Crop, Booklet, Pages per sheet, Compare, Redact quality and the preview sizes.
 

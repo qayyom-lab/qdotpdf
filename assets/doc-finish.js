@@ -39,7 +39,7 @@ export async function showDone(done, { bytes, name, pages, missing = [], backLab
   const info = h('p', { class: 'finish-preview-info', text: pages + ' page' + (pages === 1 ? '' : 's') + ' in this PDF.' });
   done.replaceChildren(
     h('div', { class: 'tick', text: '✓' }), h('h2', { text: 'PDF created!' }), h('p', { class: 'finish-size', text: sizeText(blob.size) }),
-    info, missing.length ? h('p', { class: 'doc-missing-note', text: 'A few characters are not in any bundled font and show as "?": ' + missing.slice(0, 12).join(' ') }) : null, strip,
+    info, missing.length ? h('p', { class: 'doc-missing-note', text: 'A few characters are not in any bundled font and show as "?": ' + missing.slice(0, 12).join(' ') }) : '', strip,
     h('div', { class: 'finish-downloads' }, h('a', { class: 'download', href: url, download: name, text: 'Download PDF' })),
     h('p', { class: 'done-note', text: 'Made on this device; nothing was uploaded. The text in the PDF is real text you can search and copy.' }),
     h('div', { class: 'conversion-result-actions' },

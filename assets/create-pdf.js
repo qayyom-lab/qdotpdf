@@ -2,7 +2,7 @@
 // (rulers, page setup, pages rail), then Finish & Download. Kept on this device as you type.
 import { createDocEditor, icon, h } from './doc-editor.js?v=stage-1-52';
 import { makePdf, pageBox, PAGE_LABELS, DEFAULT_SETTINGS } from './doc-engine.js?v=stage-1-52';
-import { showDone, drawThumbs, pdfjs, safeName } from './doc-finish.js?v=stage-1-52';
+import { showDone, drawThumbs, pdfjs, safeName } from './doc-finish.js?v=stage-1-53';
 import { beginStageProgress, stageYield } from './stage-progress.js?v=141';
 
 const SAVE_KEY = 'qdotpdf-create-doc';
