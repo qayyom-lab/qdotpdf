@@ -26,6 +26,8 @@ All tools, the buttons on top:
 - Compare and Text to PDF: Start Over beside Exit, once there is something to clear.
 - Change file asks first when unsaved work would be lost. Exit now does the same in Crop, Redact and the image tools.
 - Compress, Protect, OCR and Metadata: the settings and the main button now stand above the pages, not below them.
+- Compress: the file name is no longer shown a second time above the button. The chosen level stands there instead.
+- Multiple Pages per Sheet: all settings on the left in one view (How many, Paper beside Orientation, Order beside Direction & borders, then Create PDF), the sheet on the right. "More options" is gone, the preview arrows are smaller and the sheet has more room.
 
 # QdotPDF Stage 1.54 (26 Dec 2026): Watermark, Page numbers, Crop, Resize and OCR
 

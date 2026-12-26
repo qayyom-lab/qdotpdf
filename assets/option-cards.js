@@ -330,12 +330,10 @@
     g.append(cards.node, el('small', 'oc-note oc-note-wide', 'Text stays sharp and selectable on every level. Only pictures are made smaller.'));
     const { box, line } = summary(form, 'Your PDF');
     mount(form, 'oc-layout-compress', [g], box);
-    const render = () => {
-      const f = fileFacts();
-      const text = [f.name, f.pages ? f.pages + (f.pages === 1 ? ' page' : ' pages') : '', f.size ? f.size + ' now' : ''].filter(Boolean).join(' · ');
-      if (line.textContent !== text) line.textContent = text;
-    };
-    onFileChange(render); render();
+    // The bar above already shows the file name, pages and size, so this says what the button will do.
+    const says = { low: 'Light: best quality, smaller file', mid: 'Balanced: good quality, much smaller', high: 'Strong: lower quality, smallest file' };
+    const render = () => { line.textContent = says[level.value]; };
+    watchValue(level, render); render();
   }
 
   // ---------- Slim settings row: small cards beside each other (PDF to Word, PDF to Excel, Watermark, Page numbers, Crop, Resize) ----------
@@ -602,7 +600,7 @@
     watchValue(save, say); say();
   }
 
-  // Pages per sheet: how many, paper, orientation, order (+ right to left and borders in More options)
+  // Pages per sheet: how many, paper, orientation, order, direction and borders
   function pagesPerSheet(form) {
     const count = document.getElementById('sheet-count'), paper = document.getElementById('sheet-paper'),
       orient = document.getElementById('sheet-orientation'), order = document.getElementById('sheet-order'), border = document.getElementById('sheet-border');
@@ -613,7 +611,7 @@
     g2.append(radios(paper, [SIZE_ROWS.a4, SIZE_ROWS.a3, SIZE_ROWS.letter], { list: true }).node);
     const g3 = group(3, 'Orientation', 'oc-orient');
     g3.append(orientCards(orient).node);
-    // Order: Across / Down cards; right to left is a tick box under More options.
+    // Order: Across / Down cards; right to left is a tick box in the next group.
     const g4 = group(4, 'Order', 'oc-order');
     const dirName = 'oc-dir-' + (++uid), wrap = el('div', 'oc-cards');
     const dirs = [['row', 'Across', 'left to right', '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h16m-4-4 4 4-4 4M3 17h16m-4-4 4 4-4 4"/></svg>'],
@@ -627,15 +625,19 @@
     });
     g4.append(wrap);
     const rtlLabel = el('label', 'fcheck'), rtl = el('input'); rtl.type = 'checkbox';
-    rtlLabel.append(rtl, document.createTextNode(' Right to left (for Arabic, Urdu)'));
+    const rtlText = el('span', '', 'Right to left ');
+    rtlText.append(el('span', 'oc-together', '(for Arabic, Urdu)'));
+    rtlLabel.append(rtl, rtlText);
     rtl.addEventListener('change', () => setField(order, order.value.split('-')[0] + '-' + (rtl.checked ? 'rtl' : 'ltr')));
-    const extras = more([rtlLabel, border?.closest('.fcheck')], 'More options: right to left, borders');
+    const g5 = group(5, 'Direction & borders', 'oc-ticks-group');
+    g5.append(rtlLabel, ...[border?.closest('.fcheck')].filter(Boolean));
     const { box, line } = summary(form, 'Your PDF');
-    mount(form, 'oc-layout-stack oc-layout-pair', [g1, g2, g3, g4, extras], box, ':scope > .frow, :scope > h2');
+    mount(form, 'oc-layout-stack oc-layout-pair oc-layout-nup', [g1, g2, g3, g4, g5], box, ':scope > .frow, :scope > h2');
     function render() {
       const [dir, side] = order.value.split('-');
       dirInputs.forEach(r => { r.checked = r.value === dir; r.closest('label').classList.toggle('on', r.checked); });
       rtl.checked = side === 'rtl';
+      wrap.querySelector('.oc-sub').textContent = rtl.checked ? 'right to left' : 'left to right';
       const f = fileFacts(), per = Number(count.value) || 4;
       const sheets = f.pages ? Math.ceil(f.pages / per) : 0;
       const text = (f.pages ? pagesText(f.pages) + ' → ' + sheets + (sheets === 1 ? ' sheet' : ' sheets') + ' · ' : per + ' per sheet · ') + SIZE_NAMES[paper.value];
