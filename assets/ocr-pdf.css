@@ -18,3 +18,5 @@ body.ocr-tool.qdot-job-complete #ocr-workspace { display:none!important; }
   border:1px solid var(--line-2); border-inline-start:4px solid var(--accent); border-radius:7px;
   background:var(--surface-2);
 }
+#ocr-workspace > #ocr-form { margin-top:14px; }
+#ocr-workspace > #ocr-originals { margin-top:14px; }

@@ -33,10 +33,6 @@
   <div class="tool-cap">No file size cap. No daily limits.</div></div>
   <section id="ocr-workspace" hidden>
     <div class="finish-file ocr-files"><strong id="ocr-filename"></strong><button class="btn btn-secondary" id="ocr-change" type="button">Change file</button><div class="job-reset-group"><button class="btn btn-secondary" id="ocr-reset-view" type="button" data-job-reset title="Put the page previews back to their normal size">Reset</button><button class="btn btn-secondary" id="ocr-reset" type="button" data-job-start-over>Start Over</button></div></div>
-    <section id="ocr-originals" class="finish-source-panel" aria-labelledby="ocr-source-title">
-      <div class="finish-source-zoom-head" id="ocr-source-head"><h2 id="ocr-source-title">Original pages</h2></div>
-      <div class="finish-gallery finish-input-gallery" id="ocr-source-strip"></div>
-    </section>
     <form class="finish-form" id="ocr-form">
       <h2>English recognition</h2>
       <p>OCR looks for printed English on pages with no selectable text. Pages with an existing text layer are left alone, even if they also contain scans. Handwriting, sideways scans and low-quality images may not read accurately.</p>
@@ -44,6 +40,10 @@
       <div class="bar" id="ocr-actions"><button type="submit" class="btn btn-primary" id="ocr-run">Make Searchable PDF</button><button type="button" class="btn btn-secondary" id="ocr-cancel" hidden>Cancel OCR</button></div>
     </form>
     <div id="ocr-progress-panel" hidden><span id="ocr-progress-label" role="status" aria-live="polite">Preparing recognition…</span><progress id="ocr-progress" aria-labelledby="ocr-progress-label" max="1" value="0"></progress></div>
+    <section id="ocr-originals" class="finish-source-panel" aria-labelledby="ocr-source-title">
+      <div class="finish-source-zoom-head" id="ocr-source-head"><h2 id="ocr-source-title">Original pages</h2></div>
+      <div class="finish-gallery finish-input-gallery" id="ocr-source-strip"></div>
+    </section>
   </section>
   <p id="finish-status" role="status" aria-live="polite"></p>
   <section id="finish-done" hidden>

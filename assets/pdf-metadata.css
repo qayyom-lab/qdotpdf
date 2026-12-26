@@ -25,3 +25,4 @@ body.pdf-metadata #finish #drop.metadata-drop-active {
 .metadata-remove-dialog p { margin:0 0 10px; }
 .metadata-remove-dialog .metadata-export { justify-content:flex-end; margin-top:14px; }
 .metadata-clean-status { margin:0; padding:8px; border-inline-start:3px solid var(--accent); background:var(--accent-soft); color:var(--ink); font-size:.88rem; }
+body.pdf-metadata #finish #metadata-workspace > .finish-source-panel { margin-top:14px; }

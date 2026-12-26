@@ -383,7 +383,7 @@ function build() {
   options.append(h('div', { class: 'bar' }, run));
   // Stage 1.44: the page HTML already shows a matching drop box so nothing jumps while scripts load; swap it for the live one.
   { const stale = document.getElementById('drop'); const cap = stale?.querySelector('.tool-cap'); if (cap) drop.append(cap); stale?.remove(); }
-  root.append(...[drop, info, controls, ...(kind === 'compress' ? [workspace, status, sourcePanel] : [config.livePreview ? null : sourcePanel, workspace, status]), done].filter(Boolean));
+  root.append(...[drop, info, controls, workspace, status, config.livePreview ? null : sourcePanel, done].filter(Boolean));
   config.wire?.();
   const setStatus = text => { status.textContent = text || ''; status.classList.remove('error'); };
   const fail = text => { status.textContent = text; status.classList.add('error'); };

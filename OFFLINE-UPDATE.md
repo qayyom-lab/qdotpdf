@@ -25,7 +25,7 @@ All tools, the buttons on top:
 - Redact: "Clear All Marks" is now "Reset". OCR has a Reset for the size of the page previews, its only setting.
 - Compare and Text to PDF: Start Over beside Exit, once there is something to clear.
 - Change file asks first when unsaved work would be lost. Exit now does the same in Crop, Redact and the image tools.
-- Compress PDF: the "How small?" cards and the Compress button now stand above the pages, not below them.
+- Compress, Protect, OCR and Metadata: the settings and the main button now stand above the pages, not below them.
 
 # QdotPDF Stage 1.54 (26 Dec 2026): Watermark, Page numbers, Crop, Resize and OCR
 

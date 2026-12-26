@@ -118,7 +118,7 @@ function workspace() {
   });
   host.replaceChildren(h('div', { class:'finish-file' }, h('strong', { text:file.name }), h('span', { text:' · ' + pageCount + (pageCount === 1 ? ' page' : ' pages') })),
     h('div', { class:'metadata-toolbar', 'aria-label':'Document job actions' }, reopen,
-      h('div', { class:'job-reset-group' }, reset, btn('Start Over', startOver, { 'data-job-start-over': true }))), preview, form);
+      h('div', { class:'job-reset-group' }, reset, btn('Start Over', startOver, { 'data-job-start-over': true }))), form, preview);
   gallery(source.bytes, strip, note, false, zoom);
 }
 
