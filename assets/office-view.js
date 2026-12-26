@@ -15,11 +15,11 @@ export function clearViews() { urls.forEach(url => URL.revokeObjectURL(url)); ur
 export function pageViews(doc) {
   return doc.pages.map(page => {
     const look = page.exact || page.look;
-    return { width: page.width, height: page.height, name: 'Page ' + page.number, draw: () => look.shapes.map(s => '<rect x="' + n(s.x0) + '" y="' + n(s.y0) + '" width="' + n(Math.max(0.3, s.x1 - s.x0)) + '" height="' + n(Math.max(0.3, s.y1 - s.y0)) + '" fill="' + (s.dash ? 'none' : '#' + s.color) + '"/>'
-        + (s.dash ? '<path d="M' + n(s.x0) + ' ' + n(s.y0) + 'L' + (s.x1 - s.x0 > s.y1 - s.y0 ? n(s.x1) + ' ' + n(s.y0) : n(s.x0) + ' ' + n(s.y1)) + '" stroke="#' + s.color + '" stroke-width="0.8" stroke-dasharray="1.5 1.5"/>' : '')).join('')
-      + look.pictures.map(i => pictureTag(i, i.x0, i.y0, i.x1 - i.x0, i.y1 - i.y0)).join('')
+    return { width: page.width, height: page.height, name: 'Page ' + page.number, draw: () => { const shape = s => '<rect x="' + n(s.x0) + '" y="' + n(s.y0) + '" width="' + n(Math.max(0.3, s.x1 - s.x0)) + '" height="' + n(Math.max(0.3, s.y1 - s.y0)) + '" fill="' + (s.dash ? 'none' : '#' + s.color) + '"/>'
+        + (s.dash ? '<path d="M' + n(s.x0) + ' ' + n(s.y0) + 'L' + (s.x1 - s.x0 > s.y1 - s.y0 ? n(s.x1) + ' ' + n(s.y0) : n(s.x0) + ' ' + n(s.y1)) + '" stroke="#' + s.color + '" stroke-width="0.8" stroke-dasharray="1.5 1.5"/>' : '');
+      return look.shapes.filter(s => !s.over).map(shape).join('') + look.pictures.map(i => pictureTag(i, i.x0, i.y0, i.x1 - i.x0, i.y1 - i.y0)).join('') + look.shapes.filter(s => s.over).map(shape).join('')
       + look.boxes.flatMap(b => b.lines).map(l => '<text xml:space="preserve" x="' + n(l.rtl ? l.x1 : l.x0) + '" y="' + n(l.y) + '"' + (l.rtl ? ' direction="rtl"' : '') + (l.x1 - l.x0 > 4 ? ' textLength="' + n(l.x1 - l.x0) + '" lengthAdjust="spacingAndGlyphs"' : '') + '>' + spans(l.runs) + '</text>').join('')
-      + page.turned.map(t => '<text x="0" y="0" transform="translate(' + n(t.x0) + ' ' + n(t.y) + ') rotate(' + n(-t.angle) + ')"' + lookOf(t) + '>' + esc(t.str) + '</text>').join('') };
+      + page.turned.map(t => '<text x="0" y="0" transform="translate(' + n(t.x0) + ' ' + n(t.y) + ') rotate(' + n(-t.angle) + ')"' + lookOf(t) + '>' + esc(t.str) + '</text>').join(''); } };
   });
 }
 

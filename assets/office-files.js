@@ -1,8 +1,8 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { layoutSheets } from './office-grid.js?v=stage-1-53j';
-import { WIDTHS } from './office-fonts.js?v=stage-1-53j';
-import { NUMERIC } from './office-reader.js?v=stage-1-53j';
+import { layoutSheets } from './office-grid.js?v=stage-1-53k';
+import { WIDTHS } from './office-fonts.js?v=stage-1-53k';
+import { NUMERIC } from './office-reader.js?v=stage-1-53k';
 
 const enc = new TextEncoder();
 const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
@@ -408,7 +408,7 @@ export async function makeWord({ pages, running }, title) {
     return textBox({ x0, x1, y0: top, y1: box.lines.at(-1).y - rise + natural + 1 }, paras, { wrap: align === 'left' ? 'none' : 'square' }); // Word lines up right and centre only inside a fixed box
   };
   const exactPage = (page, breakPage) => '<w:p><w:pPr>' + (breakPage ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr>'
-    + page.exact.shapes.map(s => floatingPicture(s)).join('') + page.exact.pictures.map(i => floatingPicture(i)).join('') + page.turned.map(turnedText).join('') + page.exact.boxes.map(exactBox).join('') + '</w:p>';
+    + [...page.exact.shapes.filter(s => !s.over), ...page.exact.pictures, ...page.exact.shapes.filter(s => s.over)].map(i => floatingPicture(i)).join('') + page.turned.map(turnedText).join('') + page.exact.boxes.map(exactBox).join('') + '</w:p>';
 
   // The body: a list of pieces, so that a section mark can be placed in the last paragraph of a section.
   const sections = [];

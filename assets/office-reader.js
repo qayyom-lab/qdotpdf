@@ -4,8 +4,8 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51b';
 import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53j';
-import { startOcr } from './office-ocr.js?v=stage-1-53j';
-import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-53j';
+import { startOcr } from './office-ocr.js?v=stage-1-53k';
+import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-53k';
 
 const { OPS, Util } = pdfjs;
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g;
@@ -85,11 +85,11 @@ function readDrawing(page, list, base) {
   const stack = [];
   let g = { ctm: base, fill: '000000', stroke: '000000', width: 1, font: null, size: 1, tc: 0, tw: 0, th: 1, leading: 0, rise: 0, mode: 0, alpha: 1, lineAlpha: 1, dash: false };
   const tint = (color, alpha) => alpha > 0.97 ? color : hex(...[0, 2, 4].map(i => 255 - (255 - parseInt(color.slice(i, i + 2), 16)) * alpha));
-  let tm = [1, 0, 0, 1, 0, 0], lm = [1, 0, 0, 1, 0, 0], path = [];
+  let tm = [1, 0, 0, 1, 0, 0], lm = [1, 0, 0, 1, 0, 0], path = [], order = 0; // `order`: what is painted later lies on top
   const line = (a, b, color, thick) => {
     const dash = g.dash || undefined;
-    if (near(a[1], b[1], 0.8) && Math.abs(a[0] - b[0]) >= 4) out.h.push({ y: (a[1] + b[1]) / 2, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), color, thick, dash });
-    else if (near(a[0], b[0], 0.8) && Math.abs(a[1] - b[1]) >= 4) out.v.push({ x: (a[0] + b[0]) / 2, y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]), color, thick, dash });
+    if (near(a[1], b[1], 0.8) && Math.abs(a[0] - b[0]) >= 4) out.h.push({ y: (a[1] + b[1]) / 2, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), color, thick, dash, order });
+    else if (near(a[0], b[0], 0.8) && Math.abs(a[1] - b[1]) >= 4) out.v.push({ x: (a[0] + b[0]) / 2, y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]), color, thick, dash, order });
     else if (Math.abs(a[0] - b[0]) < 4 && Math.abs(a[1] - b[1]) < 4 && (near(a[0], b[0], 0.3) || near(a[1], b[1], 0.3))) { out.bits.push({ x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]), color, thick }); return false; }
     else return false;
     return true;
@@ -103,10 +103,10 @@ function readDrawing(page, list, base) {
       const w = box.x1 - box.x0, h = box.y1 - box.y0;
       const square = !sub.curves && sub.points.every(p => (near(p[0], box.x0, 0.6) || near(p[0], box.x1, 0.6)) && (near(p[1], box.y0, 0.6) || near(p[1], box.y1, 0.6)));
       if (square && filled) {
-        if (h <= 2.5 && w >= 4) out.h.push({ y: (box.y0 + box.y1) / 2, x0: box.x0, x1: box.x1, color: g.fill, thick: h });
-        else if (w <= 2.5 && h >= 4) out.v.push({ x: (box.x0 + box.x1) / 2, y0: box.y0, y1: box.y1, color: g.fill, thick: w });
-        else if (w <= 2.5 && h <= 4 || h <= 2.5 && w <= 4) out.bits.push({ ...box, color: g.fill, thick: Math.min(w, h) });
-        else if (w > 2.5 && h > 2.5) out.fills.push({ ...box, color: tint(g.fill, g.alpha) });
+        if (h <= 2.5 && w >= 4) out.h.push({ y: (box.y0 + box.y1) / 2, x0: box.x0, x1: box.x1, color: g.fill, thick: h, order });
+        else if (w <= 2.5 && h >= 4) out.v.push({ x: (box.x0 + box.x1) / 2, y0: box.y0, y1: box.y1, color: g.fill, thick: w, order });
+        else if (w <= 2.5 && h <= 4 || h <= 2.5 && w <= 4) out.bits.push({ ...box, color: g.fill, thick: Math.min(w, h), order });
+        else if (w > 2.5 && h > 2.5) out.fills.push({ ...box, color: tint(g.fill, g.alpha), order });
       }
       if (stroked && !sub.curves) {
         let odd = false;
@@ -152,6 +152,7 @@ function readDrawing(page, list, base) {
   const { fnArray, argsArray } = list;
   for (let n = 0; n < fnArray.length; n++) {
     const args = argsArray[n];
+    order = n;
     switch (fnArray[n]) {
       case OPS.save: stack.push({ ...g }); break;
       case OPS.restore: if (stack.length) g = stack.pop(); break;
@@ -182,8 +183,8 @@ function readDrawing(page, list, base) {
       case OPS.setLeadingMoveText: g.leading = args[1]; nextLine(args[0], args[1]); break;
       case OPS.nextLine: nextLine(0, g.leading); break;
       case OPS.showText: show(args[0]); break;
-      case OPS.paintImageXObject: out.images.push({ ...boxOf(g.ctm, 0, 0, 1, 1), id: args[0], ctm: g.ctm }); break;
-      case OPS.paintInlineImageXObject: out.images.push({ ...boxOf(g.ctm, 0, 0, 1, 1), data: args[0], ctm: g.ctm }); break;
+      case OPS.paintImageXObject: out.images.push({ ...boxOf(g.ctm, 0, 0, 1, 1), id: args[0], ctm: g.ctm, order }); break;
+      case OPS.paintInlineImageXObject: out.images.push({ ...boxOf(g.ctm, 0, 0, 1, 1), data: args[0], ctm: g.ctm, order }); break;
       case OPS.paintImageMaskXObject: case OPS.shadingFill:
         if (fnArray[n] === OPS.paintImageMaskXObject) out.vectors.push({ ...boxOf(g.ctm, 0, 0, 1, 1), curves: 9, lines: 9 }); break;
       default:
@@ -206,7 +207,7 @@ function chainDashes(out) {
         const gaps = chain.slice(1).filter((b, i) => b[from] - chain[i][to] > 0.35).length;
         if (chain.length >= 5 && chain.at(-1)[to] - chain[0][from] > 12) {
           chain.forEach(b => used.add(b));
-          made.push({ [across]: median(chain.map(b => b[mid])), [from]: chain[0][from], [to]: Math.max(...chain.map(b => b[to])), color: chain[0].color, thick: median(chain.map(b => b.thick || 0.5)), dash: gaps > chain.length * 0.4 ? 'dot' : undefined });
+          made.push({ [across]: median(chain.map(b => b[mid])), [from]: chain[0][from], [to]: Math.max(...chain.map(b => b[to])), color: chain[0].color, thick: median(chain.map(b => b.thick || 0.5)), dash: gaps > chain.length * 0.4 ? 'dot' : undefined, order: chain[0].order });
         }
         chain = [];
       };
@@ -244,7 +245,7 @@ function getObject(page, id) {
   });
 }
 /** The picture as it appears on the page (turned the right way), without any text that lies over it. */
-async function pictureOf(page, image) {
+async function pictureOf(page, image, under = false) {
   const source = image.data || await getObject(page, image.id);
   if (!source) return null;
   const wide = source.width, high = source.height;
@@ -275,9 +276,24 @@ async function pictureOf(page, image) {
   context.setTransform(1, 0, 0, 1, 0, 0);
   const sample = context.getImageData(0, 0, canvas.width, canvas.height).data;
   const colors = new Set();
+  let pale = 0, seen = 0;
   for (let i = 0, stride = Math.max(4, Math.floor(sample.length / 4 / 4000) * 4); i < sample.length; i += stride) {
     if (sample[i + 3] < 250) see = true;
     colors.add(sample[i] >> 3 << 10 | sample[i + 1] >> 3 << 5 | sample[i + 2] >> 3);
+    pale += Math.min(sample[i], sample[i + 1], sample[i + 2]); seen++;
+  }
+  // A pale picture under the words, such as a watermark: its white becomes clear glass. It looks the same on paper,
+  // and it no longer hides words and lines where an app can only show pictures on top (Excel).
+  if (under && !see && pale / seen > 150) {
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height), d = pixels.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const white = Math.min(d[i], d[i + 1], d[i + 2]), ink = 255 - white;
+      if (ink < 6) { d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0; continue; }
+      for (let k = 0; k < 3; k++) d[i + k] = Math.round((d[i + k] - white) * 255 / ink);
+      d[i + 3] = ink;
+    }
+    context.putImageData(pixels, 0, 0);
+    return { ...await encode(canvas, false), glass: true };
   }
   return encode(canvas, !see && colors.size > 180);
 }
@@ -486,7 +502,7 @@ function joinLines(list, across, from, to) {
   const out = [];
   for (const l of [...list].sort((a, b) => a[across] - b[across] || a[from] - b[from])) {
     const same = out.find(o => !o.dash === !l.dash && near(o[across], l[across], 1.6) && l[from] <= o[to] + 3 && l[to] >= o[from] - 3);
-    if (same) { same[from] = Math.min(same[from], l[from]); same[to] = Math.max(same[to], l[to]); }
+    if (same) { same[from] = Math.min(same[from], l[from]); same[to] = Math.max(same[to], l[to]); if (l.order > same.order) same.order = l.order; }
     else out.push({ ...l });
   }
   return out;
@@ -1048,10 +1064,13 @@ async function readPage(pdf, number, index, options) {
       const w = image.x1 - image.x0, h = image.y1 - image.y0;
       if (w < 6 || h < 6 || image.x1 <= 0 || image.y1 <= 0 || image.x0 >= width || image.y0 >= height) continue;
       if (hiddenText && area(image) > 0.5 * width * height) continue; // the scan behind an OCR text layer
-      if (out.pictures.some(o => overlapArea(o, image) > 0.85 * area(image))) continue; // already in a drawing
+      // Already in a drawing, or the same picture twice. A small picture on a big one, such as a signature on a watermark, is kept.
+      if (out.pictures.some(o => overlapArea(o, image) > 0.85 * area(image) && (o.order == null || area(image) > 0.85 * area(o)))) continue;
+      const under = pieces.some(p => !p.hidden && overlapArea({ x0: p.x0, x1: p.x1, y0: p.y - p.size * 0.7, y1: p.y }, image) > 0)
+        && !drawing.fills.some(f => f.order < image.order && f.color !== 'FFFFFF' && overlapArea(f, image) > 0.03 * area(image));
       let made;
-      try { made = await pictureOf(page, image) || await cropOf(page, image); } catch { continue; }
-      out.pictures.push({ type: 'image', x0: image.x0, y0: image.y0, x1: image.x1, y1: image.y1, ...made });
+      try { made = await pictureOf(page, image, under) || await cropOf(page, image); } catch { continue; }
+      out.pictures.push({ type: 'image', x0: image.x0, y0: image.y0, x1: image.x1, y1: image.y1, order: image.order, ...made });
     }
   }
   page.cleanup();
@@ -1060,7 +1079,7 @@ async function readPage(pdf, number, index, options) {
 /** "Exact look": every line of words, shape and picture at its own place, nothing re-arranged. */
 function exactly(page) {
   const { width, height, drawing } = page, boxes = [];
-  const covered = b => page.pictures.some(i => overlapArea(i, b) > 0.8 * area(b));
+  const covered = b => page.pictures.some(i => !i.glass && overlapArea(i, b) > 0.8 * area(b));
   const across = joinLines(drawing.h, 'y', 'x0', 'x1'), down = joinLines(drawing.v, 'x', 'y0', 'y1');
   const words = page.pieces.filter(p => !p.turned && !p.used);
   // Words on both sides of a drawn upright line never share a text box.
@@ -1104,7 +1123,10 @@ function exactly(page) {
   for (const l of [...across.map(h => ({ ...h, y0: h.y, y1: h.y })), ...down.map(v => ({ ...v, x0: v.x, x1: v.x }))]) {
     const half = Math.max(0.4, l.thick || 0.5) / 2, flat = l.y0 === l.y1;
     const b = { x0: l.x0 - (flat ? 0 : half), x1: l.x1 + (flat ? 0 : half), y0: l.y0 - (flat ? half : 0), y1: l.y1 + (flat ? half : 0), color: l.color || '000000', dash: l.dash, plain: true, behind: true };
-    if (l.color !== 'FFFFFF' && !covered(b)) shapes.push(b);
+    if (l.color === 'FFFFFF') continue;
+    // A line painted after a picture lies on top of it.
+    if (covered(b)) { if (page.pictures.some(i => !i.glass && !(i.order < l.order) && overlapArea(i, b) > 0.8 * area(b))) continue; b.over = true; }
+    shapes.push(b);
   }
   const under = page.pictures.map(i => ({ ...i, behind: words.some(p => overlapArea({ x0: p.x0, x1: p.x1, y0: p.y - p.size, y1: p.y }, i) > 0) }));
   return { boxes, shapes: shapes.slice(0, 2500), pictures: under };
@@ -1130,7 +1152,8 @@ function arrange(page, exact) {
       const beside = all.some(a => { const top = a.type ? a.y0 : a.y - a.size * 0.8, bottom = a.type ? a.y1 : a.y + a.size * 0.1; return top < image.y1 - 1 && bottom > image.y0 + 1; })
         || page.pictures.some(o => o !== image && o.y0 < image.y1 - 1 && o.y1 > image.y0 + 1);
       image.floats = beside;
-      image.behind = beside && all.some(a => overlapArea({ x0: a.x0, x1: a.x1, y0: a.type ? a.y0 : a.y - a.size, y1: a.type ? a.y1 : a.y }, image) > 0);
+      // Also when they only nearly touch: Word may set the words a few points higher or lower, and then they must stay readable.
+      image.behind = beside && all.some(a => overlapArea({ x0: a.x0, x1: a.x1, y0: (a.type ? a.y0 : a.y - a.size) - 8, y1: (a.type ? a.y1 : a.y) + 8 }, image) > 0);
       if (!beside) flow.push(image);
     }
     page.blocks = layout(loose, [...outer, ...flow], x0, page.box.x1, free);
@@ -1143,7 +1166,7 @@ function arrange(page, exact) {
   const open = [];
   const find = blocks => { for (const b of blocks) { if (b.type === 'table' && !b.ruled) open.push(b); if (b.type === 'columns') b.columns.forEach(c => find(c.blocks)); } };
   find(page.blocks);
-  const covered = b => page.pictures.some(i => overlapArea(i, b) > 0.8 * area(b));
+  const covered = b => page.pictures.some(i => !i.glass && overlapArea(i, b) > 0.8 * area(b));
   for (const f of drawing.fills) {
     const b = { x0: Math.max(0, f.x0), y0: Math.max(0, f.y0), x1: Math.min(width, f.x1), y1: Math.min(height, f.y1), color: f.color };
     const over = loose.filter(p => p.x0 > b.x0 - 1 && p.x1 < b.x1 + 1 && p.y > b.y0 && p.y - p.size * 0.5 < b.y1);

@@ -38,6 +38,7 @@ Changed after the second test (25 Dec, afternoon). Where this differs from the l
 - Top menu: PDF to Word and PDF to Excel added. On smaller windows Excel drops out first, then Word.
 - Homepage: a small "New" badge in the corner of the PDF to Word and PDF to Excel cards (to be removed about a month after publishing).
 - Homepage and tools: on wide screens the light green ring behind the page no longer ends in a straight line. In Safari the ring on the tool pages is round again.
+- PDF to Word and PDF to Excel: a pale watermark picture behind the words is now see-through, so it no longer hides cells in Excel. Table lines and underlines on a watermark, and small pictures on it such as a signature, are no longer left out.
 - Finish page of both tools: all pages are shown and can be scrolled and made larger. "Continue with the original PDF" opens the PDF in another tool. The ring shows real progress, also inside one page, and does not play a second time (all tools). DOCX, XLSX and CSV stand in the middle of the orange band.
 - All tools with settings remember the last ones on this device: also Split, Protect (allowed actions, never the password), Page numbers, Watermark, Compress, Resize, Crop, Booklet, Pages per sheet, Compare, Redact quality and the preview sizes.
 
