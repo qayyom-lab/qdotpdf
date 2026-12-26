@@ -1,4 +1,4 @@
-# QdotPDF Stage 1.55 test copy: Crop PDF (26 Dec 2026)
+# QdotPDF Stage 1.55 test copy: Crop PDF and the buttons on top (26 Dec 2026)
 
 Not live. To test: double-click Start-QdotPDF.cmd in this folder.
 
