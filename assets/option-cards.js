@@ -338,7 +338,7 @@
     onFileChange(render); render();
   }
 
-  // ---------- Slim settings row: small cards beside each other (PDF to Word, PDF to Excel, Watermark, Page numbers) ----------
+  // ---------- Slim settings row: small cards beside each other (PDF to Word, PDF to Excel, Watermark, Page numbers, Crop, Resize) ----------
   const box = (title, icon) => {
     const set = el('fieldset', 'os-set'), head = el('div', 'os-title');
     set.setAttribute('aria-label', title);
@@ -354,7 +354,7 @@
     return radio;
   };
 
-  // ---------- Watermark and Add page numbers: the row above, the pages on the left, the page itself on the right ----------
+  // ---------- Watermark, Add page numbers, Crop and Resize: the row above, the pages on the left, the page itself on the right ----------
   const mmToPt = mm => Math.round(mm * 72 / 25.4), ptToMm = pt => Math.round(pt * 25.4 / 72);
   /** Joined buttons that set a control. options: [value, text] */
   function joined(title, icon, control, options) {
@@ -417,10 +417,11 @@
     watchValue(range, show); onFileChange(show); show();
     return set;
   }
-  function markLayout(form, sets) {
+  function markLayout(form, sets, extra) {
     const layout = el('div', 'os-layout os-mark'), row = el('div', 'os-sets'), foot = el('div', 'os-foot');
     row.append(...sets);
-    foot.innerHTML = LINE.info; foot.append(document.querySelector('.live-preview-status'));
+    foot.innerHTML = LINE.info; 
+    const says = el('div', 'os-says'); says.append(document.querySelector('.live-preview-status'), ...[extra].filter(Boolean)); foot.append(says);
     layout.append(row, form.querySelector(':scope > .bar'), foot);
     [...form.children].forEach(n => { n.hidden = true; n.classList.add('oc-old'); });
     form.prepend(layout); form.classList.add('oc-form', 'os-form');
@@ -515,57 +516,30 @@
     [size, font, margin].forEach(c => watchValue(c, render)); render();
   }
 
-  // Resize PDF: page size list, orientation, content fit
+  // Resize PDF: page size, orientation, content, in the slim row above the page
   function resize(form) {
     const size = fieldOf('size'), orient = fieldOf('orientation'), fit = fieldOf('fit');
     if (!size || !orient || !fit) return;
-    const g1 = group(1, 'Page size');
-    g1.append(radios(size, ['original', 'a4', 'a3', 'letter', 'legal'].map(k => SIZE_ROWS[k]), { list: true }).node);
-    const detected = form.querySelector(':scope > .fnote');
-    if (detected) { detected.classList.add('oc-note'); g1.append(detected); }
-    const g2 = group(2, 'Orientation', 'oc-orient');
-    const orients = orientCards(orient);
-    const orientNote = el('small', 'oc-note', 'Each page keeps its own shape.');
-    g2.append(orients.node, orientNote);
-    const g3 = group(3, 'Content', 'oc-fit');
-    g3.append(radios(fit, [
-      { value: 'contain', label: 'Fit whole page', sub: 'nothing cut off', icon: sheetSvg(24, 32, '<rect x="6" y="11" width="16" height="12" class="oc-cell" stroke="none"/>') },
-      { value: 'cover', label: 'Fill page', sub: 'edges may be cut', icon: sheetSvg(24, 32, '<rect x="-1" y="2" width="30" height="32" class="oc-cell oc-cell-over" stroke="none"/>') }
-    ]).node);
-    const { box, line } = summary(form, 'Your PDF');
-    mount(form, 'oc-layout-stack oc-layout-pair oc-first-wide', [g1, g2, g3], box, ':scope > .frow, :scope > .fnote');
-    function render() {
-      const keep = size.value === 'original';
-      g2.classList.toggle('oc-disabled', keep);
-      orients.node.querySelectorAll('input').forEach(r => { r.disabled = keep; });
-      orientNote.hidden = !keep;
-      const f = fileFacts();
-      const text = [pagesText(f.pages), SIZE_NAMES[size.value], keep ? '' : (orient.value === 'landscape' ? 'Landscape' : 'Portrait'), fit.value === 'cover' ? 'fill page' : 'fit whole page'].filter(Boolean).join(' · ');
-      if (line.textContent !== text) line.textContent = text;
-    }
-    [size, orient, fit].forEach(c => watchValue(c, render)); onFileChange(render); render();
+    const detected = form.querySelector(':scope > .fnote'), way = joined('Orientation', 'turn', orient, [['portrait', 'Portrait'], ['landscape', 'Landscape']]).set;
+    const paper = joined('Page size', 'pages', size, [['original', 'Keep size'], ['a4', 'A4'], ['a3', 'A3'], ['letter', 'Letter'], ['legal', 'Legal']]).set;
+    paper.classList.add('os-wide');
+    const content = joined('Content', 'pictures', fit, [['contain', 'Fit whole page'], ['cover', 'Fill page']]).set;
+    markLayout(form, [paper, way, content], detected);
+    const render = () => { // a page that keeps its size keeps its shape, and always fits
+      for (const set of [way, content]) {
+        set.classList.toggle('os-off', size.value === 'original');
+        set.querySelectorAll('input').forEach(radio => { radio.disabled = size.value === 'original'; });
+      }
+    };
+    watchValue(size, render); render();
   }
 
-  // Crop PDF: same crop on all pages, or page by page
+  // Crop PDF: same crop on all pages or page by page, and the size of the crop
   function crop(form) {
-    const mode = fieldOf('cropMode');
-    if (!mode) return;
-    const g = group(1, 'How to crop', 'oc-crop');
-    const three = extra => `<svg viewBox="0 0 40 18" width="40" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2">${[0, 1, 2].map(i => `<rect x="${1 + i * 13}" y="1" width="11" height="16" rx="1.5"/>`).join('')}${extra}</svg>`;
-    const same = three([0, 1, 2].map(i => `<rect x="${3.5 + i * 13}" y="4" width="6" height="9" class="oc-crop-box"/>`).join(''));
-    const each = three(`<rect x="3" y="3" width="7" height="7" class="oc-crop-box"/><rect x="16" y="5" width="6" height="10" class="oc-crop-box"/><rect x="28.5" y="7" width="7" height="6" class="oc-crop-box"/>`);
-    g.append(radios(mode, [
-      { value: 'shared', label: 'Same on all pages', sub: 'one crop box', icon: same },
-      { value: 'individual', label: 'Page by page', sub: 'different crops', icon: each }
-    ]).node);
-    const { box, line } = summary(form, 'Your PDF');
-    mount(form, 'oc-layout-stack', [g], box, ':scope > .frow');
-    function render() {
-      const f = fileFacts();
-      const text = [pagesText(f.pages), mode.value === 'shared' ? 'same crop on every page' : 'crop page by page'].filter(Boolean).join(' · ');
-      if (line.textContent !== text) line.textContent = text;
-    }
-    watchValue(mode, render); onFileChange(render); render();
+    const mode = fieldOf('cropMode'), readout = document.querySelector('.crop-readout'), reset = document.querySelector('.crop-reset');
+    if (!mode || !readout || !reset) return;
+    const about = el('span', 'os-about', 'The rest is removed for good. Cropped pages become pictures, so their text can no longer be selected.');
+    markLayout(form, [joined('Crop', 'crop', mode, [['shared', 'Same on all pages'], ['individual', 'Page by page']]).set, plain('Part to keep', 'width', readout, reset)], about);
   }
 
   // Pages per sheet: how many, paper, orientation, order (+ right to left and borders in More options)
@@ -715,6 +689,8 @@
     spot: line('<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M10 17h4"/>'),
     edge: line('<path d="M4 4v16M8 12h12M8 12l3-3M8 12l3 3"/>'),
     width: line('<path d="M4 5v14M20 5v14M7 12h10M7 12l2-2M7 12l2 2M17 12l-2-2M17 12l-2 2"/>'),
+    crop: line('<path d="M7 2v15h15M2 7h15v15"/>'),
+    turn: line('<rect x="3" y="3" width="10" height="14" rx="1.5"/><path d="M16 11h5v10H8v-1"/>'),
     first: line('<path d="M9 7l3-2v14M9 19h6"/>'),
     info: line('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.1"/>')
   };
@@ -754,7 +730,7 @@
       ['no', 'Exclude', 'Only text and tables are taken, no pictures or logos.']
     ]);
     const scan = choice('OCR (Scanned)', 'scans', scans, [
-      ['read', 'Run OCR', 'Run OCR reads the English text in scanned pages on your device, 5 to 20 seconds a page. Clear, straight scans give the best result.'],
+      ['read', 'Run OCR', 'Run OCR reads the English text in scanned pages on your device, 5 to 20 seconds a page.'],
       ['skip', 'Skip OCR', 'Skip OCR leaves scanned pages unread. This is faster.']
     ]);
 
@@ -776,7 +752,9 @@
     const layout = el('div', 'os-layout' + (word ? '' : ' os-excel')), sets = el('div', 'os-sets'), foot = el('div', 'os-foot'), out = el('span', 'os-out'), type = el('b');
     sets.append(...[main, saveAs, pages, sheet, picture, scan].filter(Boolean).map(s => s.set));
     out.append('Output ', type);
-    foot.innerHTML = LINE.info; foot.append(tip, out);
+    const says = el('div', 'os-says'), scanTip = el('span', 'os-about', 'Scanned PDF? Clear, straight scans give the best result.');
+    says.append(tip, scanTip);
+    foot.innerHTML = LINE.info; foot.append(says, out);
     layout.append(sets, form.querySelector(':scope > .bar'), foot);
     form.querySelectorAll(':scope > .frow, :scope > .fnote').forEach(n => { n.hidden = true; n.classList.add('oc-old'); });
     form.prepend(layout); form.classList.add('oc-form', 'os-form');
@@ -787,6 +765,8 @@
       const want = word ? '.docx' : csv ? '.csv' : '.xlsx';
       if (type.textContent !== want) type.textContent = want;
     };
+    const showScanTip = () => { scanTip.hidden = scans.value !== 'read'; };
+    watchValue(scans, showScanTip); showScanTip();
     if (format) watchValue(format, fit);
     fit();
 

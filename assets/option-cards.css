@@ -227,10 +227,10 @@ body:is([data-finish='word'],[data-finish='excel']) .conversion-thumb-head h2{or
   .os-layout>.bar .finish-run{width:100%}
 }
 
-/* Watermark and Add page numbers: one slim card on top, the pages on the left, the page itself on the right */
-body:is([data-finish='watermark'],[data-finish='numbers']) #finish .tb-bar.finish-job-toolbar:not([hidden]){margin:0!important;border-radius:14px 14px 0 0;border-bottom:1px solid var(--line,#dce7e5)}
+/* Watermark, Add page numbers, Crop and Resize: one slim card on top, the pages on the left, the page itself on the right */
+body:is([data-finish='watermark'],[data-finish='numbers'],[data-finish='crop'],[data-finish='resize']) #finish .tb-bar.finish-job-toolbar:not([hidden]){margin:0!important;border-radius:14px 14px 0 0;border-bottom:1px solid var(--line,#dce7e5)}
 .finish-workspace.mark-workspace:not([hidden]){grid-template-columns:148px minmax(0,1fr);gap:14px}
-body:is([data-finish='watermark'],[data-finish='numbers']) #finish.has-job-file>.finish-workspace{margin-top:-10px!important}
+body:is([data-finish='watermark'],[data-finish='numbers'],[data-finish='crop'],[data-finish='resize']) #finish.has-job-file>.finish-workspace{margin-top:-10px!important}
 .mark-workspace>.finish-form{grid-column:1 / -1;border-top:0}
 .os-mark .os-set[hidden]{display:none}
 .os-mark>.os-sets{grid-column:1 / -1;flex-wrap:wrap;gap:9px;padding:12px 16px}
@@ -262,9 +262,9 @@ body[data-finish='numbers'] .os-mark .os-set{flex-grow:1}
 .os-spot{position:relative;display:grid;place-items:center;height:12px;box-sizing:border-box;border:1px solid color-mix(in srgb,var(--accent) 60%,transparent);border-radius:3px;font-size:8.5px;font-weight:700;line-height:1;color:var(--ink-2);cursor:pointer}
 .os-spot:hover{border-color:var(--accent);background:var(--accent-soft)}
 .os-spot.on{background:#e58b1e;border-color:#e58b1e;color:#fff}
-body.finish-refinements #finish .mark-workspace>.finish-source-panel{position:sticky;top:76px;margin:0;padding:10px 6px 8px 10px}
-.mark-workspace>.finish-source-panel h2{margin:0 0 6px}
-.mark-workspace>.finish-source-panel p:empty{display:none}
+body #finish .mark-workspace>:is(.finish-source-panel,.conversion-thumb-panel){position:sticky;top:76px;margin:0;padding:10px 6px 8px 10px}
+.mark-workspace>:is(.finish-source-panel,.conversion-thumb-panel) h2{margin:0 0 6px}
+.mark-workspace>:is(.finish-source-panel,.conversion-thumb-panel) p:empty{display:none}
 body.finish-refinements .mark-workspace .finish-gallery{--qdot-thumb-size:88px;flex-direction:column;align-items:center;gap:8px;max-height:calc(100vh - 134px);margin:0;padding:0 4px 4px 0;overflow:hidden auto;overscroll-behavior:auto;scrollbar-width:thin}
 #finish .mark-workspace .finish-gallery-stage{max-width:104px;overflow:hidden}
 #finish .mark-workspace .finish-input-gallery .finish-gallery-stage canvas{max-width:100%!important;object-fit:contain}
@@ -280,12 +280,27 @@ body[data-finish='numbers']{--tall:.93} /* the numbers at the foot of the page s
 #finish .live-zoom-label{min-width:44px;min-height:0;padding:4px 2px;border:0;background:none;color:var(--ink-2);font:inherit;font-size:.82rem;cursor:pointer}
 .live-preview-scroll{overflow:auto hidden;margin-top:4px;padding-bottom:4px}
 .live-preview-scroll>.live-preview-stage{width:calc(min(100%,max(300px,(100vh - 400px) * var(--tall,1.13) * var(--shape,.707))) * var(--zoom,1));margin:4px auto 0;touch-action:pan-x pan-y}
+#finish .mark-workspace .conversion-strip{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:center;gap:8px;max-height:calc(100vh - 134px);margin:0;padding:0 4px 4px 0;border:0;background:none;overflow:hidden auto;overscroll-behavior:auto;scrollbar-width:thin}
+#finish .mark-workspace .conversion-strip>.conversion-card{width:104px!important;box-sizing:border-box;gap:3px;padding:5px}
+#finish .mark-workspace .conversion-strip .conversion-thumb-button{display:block;width:100%!important;min-width:0!important;height:auto!important;min-height:40px;padding:0}
+#finish .mark-workspace .conversion-strip .conversion-thumb-button canvas{width:100%!important;height:auto!important}
+#finish .mark-workspace .conversion-strip .conversion-caption{text-align:center}
+#finish .mark-workspace .crop-live-stage{touch-action:none;margin-block:8px}
+body:is([data-finish='crop'],[data-finish='resize']) #finish .mark-workspace>.finish-form{padding:0;overflow:hidden}
+#finish .mark-workspace>.conversion-thumb-panel>p:not(:empty){display:none}
+.os-says{min-width:0;flex:1 1 auto}.os-says>[hidden]{display:none}.os-about,.os-says>.fnote{display:block;margin:2px 0 0;padding:0;border:0;background:none;font-size:inherit;color:var(--ink-2)}
+.os-mark .crop-readout{flex:1 0 auto;min-width:92px;margin:0;text-align:left;font-size:13px;font-weight:600;color:var(--ink)}
+#finish .crop-reset{height:30px;min-height:0;padding:0 10px;border:1px solid var(--line-2,#c9d9db);border-radius:7px;background:var(--surface);color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer}
+#finish .crop-reset:hover:not(:disabled){background:var(--accent-soft)}#finish .crop-reset:disabled{opacity:.45;cursor:default}
 @media (max-width:760px){
+  #finish .mark-workspace .conversion-strip{flex-direction:row;align-items:flex-start;max-height:none;overflow:auto hidden;padding:0 0 6px}
+  #finish .mark-workspace .conversion-strip>.conversion-card{width:76px!important}
   .finish-workspace.mark-workspace:not([hidden]){grid-template-columns:minmax(0,1fr);gap:10px}
-  body.finish-refinements #finish .mark-workspace>.finish-source-panel{position:static}
+  body #finish .mark-workspace>:is(.finish-source-panel,.conversion-thumb-panel){position:static}
   body.finish-refinements .mark-workspace .finish-gallery{--qdot-thumb-size:64px;flex-direction:row;align-items:flex-start;max-height:none;overflow:auto hidden;padding:0 0 6px}
   .mark-workspace .live-preview-nav{justify-content:space-between}.live-zoom{position:static}
   .live-preview-scroll>.live-preview-stage{width:calc(100% * var(--zoom,1))}
+  .live-preview-scroll>.crop-live-stage{width:calc(88% * var(--zoom,1));margin-block:9px 5px} /* room beside the page for the handles, and for a finger that scrolls */
 }
 @media (max-width:640px){
   .os-mark>.os-sets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px}
@@ -296,7 +311,9 @@ body[data-finish='numbers']{--tall:.93} /* the numbers at the foot of the page s
   body[data-finish='watermark'] .os-mark .os-set:nth-child(8){order:-1}
   body[data-finish='watermark'] .os-mark .os-set:first-child{order:-2}
   body[data-finish='watermark'] .os-mark .os-set:nth-child(n+6):nth-child(-n+7){grid-column:1 / -1}
+  body:is([data-finish='crop'],[data-finish='resize']) .os-mark .os-set{grid-column:1 / -1}
   .os-mark .os-seg{min-height:36px}
+  #finish .crop-reset{height:36px;padding:0 16px}
   .os-line,.os-spots{min-height:36px}
   #finish .os-mark .os-input,.os-choose,#finish .os-mark .swatch-button{height:36px}
   #finish .os-mark .os-font{width:auto;flex:1 1 auto;background-position:right 13px top 16px,right 9px top 16px}

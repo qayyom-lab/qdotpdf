@@ -67,7 +67,7 @@ export function lazyPaint(grid, pdf, entries, { edge = 170, visible = () => true
       if (entry) queue.push(entry);
     }
     drain();
-  }, { root: grid.classList.contains('conversion-strip') ? grid : null, rootMargin: '0px 200px' }) : null;
+  }, { root: grid.classList.contains('conversion-strip') ? grid : null, rootMargin: '260px 200px' }) : null;
   if (observer) for (const card of pending.keys()) observer.observe(card);
   else { queue.push(...entries); drain(); }
   return () => { stopped = true; observer?.disconnect(); pending.clear(); queue.length = 0; job?.end(); };

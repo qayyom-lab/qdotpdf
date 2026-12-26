@@ -1,4 +1,4 @@
-# QdotPDF Stage 1.54 test copy: Watermark and Page numbers (26 Dec 2026)
+# QdotPDF Stage 1.54 test copy: Watermark, Page numbers, Crop, Resize and OCR (26 Dec 2026)
 
 Not live. To test: double-click Start-QdotPDF.cmd in this folder.
 
@@ -10,6 +10,9 @@ Not live. To test: double-click Start-QdotPDF.cmd in this folder.
 - Both tools: on cropped PDFs the watermark and numbers are placed on the visible part of the page.
 - Checked in Firefox and in Safari's engine: on phones the boxes no longer make an iPhone zoom in, and "Select…" under Pages works in Safari.
 - Resize PDF: the preview rebuilds only the page on show, not the whole document.
+- Crop PDF and Resize PDF: the same new layout as Watermark, with the settings in one slim row, the pages on the left, the page on the right and zoom. Crop shows the size of the part to keep, with its own Reset button.
+- PDF to Word and PDF to Excel: the tip "Clear, straight scans give the best result" shows from the start while Run OCR is on.
+- All tools: work no longer stops when you go to another browser tab. Before, OCR, PDF to Word and PDF to images waited until you came back, and OCR PDF could end with an error.
 
 # QdotPDF Stage 1.53a (26 Dec 2026)
 
