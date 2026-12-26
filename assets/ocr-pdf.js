@@ -227,9 +227,10 @@ async function presentPdf(bytes, counts, partial) {
   ].filter(Boolean).join(' ');
   $('ocr-result-heading').textContent = partial ? 'Partial OCR PDF ready!' : 'Searchable PDF ready!';
   $('ocr-summary').textContent = summary;
+  $('ocr-scan-note').hidden = !pagesRead;
   $('ocr-result-note').textContent = partial
     ? (completed === 1 ? 'Only completed page 1 is included.' : 'Only completed pages 1–' + completed + ' are included.') + ' Your original PDF is unchanged.'
-    : 'Your original file was not changed. Check the search results before relying on the recognized text.';
+    : 'Your original file was not changed. Processing happened on this device; nothing was uploaded.';
   const stem = job.file.name.replace(/\.pdf$/i,'').replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').trim().slice(0,140) || 'document';
   const link = $('ocr-download');
   link.href = output.url;

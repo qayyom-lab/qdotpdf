@@ -1,8 +1,8 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { layoutSheets } from './office-grid.js?v=stage-1-54f';
-import { WIDTHS } from './office-fonts.js?v=stage-1-54f';
-import { NUMERIC } from './office-reader.js?v=stage-1-54f';
+import { layoutSheets } from './office-grid.js?v=stage-1-54g';
+import { WIDTHS } from './office-fonts.js?v=stage-1-54g';
+import { NUMERIC } from './office-reader.js?v=stage-1-54g';
 
 const enc = new TextEncoder();
 const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
