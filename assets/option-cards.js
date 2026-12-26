@@ -36,9 +36,10 @@
 
   function group(step, title, extraClass) {
     const g = el('fieldset', 'oc-group' + (extraClass ? ' ' + extraClass : ''));
-    const legend = el('legend', 'oc-head');
-    legend.append(el('span', 'oc-step', String(step)), document.createTextNode(title));
-    g.append(legend);
+    const head = el('div', 'oc-head'); // not a <legend>: Safari draws that across the top edge of the box
+    head.append(el('span', 'oc-step', String(step)), document.createTextNode(title));
+    g.setAttribute('aria-label', title);
+    g.append(head);
     return g;
   }
 

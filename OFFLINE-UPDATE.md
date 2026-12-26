@@ -28,6 +28,7 @@ All tools, the buttons on top:
 - Compress, Protect, OCR and Metadata: the settings and the main button now stand above the pages, not below them.
 - Compress: the file name is no longer shown a second time above the button. The chosen level stands there instead.
 - Multiple Pages per Sheet: all settings on the left in one view (How many, Paper beside Orientation, Order beside Direction & borders, then Create PDF), the sheet on the right. "More options" is gone, the preview arrows are smaller and the sheet has more room.
+- Safari: the numbered headings of the setting boxes stand inside the box, as in Chrome, and no longer across its top edge.
 
 # QdotPDF Stage 1.54 (26 Dec 2026): Watermark, Page numbers, Crop, Resize and OCR
 
