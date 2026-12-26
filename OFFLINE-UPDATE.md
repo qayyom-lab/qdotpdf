@@ -1,4 +1,4 @@
-# QdotPDF Stage 1.54, test copy, not published
+# QdotPDF Stage 1.53a (26 Dec 2026)
 
 To test: double-click Start-QdotPDF.cmd in this folder.
 
