@@ -2,13 +2,29 @@
 
 Not live. To test: double-click Start-QdotPDF.cmd in this folder.
 
-- Auto crop: finds the empty margins and places the crop box with 3 mm of room. With "All pages" the box fits the content of every page; with "Page by page" each page gets its own.
-- Show all pages together: the other pages show in a light shade behind the page on show.
+- Four picture cards on top, in the look of Split PDF:
+  - Same crop on all pages: draw one box and every page gets it. This card is chosen at the start, and for every new file.
+  - Auto-fit content: cuts the empty margins and leaves 3 mm of room. "Same size" uses one box that fits every page, "Each page" fits every page on its own.
+  - Page by page: a different crop on each page.
+  - Selected pages (new): type the pages, for example 1, 3-4. Only these are cropped. The other pages stay as they are and are pale in the list.
+- All pages together: now a button in the row with the settings. The other pages show in a light shade behind the page on show.
 - A note names the pages where the crop cuts something. Click a number to go to that page.
 - Margins can be typed: top, bottom, left and right, in mm or inches.
 - Outside part: "Hide, keep text" (new, the normal choice) keeps the text sharp and selectable and the file small. "Remove for good" works as before: the pages become pictures.
 - The part outside the crop box is shown darker.
+- Crop, Watermark, Page numbers and Resize: the list of pages ends level with the page preview and scrolls inside.
+- All tools: no tick on chosen cards and buttons any more, also in Split PDF. The outline and the colour show the choice, both a little stronger.
 - All tools: number boxes show their small up and down arrows all the time, as the font size box does. In Crop one press is 1 mm or 0.05 inch.
+
+All tools, the buttons on top:
+- Change file | Reset, Start Over, Exit: the same words, look and order everywhere. "Change PDF", "Change File" and "+ Change file" are now all "Change file".
+- New "Change file" in Organize, Rotate, Delete, Extract, Add blank pages, Edit, Sign, Fill and Flatten.
+- Edit, Sign, Fill and Flatten: the four buttons stand together at the end of the top bar.
+- Merge keeps "Add Files". Exit stands beside Reset and Start Over.
+- Images, JPG, PNG and WebP to PDF: "Change images" and "+ Add images".
+- Redact: "Clear All Marks" is now "Reset". OCR has a Reset for the size of the page previews, its only setting.
+- Compare and Text to PDF: Start Over beside Exit, once there is something to clear.
+- Change file asks first when unsaved work would be lost. Exit now does the same in Crop, Redact and the image tools.
 
 # QdotPDF Stage 1.54 (26 Dec 2026): Watermark, Page numbers, Crop, Resize and OCR
 

@@ -68,7 +68,8 @@ const formContent = () => {
   if (kind === 'textpdf') return [pf('Text', fields.text = h('textarea', { id: 'f-text', rows: 10, placeholder: 'Type or paste text here…', 'aria-label': 'Text to convert' }), 'You can also choose a .txt file above. Western Latin characters are supported.'),
     row(pf('Page size', select('size', [['a4', 'A4'], ['letter', 'US Letter']], 'a4')), pf('Font size (pt)', input('fontSize', { type: 'number', min: 6, max: 48, value: 12 })), pf('Margins (mm)', input('margin', { type: 'number', min: 5, max: 50, value: 20 })))];
   // The cards for these settings, and what they do, are in option-cards.js.
-  if (kind === 'crop') return [row(pf('Crop', select('cropMode', [['shared', 'All pages'], ['individual', 'Page by page']], 'shared')),
+  if (kind === 'crop') return [row(pf('Crop', select('cropMode', [['shared', 'Same crop on all pages'], ['auto', 'Auto-fit content'], ['individual', 'Page by page'], ['pages', 'Selected pages']], 'shared')),
+    pf('Auto-fit', select('cropFit', [['same', 'Same size'], ['each', 'Each page']], 'same')), pf('Pages', input('cropPages', { type: 'text', placeholder: 'e.g. 1, 3-4, 8-10', autocomplete: 'off' })),
     pf('Outside part', select('cropSave', [['text', 'Hide, keep text'], ['remove', 'Remove for good']], 'text')), pf('Unit', select('cropUnit', [['mm', 'mm'], ['inch', 'inch']], 'mm')))];
   return [row(pf('Page size', select('size', [['a4', 'A4'], ['a3', 'A3'], ['letter', 'US Letter'], ['legal', 'US Legal'], ['original', 'Keep each page size']], 'original')),
     pf('Orientation', select('orientation', [['portrait', 'Portrait'], ['landscape', 'Landscape']], 'portrait')),
@@ -130,14 +131,15 @@ const previewStatus = live ? h('p', { class: 'live-preview-status', role: 'statu
 // option-cards.js moves these into the settings row.
 const resetCrop = kind === 'crop' ? h('button', { type: 'button', class: 'crop-reset', text: 'Reset', title: 'Back to the whole page' }) : null;
 const cropReadout = kind === 'crop' ? h('span', { class: 'crop-readout', text: 'Whole page' }) : null;
-const autoCrop = kind === 'crop' ? h('button', { type: 'button', class: 'crop-reset crop-auto', text: 'Auto crop', title: 'Cut the empty margins' }) : null;
+const CHOOSE_PAGES = 'Crop only these, keep the rest';
+const cropPagesNote = kind === 'crop' ? h('small', { class: 'crop-pages-note', 'aria-live': 'polite', text: CHOOSE_PAGES }) : null;
 const cropSides = kind === 'crop' ? ['Top', 'Bottom', 'Left', 'Right'].map(side => h('input', { type: 'number', class: 'crop-side', min: 0, step: 'any', inputmode: 'decimal', 'data-side': side, 'aria-label': side + ' margin to cut' })) : [];
 const togetherBox = kind === 'crop' ? h('input', { type: 'checkbox' }) : null;
-const togetherSwitch = kind === 'crop' ? h('label', { class: 'crop-all', title: 'The other pages show in a light shade behind this one' }, togetherBox, document.createTextNode('Show all pages together')) : null;
+const togetherSwitch = kind === 'crop' ? h('label', { class: 'crop-all', title: 'The other pages show in a light shade behind this one' }, togetherBox, document.createTextNode('All pages together')) : null;
 const cropCheck = kind === 'crop' ? h('div', { class: 'crop-check', role: 'status', 'aria-live': 'polite' }) : null;
 const previewPanel = live ? h('section', { class: 'live-preview-panel', 'aria-label': 'Live preview' },
-  h('div', { class: 'live-preview-nav' }, togetherSwitch, h('span', { class: 'live-pages' }, previewPrevious, previewPageLabel, previewNext), h('span', { class: 'live-zoom' }, zoomOut, zoomLabel, zoomIn)),
-  cropCheck, h('div', { class: 'live-preview-scroll' }, previewStage), cropReadout, autoCrop, resetCrop, ...cropSides, previewStatus) : null;
+  h('div', { class: 'live-preview-nav' }, h('span', { class: 'live-pages' }, previewPrevious, previewPageLabel, previewNext), h('span', { class: 'live-zoom' }, zoomOut, zoomLabel, zoomIn)),
+  cropCheck, h('div', { class: 'live-preview-scroll' }, previewStage), cropReadout, resetCrop, togetherSwitch, cropPagesNote, ...cropSides, previewStatus) : null;
 const workspace = h('div', { class: live ? 'finish-workspace mark-workspace' : 'finish-workspace' }, options, previewPanel);
 workspace.hidden = true;
 if (kind === 'textpdf') {
@@ -271,10 +273,21 @@ const fullCrop = () => ({ x: 0, y: 0, w: 1, h: 1 });
 let sourcePdf, resizeTimer, resizeToken = 0, cropToken = 0, dragCrop, drawNewCrop = true, doneOutputPdf, donePreviewObserver;
 let clearThumbnailObserver = () => {}, textPreviewPdf, textPreviewToken = 0, imageStartOrder = [], imagesAppended = false, startSettings = {};
 let resultUrls = [], imageUrls = new Map(), working = false, fileToken = 0, thumbEpoch = 0;
-function currentCrop() {
-  return fields.cropMode?.value === 'shared' ? state.sharedCrop : (state.cropRects[state.currentPage - 1] || fullCrop());
+/** The typed pages of "Selected pages", with a reason when they cannot be used. */
+function chosenPages() {
+  const text = fields.cropPages.value.trim();
+  if (!text) return { pages: new Set(), problem: 'Type the pages to crop, for example 1, 3-4.' };
+  try { return { pages: pageRange(text, state.pageCount), problem: '' }; } catch (error) { return { pages: new Set(), problem: error.message.replace(/^Pages: e/, 'E').replace(/, or leave.*$/, '.') }; }
 }
-const cropOf = index => fields.cropMode.value === 'shared' ? state.sharedCrop : (state.cropRects[index] || fullCrop());
+/** Which crop belongs to which page: one box for all (or for the chosen pages), or a box for each page. */
+const cropRule = () => {
+  const mode = fields.cropMode.value;
+  return { mode, own: mode === 'individual' || mode === 'auto' && fields.cropFit.value === 'each', pages: mode === 'pages' ? chosenPages().pages : null };
+};
+const cropOf = (index, rule = cropRule()) => rule.own ? state.cropRects[index] || fullCrop() : rule.pages && !rule.pages.has(index + 1) ? fullCrop() : state.sharedCrop;
+const currentCrop = () => cropOf(state.currentPage - 1);
+/** With "Selected pages", a page outside the list stays whole. */
+const pageStays = () => fields.cropMode.value === 'pages' && !chosenPages().pages.has(state.currentPage);
 const isFull = rect => rect.w > 0.995 && rect.h > 0.995;
 let look, lookDone = 0, checkQueued = false;
 /** Starts looking at all pages, once for each file. Answers true when every page was looked at. */
@@ -292,13 +305,14 @@ function showCheck() {
   checkQueued = true;
   setTimeout(() => {
     checkQueued = false;
-    cropTogether.hidden = !togetherBox.checked || !lookDone || fields.cropMode.value !== 'shared';
-    togetherSwitch.hidden = fields.cropMode.value !== 'shared' || state.pageCount < 2;
-    const total = state.pageCount, any = look && Array.from({ length: total }, (_, i) => cropOf(i)).some(rect => !isFull(rect));
+    const rule = cropRule(), oneBox = !rule.own && !rule.pages;
+    cropTogether.hidden = !togetherBox.checked || !lookDone || !oneBox;
+    (togetherSwitch.closest('.os-set') || togetherSwitch).hidden = !oneBox || state.pageCount < 2;
+    const total = state.pageCount, any = look && Array.from({ length: total }, (_, i) => cropOf(i, rule)).some(rect => !isFull(rect));
     const busy = look && lookDone < total ? 'Looking at page ' + (lookDone + 1) + ' of ' + total + '…' : '';
     cropCheck.classList.remove('cut');
-    if (!any) { cropCheck.textContent = busy && (togetherBox.checked || autoCrop.disabled) ? busy : ''; return; }
-    const cut = look.boxes.flatMap((box, i) => cuts(box, cropOf(i)) ? [i + 1] : []);
+    if (!any) { cropCheck.textContent = busy && (togetherBox.checked || autoBusy) ? busy : ''; return; }
+    const cut = look.boxes.flatMap((box, i) => cuts(box, cropOf(i, rule)) ? [i + 1] : []);
     if (!cut.length) { cropCheck.textContent = busy || (total > 1 ? 'Nothing is cut on any page.' : 'Nothing is cut.'); return; }
     cropCheck.classList.add('cut');
     if (total === 1) { cropCheck.textContent = 'This crop cuts off some of the content.'; return; }
@@ -309,14 +323,16 @@ function showCheck() {
     cropCheck.replaceChildren(...parts.map(part => typeof part === 'string' ? h('span', { text: part }) : part));
   }, 60);
 }
-const CLEAR = 3 * 72 / 25.4; // Auto crop leaves 3 mm around the content
-async function setAutoCrop() {
-  if (!sourcePdf || autoCrop.disabled) return;
-  const pdf = sourcePdf, mode = fields.cropMode.value;
-  autoCrop.disabled = true;
+const CLEAR = 3 * 72 / 25.4; // Auto-fit leaves 3 mm around the content
+let autoToken = 0, autoBusy = false, autoJob, autoSays = '';
+function stopAutoFit() { ++autoToken; autoBusy = false; }
+async function autoFit() {
+  if (!sourcePdf) return;
+  const token = ++autoToken, pdf = sourcePdf, { own } = cropRule();
+  autoBusy = true; autoSays = 'Looking for the empty margins…'; sayCrop();
   try {
     const ready = lookAtAll(); showCheck();
-    if (!await ready || pdf !== sourcePdf || mode !== fields.cropMode.value) return;
+    if (!await ready || token !== autoToken || pdf !== sourcePdf) return;
     const roomy = [];
     for (const [i, box] of look.boxes.entries()) {
       if (!box) { roomy.push(null); continue; }
@@ -324,21 +340,61 @@ async function setAutoCrop() {
       const x = Math.max(0, box.x - dx), y = Math.max(0, box.y - dy);
       roomy.push({ x, y, w: Math.min(1, box.x + box.w + dx) - x, h: Math.min(1, box.y + box.h + dy) - y });
     }
-    if (pdf !== sourcePdf) return;
+    if (token !== autoToken || pdf !== sourcePdf) return;
     const found = roomy.filter(Boolean);
-    if (!found.some(rect => !isFull(rect))) { previewStatus.textContent = found.length ? 'No empty margins found: the content reaches the edges of the page.' : 'The pages are empty.'; return; }
     drawNewCrop = false;
-    if (mode === 'shared') {
+    if (!found.some(rect => !isFull(rect))) {
+      state.sharedCrop = fullCrop(); state.cropRects = roomy.map(fullCrop);
+      cropChanged(fullCrop());
+      autoSays = found.length ? 'No empty margins found: the content reaches the edges of the page.' : 'The pages are empty.';
+    } else if (!own) {
       const x = Math.min(...found.map(r => r.x)), y = Math.min(...found.map(r => r.y));
       const rect = { x, y, w: Math.max(...found.map(r => r.x + r.w)) - x, h: Math.max(...found.map(r => r.y + r.h)) - y };
       cropChanged(rect);
-      previewStatus.textContent = isFull(rect) ? 'Together the pages fill the whole sheet. Try Page by page.' : 'The empty margins are cut. You can still move the edges.';
+      autoSays = isFull(rect) ? 'Together the pages fill the whole sheet. Try “Each page”.' : 'The empty margins are cut, the same on every page. You can still move the edges.';
     } else {
       state.cropRects = roomy.map(rect => rect || fullCrop());
       cropChanged(currentCrop());
-      previewStatus.textContent = 'Each page has its own crop now. You can still move the edges.';
+      autoSays = 'Every page is cut to its own content. You can still move the edges.';
     }
-  } finally { autoCrop.disabled = false; showCheck(); }
+    sayCrop();
+  } finally { if (token === autoToken) { autoBusy = false; showCheck(); } }
+}
+let ruleBefore = null;
+/** Another card was chosen. The crop made so far goes along. */
+function cropModeChanged() {
+  if (!sourcePdf) return;
+  if (fields.cropMode.value === 'pages' && !fields.cropPages.value.trim()) fields.cropPages.value = String(state.currentPage);
+  const rule = cropRule(), before = ruleBefore || rule;
+  if (rule.own && !before.own) state.cropRects = Array.from({ length: state.pageCount }, (_, i) => ({ ...cropOf(i, before) }));
+  if (!rule.own && before.own) {
+    const from = rule.pages?.size && !rule.pages.has(state.currentPage) ? Math.min(...rule.pages) : state.currentPage;
+    state.sharedCrop = { ...(state.cropRects[from - 1] || fullCrop()) };
+  }
+  ruleBefore = rule;
+  stopAutoFit();
+  showCrop();
+  if (rule.mode === 'auto') autoJob = autoFit();
+}
+function cropPagesTyped() {
+  if (!sourcePdf || fields.cropMode.value !== 'pages') return;
+  ruleBefore = cropRule();
+  showCrop();
+}
+/** Brings the box, the list of pages and the words in line with the chosen card. */
+function showCrop() {
+  drawCropSelection(); void updateCropReadout(); sayCrop(); showCheck();
+  const typed = fields.cropMode.value === 'pages' ? chosenPages() : null, wrong = !!typed?.problem && !!fields.cropPages.value.trim();
+  if (wrong) fields.cropPages.setAttribute('aria-invalid', 'true'); else fields.cropPages.removeAttribute('aria-invalid');
+  cropPagesNote.classList.toggle('wrong', wrong);
+  cropPagesNote.textContent = wrong ? typed.problem : typed?.pages.size ? 'Crop ' + typed.pages.size + ' of ' + state.pageCount + (state.pageCount === 1 ? ' page' : ' pages, keep the rest') : CHOOSE_PAGES;
+  for (const card of thumbGrid.children) card.classList.toggle('crop-stays', !!typed && !typed.pages.has(Number(card.dataset.page)));
+}
+/** A new file, Reset or Start Over: the whole page again. */
+function clearCrop() {
+  stopAutoFit(); autoSays = '';
+  state.sharedCrop = fullCrop(); state.cropRects = Array.from({ length: state.pageCount }, fullCrop);
+  drawNewCrop = true; togetherBox.checked = false; ruleBefore = null;
 }
 /** The four boxes with the width of the part that is cut at each side. */
 const cropUnits = () => fields.cropUnit.value === 'inch' ? { points: 72, digits: 2 } : { points: 72 / 25.4, digits: 0 };
@@ -351,7 +407,8 @@ function showSides() {
   for (const input of cropSides) if (input !== document.activeElement) input.value = String(Number(Math.max(0, cut[input.dataset.side] / points).toFixed(digits)));
 }
 function typeSide(input) {
-  if (!cropPage || input.value === '') return;
+  if (!cropPage || input.value === '' || pageStays()) return;
+  stopAutoFit();
   const { points } = cropUnits(), side = input.dataset.side, tall = side === 'Top' || side === 'Bottom';
   const share = Math.max(0, Number(input.value) || 0) * points / (tall ? cropPage.height : cropPage.width), rect = { ...currentCrop() };
   const [at, size] = tall ? ['y', 'h'] : ['x', 'w'], end = rect[at] + rect[size];
@@ -364,8 +421,8 @@ function cropChanged(rect) {
   const x = Math.max(0, Math.min(1, rect.x)), y = Math.max(0, Math.min(1, rect.y));
   const w = Math.max(0.025, Math.min(1 - x, rect.w)), hgt = Math.max(0.025, Math.min(1 - y, rect.h));
   const fixed = { x, y, w: Math.min(w, 1 - x), h: Math.min(hgt, 1 - y) };
-  if (fields.cropMode.value === 'shared') state.sharedCrop = fixed;
-  else state.cropRects[state.currentPage - 1] = fixed;
+  if (cropRule().own) state.cropRects[state.currentPage - 1] = fixed;
+  else state.sharedCrop = fixed;
   drawCropSelection(); updateCropReadout();
   if (!isFull(fixed) && !dragCrop) void lookAtAll();
   showCheck();
@@ -376,6 +433,7 @@ function drawCropSelection() {
   cropSelection.style.left = (rect.x * 100) + '%'; cropSelection.style.top = (rect.y * 100) + '%';
   cropSelection.style.width = (rect.w * 100) + '%'; cropSelection.style.height = (rect.h * 100) + '%';
   cropSelection.classList.toggle('crop-full', isFull(rect));
+  previewStage.classList.toggle('crop-stays', pageStays());
   const [l, t, r, b] = [rect.x, rect.y, rect.x + rect.w, rect.y + rect.h].map(n => n * 100 + '%');
   cropShade.style.clipPath = `polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,${l} ${t},${r} ${t},${r} ${b},${l} ${b},${l} ${t})`;
 }
@@ -387,11 +445,17 @@ async function updateCropReadout() {
   const { points, digits } = cropUnits(), size = share => (share / points).toFixed(digits);
   cropPage = unit;
   cropReadout.textContent = size(unit.width * rect.w) + ' × ' + size(unit.height * rect.h) + ' ' + fields.cropUnit.value;
-  resetCrop.disabled = isFull(rect);
+  const stays = pageStays();
+  resetCrop.disabled = stays || isFull(rect) && fields.cropMode.value !== 'auto';
+  for (const input of cropSides) input.disabled = stays;
   showSides();
 }
 function sayCrop() {
-  previewStatus.textContent = fields.cropMode.value === 'shared' ? 'Drag on the page to mark the part to keep. Every page is cropped the same way.' : 'Drag on the page to mark the part to keep, then go to the next page.';
+  const mode = fields.cropMode.value, problem = mode === 'pages' && chosenPages().problem;
+  previewStatus.textContent = mode === 'shared' ? 'Drag on the page to mark the part to keep. Every page is cropped the same way.'
+    : mode === 'auto' ? autoSays
+    : mode === 'pages' ? problem || (pageStays() ? 'Page ' + state.currentPage + ' is not in your list, so it stays as it is.' : 'Drag on the page to mark the part to keep. Only the pages you typed are cropped.')
+    : 'Drag on the page to mark the part to keep, then go to the next page.';
 }
 async function renderCropPreview() {
   if (!sourcePdf) return;
@@ -476,6 +540,8 @@ function setupCropInteraction() {
   if (kind !== 'crop') return;
   const clamp = n => Math.max(0, Math.min(1, n));
   previewStage.addEventListener('pointerdown', event => {
+    if (pageStays()) return;
+    stopAutoFit();
     const bounds = previewCanvas.getBoundingClientRect();
     const x = clamp((event.clientX - bounds.left) / bounds.width), y = clamp((event.clientY - bounds.top) / bounds.height);
     const handle = event.target.closest('[data-handle]')?.dataset.handle;
@@ -503,20 +569,23 @@ function setupCropInteraction() {
   });
   const end = () => { if (dragCrop) cropChanged(dragCrop.latest); if (dragCrop && !isFull(currentCrop())) void lookAtAll(); dragCrop = null; showCheck(); };
   previewStage.addEventListener('pointerup', end); previewStage.addEventListener('pointercancel', end);
-  resetCrop.onclick = () => { drawNewCrop = true; cropChanged(fullCrop()); sayCrop(); };
-  fields.cropMode.addEventListener('change', () => {
-    if (fields.cropMode.value === 'individual') state.cropRects = Array.from({ length: state.pageCount }, () => ({ ...(state.sharedCrop || fullCrop()) }));
-    else state.sharedCrop = { ...(state.cropRects[state.currentPage - 1] || fullCrop()) };
-    drawCropSelection(); void updateCropReadout(); sayCrop(); showCheck();
+  resetCrop.onclick = () => {
+    if (fields.cropMode.value === 'auto') { autoJob = autoFit(); return; } // back to the margins that were found
+    drawNewCrop = true; cropChanged(fullCrop()); sayCrop();
+  };
+  fields.cropMode.addEventListener('change', cropModeChanged);
+  fields.cropFit.addEventListener('change', () => { if (fields.cropMode.value === 'auto') cropModeChanged(); });
+  fields.cropPages.addEventListener('input', cropPagesTyped);
+  fields.cropPages.addEventListener('change', () => { // done typing: show a page that is cropped
+    const { pages } = chosenPages();
+    if (sourcePdf && fields.cropMode.value === 'pages' && pages.size && !pages.has(state.currentPage)) jumpToSourcePage(Math.min(...pages));
   });
   options.noValidate = true; // a typed margin need not fit the step of the arrows
   fields.cropUnit.addEventListener('change', () => void updateCropReadout());
-  autoCrop.onclick = () => void setAutoCrop();
   togetherBox.onchange = () => { if (togetherBox.checked && sourcePdf) void lookAtAll(); showCheck(); };
-  for (const input of cropSides) {
-    input.addEventListener('input', () => typeSide(input));
-    input.addEventListener('blur', () => setTimeout(showSides));
-    input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); input.blur(); } }); // Enter takes the number, it does not start the job
+  for (const input of [...cropSides, fields.cropPages]) {
+    if (input !== fields.cropPages) { input.addEventListener('input', () => typeSide(input)); input.addEventListener('blur', () => setTimeout(showSides)); }
+    input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); input.blur(); } }); // Enter takes what was typed, it does not start the job
   }
   previewPrevious.onclick = () => { if (state.currentPage > 1) { state.currentPage--; drawNewCrop = false; renderCropPreview(); } };
   previewNext.onclick = () => { if (state.currentPage < state.pageCount) { state.currentPage++; drawNewCrop = false; renderCropPreview(); } };
@@ -582,6 +651,10 @@ async function process(PDFLib, bytes, setProgress, job) {
       lines.slice(start, start + perPage).forEach((line, i) => { if (line) page.drawText(line, { x: margin, y: hgt - margin - fontSize - i * lineHeight, size: fontSize, font }); });
     }
     return fileBlob('converted_' + (state.primary ? baseName(state.primary) : 'text') + '.pdf', new Blob([await doc.save()], { type: 'application/pdf' }));
+  }
+  if (kind === 'crop') {
+    if (fields.cropMode.value === 'pages' && chosenPages().problem) throw Error(chosenPages().problem);
+    if (autoBusy) { await step('Looking for the empty margins…', 0, state.pageCount); await autoJob; checkStageCancel(job); }
   }
   if (kind === 'crop' && fields.cropSave.value === 'text') {
     // The pages keep their text, links and pictures: only the visible part becomes smaller.
@@ -1059,8 +1132,7 @@ function resetSettings() {
   for (const [key, value] of Object.entries(startSettings)) if (key !== 'text') fields[key].value = value;
   if (fields.range) syncRangeChecks();
   if (kind === 'crop') {
-    state.sharedCrop = fullCrop(); state.cropRects = Array.from({ length: state.pageCount }, fullCrop);
-    state.currentPage = 1; drawNewCrop = true; togetherBox.checked = false; showCheck();
+    clearCrop(); state.currentPage = 1; showCrop();
     void renderCropPreview();
   }
   if (kind === 'resize') { state.currentPage = 1; scheduleResizePreview(); }
@@ -1075,9 +1147,8 @@ function resetSettings() {
 }
 
 // Exit and Change file (exit-button.js) ask first when a crop, or images that were added or put in order, would be lost.
-const isCropped = rect => rect && (rect.x > .001 || rect.y > .001 || rect.w < .998 || rect.h < .998);
 addEventListener('qdot-exit', event => {
-  const lost = kind === 'crop' ? isCropped(state.sharedCrop) || state.cropRects.some(isCropped)
+  const lost = kind === 'crop' ? Array.from({ length: state.pageCount }, (_, i) => cropOf(i)).some(rect => !isFull(rect))
     : kind === 'images' && (imagesAppended || state.files.length !== imageStartOrder.length || state.files.some((file, i) => file !== imageStartOrder[i]));
   if (lost) event.preventDefault();
 });
@@ -1101,8 +1172,8 @@ function startOver() {
   imageStartOrder = []; imagesAppended = false;
   imageSelection.clear();
   dragCrop = null; drawNewCrop = true;
-  if (kind === 'crop') { forgetLook(); togetherBox.checked = false; showCheck(); }
   for (const [key, value] of Object.entries(defaultSettings)) fields[key].value = value;
+  if (kind === 'crop') { forgetLook(); clearCrop(); showCheck(); }
   fields.range?.removeAttribute('aria-invalid');
   if (previewCanvas) previewCanvas.width = previewCanvas.height = 0;
   thumbGrid.replaceChildren(); thumbPanel.hidden = true;
@@ -1173,8 +1244,8 @@ async function loadFiles(files, append = false) {
       if (previous) void previous.destroy().catch(() => {});
       if (fields.range && token === 1) fields.range.value = '';
       if (kind === 'crop') {
-        state.cropRects = Array.from({ length: state.pageCount }, fullCrop); state.sharedCrop = fullCrop();
-        drawNewCrop = true; forgetLook(); togetherBox.checked = false; showCheck();
+        fields.cropMode.value = 'shared'; fields.cropPages.value = ''; // a new file starts whole, with nothing cut
+        forgetLook(); clearCrop(); showCrop();
       }
       if (detected) {
         fields.size.value = detected.size; fields.orientation.value = detected.orientation;
