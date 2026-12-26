@@ -1,6 +1,6 @@
-# QdotPDF Stage 1.54 test copy: Watermark, Page numbers, Crop, Resize and OCR (26 Dec 2026)
+# QdotPDF Stage 1.54 (26 Dec 2026): Watermark, Page numbers, Crop, Resize and OCR
 
-Not live. To test: double-click Start-QdotPDF.cmd in this folder.
+To test: double-click Start-QdotPDF.cmd in this folder.
 
 - Watermark and Add page numbers: new layout. All settings stand in one slim row on top, the pages on the left and the page itself on the right, with zoom buttons. The chosen page stays in view in the list.
 - Watermark: the angle can also be typed. Page numbers: "Skip page 1" stands beside the first number.
