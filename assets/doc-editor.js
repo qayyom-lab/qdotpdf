@@ -176,17 +176,64 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     const [, pageH] = pageBox(state.settings);
     marks.replaceChildren();
     Object.assign(marks.style, { top: paper.offsetTop + 'px', left: paper.offsetLeft + 'px', width: paper.offsetWidth + 'px' });
-    const s = state.settings;
+    const s = state.settings, bands = [];
     state.pages.forEach((p, i) => {
-      if (i === 0 || p.start == null) return;
-      const y = p.prev != null && p.prev < p.start ? (p.prev + p.start) / 2 : p.start - 3;
-      marks.append(h('div', { class: 'doc-page-mark', style: `top:${y}pt` }, h('span', { text: 'Page ' + (i + 1) })));
+      if (p.start == null) return;
+      const y = i === 0 ? 0 : p.prev != null && p.prev < p.start ? (p.prev + p.start) / 2 : p.start - 3;
+      bands.push({ page: i, top: y, paperTop: i === 0 ? 0 : p.start - s.marginTop });
+      if (i > 0) marks.append(h('div', { class: 'doc-page-mark', style: `top:${y}pt` }, h('span', { text: 'Page ' + (i + 1) })));
     });
     if (full) {
       const last = state.pages[state.pages.length - 1];
       const lastStart = last.start == null ? 0 : last.start;
       paper.style.minHeight = Math.max(pageH, (state.pages.length > 1 ? lastStart - s.marginTop : 0) + pageH) + 'pt';
+      drawOverlay(bands);
     }
+  }
+  // Stage 1.53: the watermark and page numbers, shown on the page as makePdf() writes them.
+  // The editor runs the pages together, so each page has a band between two dashed lines.
+  const svg = (tag, attrs, text) => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    if (text) el.textContent = text;
+    return el;
+  };
+  const pen = document.createElement('canvas').getContext('2d');
+  const fontsAsked = new Set();
+  function drawOverlay(bands) {
+    const s = state.settings, [pageW, pageH] = pageBox(s), family = cssFamily(s.font);
+    const text = s.watermark ? (s.watermarkText || '').trim().slice(0, 40) : '';
+    if (!text && !s.pageNumbers) return;
+    let size = 0;
+    const angle = Math.atan2(pageH, pageW);
+    if (text) {
+      pen.font = `700 100px ${family}`;
+      const asked = pen.font + text;
+      if (!fontsAsked.has(asked)) { // the bold font may still be loading: measure again once it is here
+        fontsAsked.add(asked);
+        document.fonts?.load(pen.font, text).then(() => { if (state.settings.watermark) drawMarks(); }).catch(() => {});
+      }
+      size = Math.min(110, Math.hypot(pageW, pageH) * 0.7 / Math.max(1, pen.measureText(text).width / 100));
+    }
+    bands.forEach((band, i) => {
+      const last = i === bands.length - 1, paperEnd = band.paperTop + pageH;
+      const end = last ? paperEnd : bands[i + 1].top, height = end - band.top;
+      const number = `Page ${band.page + 1} of ${state.pages.length}`;
+      if (height > 0) {
+        const art = svg('svg', { class: 'doc-page-art', viewBox: `0 ${band.top} ${pageW} ${height}`, preserveAspectRatio: 'none' });
+        Object.assign(art.style, { top: band.top + 'pt', width: pageW + 'pt', height: height + 'pt' });
+        if (text) {
+          const mid = last ? band.paperTop + pageH / 2 : band.top + height / 2;
+          // A short page (before a page break) shows the whole word smaller instead of cutting it off.
+          const tall = Math.sin(angle) * size * pen.measureText(text).width / 100 + Math.cos(angle) * size, fit = size * Math.min(1, height / tall);
+          art.append(svg('text', { class: 'doc-page-watermark', transform: `translate(${pageW / 2} ${mid}) rotate(${-angle * 180 / Math.PI})`, y: fit * 0.35, 'font-size': fit, 'font-family': family }, text));
+        }
+        if (last && s.pageNumbers) art.append(svg('text', { class: 'doc-page-number', x: pageW / 2, y: paperEnd - Math.max(14, s.marginBottom / 2 - 3), 'font-size': 9, 'font-family': family }, number));
+        marks.prepend(art);
+      }
+      // Between two pages there is no bottom margin to write in, so the number stands in the side margin, just above the dashed line.
+      if (!last && s.pageNumbers) marks.append(h('div', { class: 'doc-page-number-side', style: `top:${end}pt;font-family:${family.replace(/"/g, "'")}` }, number));
+    });
   }
   function caretPage() {
     const sel = getSelection();
@@ -817,6 +864,7 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
       Object.assign(state.settings, { marginTop: m, marginRight: m, marginBottom: m, marginLeft: m });
     }
     applySettings();
+    if (full && ('watermark' in patch || 'watermarkText' in patch || 'pageNumbers' in patch)) drawMarks();
     if (!silent) changed(false);
   }
   function applySettings() {

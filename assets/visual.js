@@ -5077,6 +5077,8 @@ const discard = button('Exit Without Saving', () => { exitDialog.close(); leave(
 const stay = button('Stay', () => exitDialog.close());
 const exitMessage = document.createElement('p');
 exitMessage.setAttribute('role', 'status');
+// Only the safe choice stands out.
+saveExit.className = 'btn btn-primary'; discard.className = stay.className = 'btn btn-secondary';
 choices.append(saveExit, discard, stay);
 exitDialog.append(title, choices, exitMessage);
 document.body.append(exitDialog);

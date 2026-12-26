@@ -1,7 +1,8 @@
 /* Exit button, the same on every tool: it closes the file and opens the All tools list.
    Edit, Sign, Fill, Flatten and Create PDF have their own Exit button and are left alone.
    It stands last in the row with Reset and Start Over. Compare and Text to PDF have no such row,
-   so there it stands in the title line. */
+   so there it stands in the title line.
+   Stage 1.53: the same row also gets our file icon, and the small buttons of Edit PDF (.tb-bar in button-icons.css). */
 (() => {
   const TO = '/#tools';
   const ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H5v16h5"/><path d="M9 12h11M16.5 8.5L20 12l-3.5 3.5"/></svg>';
@@ -56,11 +57,33 @@
       if (line && !line.querySelector('.tool-exit')) line.append(make(' tool-exit-title'));
     }
   }
+
+  // The file line of the tools that work on one file: our file icon, then the name, then the buttons.
+  // PDF to Word and PDF to Excel make their own (option-cards.js).
+  const IMAGES = { 'jpg-to-pdf': 'JPG', 'png-to-pdf': 'PNG', 'webp-to-pdf': 'WEBP', 'images-to-pdf': 'IMG' };
+  const page = location.pathname.split('/').pop().replace('.html', '');
+  function fileLine() {
+    if (/^(word|excel)$/.test(document.body.dataset.finish)) return;
+    for (const bar of document.querySelectorAll('main :is(.conversion-toolbar, .pdf-print-filebar, .pages-per-sheet-toolbar, .ocr-files, .redact-toolbar, .finish-job-toolbar, .metadata-toolbar, .sp-job-top)')) {
+      // Here the name had a row of its own above the buttons: bring it into the same row.
+      const name = bar.matches('.finish-job-toolbar, .metadata-toolbar') && bar.previousElementSibling;
+      if (name && name.matches('.finish-file')) bar.prepend(name);
+      if (bar.querySelector('.tb-tile')) continue;
+      bar.classList.add('tb-bar');
+      const tile = document.createElement('div');
+      tile.className = 'tb-tile';
+      tile.setAttribute('aria-hidden', 'true');
+      tile.innerHTML = IMAGES[page] ? '<img src="assets/brand/qdotpdf-file-blank.png" alt="" width="39" height="46"><b>' + IMAGES[page] + '</b>'
+        : '<img src="assets/brand/qdotpdf-file-pdf.png" alt="" width="39" height="46">';
+      bar.prepend(tile);
+    }
+  }
   let queued = false;
   new MutationObserver(() => {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; place(); });
+    requestAnimationFrame(() => { queued = false; place(); fileLine(); });
   }).observe(document.querySelector('main') || document.body, { childList: true, subtree: true });
   place();
+  fileLine();
 })();

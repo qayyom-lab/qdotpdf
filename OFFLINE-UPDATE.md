@@ -31,6 +31,11 @@ Changed after the second test (25 Dec, afternoon). Where this differs from the l
 - Both tools: one slim card holds the file name with the QdotPDF file icon, the settings and the Convert button. Every setting is a small card with an icon, joined buttons and a tick on the chosen one. The line under it explains the choice you just made. On smaller screens the Convert button moves down into that line.
 - Every tool: an Exit button beside Reset and Start Over. It closes the file and opens the All tools list, and asks first when there is work to lose. Compare PDF and Text to PDF have it in the title line. Edit, Sign, Fill, Flatten and Create PDF keep the Exit button they had. Merge, Organize, Rotate, Delete, Extract and Add blank pages ask only after a real change.
 - Create PDF and Text to PDF: the word "null" no longer shows under the finish page.
+- Create PDF: the watermark and page numbers now show on the main page, not only in the small previews. Between two pages the number stands in the right margin, because the editor runs the pages together.
+- All tools: smaller top buttons (the size of Edit PDF) and the QdotPDF file icon beside the file name. In Compress, Protect, Unlock, Watermark, Page numbers and Metadata the file name and the buttons now share one row.
+- "Save your changes?": only "Save and Exit" is solid teal.
+- Homepage: the 8 big cards are now Edit, Merge, Compress, PDF to Word, PDF to Excel, Split, Sign and Create PDF. Organize PDF and Images to PDF stay in All tools.
+- Top menu: PDF to Word and PDF to Excel added. On smaller windows Excel drops out first, then Word.
 - Finish page of both tools: all pages are shown and can be scrolled and made larger. "Continue with the original PDF" opens the PDF in another tool. The ring shows real progress, also inside one page, and does not play a second time (all tools). DOCX, XLSX and CSV stand in the middle of the orange band.
 - All tools with settings remember the last ones on this device: also Split, Protect (allowed actions, never the password), Page numbers, Watermark, Compress, Resize, Crop, Booklet, Pages per sheet, Compare, Redact quality and the preview sizes.
 

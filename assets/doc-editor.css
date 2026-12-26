@@ -78,6 +78,11 @@
 .doc-page-marks{position:absolute;left:0;top:0;height:0;pointer-events:none;z-index:4}
 .doc-page-mark{position:absolute;left:0;right:0;border-top:2px dashed #f08a1c;opacity:.85}
 .doc-page-mark span{position:absolute;right:6px;top:-11px;background:#f08a1c;color:#fff;font:700 10px/18px system-ui,sans-serif;padding:0 8px;border-radius:9px}
+.doc-page-art{position:absolute;left:0;display:block;overflow:hidden}
+.doc-page-art text{text-anchor:middle}
+.doc-page-watermark{font-weight:700;fill:#8c99a1;fill-opacity:.16}
+.doc-page-number{fill:#66737a}
+.doc-page-number-side{position:absolute;right:8px;transform:translateY(calc(-100% - 12px));background:#fff;color:#66737a;font-size:9pt;line-height:1.2;padding:1px 3px;white-space:nowrap}
 
 /* Toolbar */
 .doc-toolbar{display:flex;align-items:center;gap:3px;flex-wrap:wrap;padding:6px 8px;background:var(--surface,#fff);border:1px solid var(--line,#dbe3e6);border-radius:12px}
