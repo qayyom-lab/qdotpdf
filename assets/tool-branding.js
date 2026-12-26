@@ -19,6 +19,8 @@
     jpg: 'pdfToImages',
     png: 'pdfToPng',
     text: 'pdfToText',
+    word: 'pdfToWord',
+    excel: 'pdfToExcel',
     webp: 'pdfToWebp',
     numbers: 'pageNumbers',
     watermark: 'watermark',

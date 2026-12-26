@@ -5,7 +5,7 @@ export const moreTools = [
   ['watermark-pdf.html', 'Add watermark'], ['add-page-numbers-to-pdf.html', 'Add page numbers'],
   ['redact-pdf.html', 'Redact PDF'], ['ocr-pdf.html', 'OCR PDF'], ['crop-pdf.html', 'Crop PDF'],
   ['resize-pdf.html', 'Resize PDF'], ['grayscale-pdf.html', 'Grayscale PDF'], ['flatten-pdf.html', 'Flatten PDF'],
-  ['pdf-metadata.html', 'Edit metadata'], ['pdf-to-jpg.html', 'PDF to JPG'], ['pdf-to-text.html', 'PDF to text']
+  ['pdf-metadata.html', 'Edit metadata'], ['pdf-to-word.html', 'PDF to Word'], ['pdf-to-excel.html', 'PDF to Excel'], ['pdf-to-jpg.html', 'PDF to JPG'], ['pdf-to-text.html', 'PDF to text']
 ];
 export function sendToTool(file, page, query = '') {
   // Stage 1.37: Edit PDF is also reachable, so other tools open the real Edit PDF page instead of an older built-in copy.

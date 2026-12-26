@@ -109,3 +109,7 @@ html{scroll-padding-top:84px}
 .guide-list time{font-size:.85rem;opacity:.65}
 /* Stage 1.52: iPhones zoom the whole page when a box with letters under 16px is tapped. Only iPhone/iPad browsers know this rule. */
 @supports (-webkit-touch-callout:none){@media(max-width:820px){input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),select,textarea{font-size:16px!important}}}
+/* Stage 1.53: PDF to Word and PDF to Excel in the menu. When it gets tight, the tag line goes first, then Excel, then Word. */
+@media (max-width:1300px){header .qd-tag{display:none}}
+@media (max-width:1175px){.qd-nav .qd-nav-excel{display:none}}
+@media (max-width:1060px){.qd-nav .qd-nav-word{display:none}}

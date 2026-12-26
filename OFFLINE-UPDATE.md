@@ -1,15 +1,50 @@
-# QdotPDF Stage 1.52 (23 Dec 2026), test copy, not published
+# QdotPDF Stage 1.53 (26 Dec 2026)
 
-Fixes for Safari, iPhone and older browsers. To test: double-click Start-QdotPDF.cmd in this folder.
+Two new tools: PDF to Word and PDF to Excel. To test: double-click Start-QdotPDF.cmd in this folder.
 
-- Create PDF: Arabic and English on the same line no longer print on top of each other when the PDF is made in Safari.
-- PDF to WebP: Safari now gives real WebP pictures. Before, they were PNG pictures with a .webp name.
-- Safari Private Browsing: a file chosen on the homepage, "Continue with this PDF" and the new Fill PDF Forms screen now receive the file.
-- Older browsers: PDFs now open in Safari before 17.4 and Firefox before 121.
-- Protect PDF: the page no longer slides sideways on a phone.
-- iPhone: tapping the option boxes should no longer zoom the page (needs a check on a real iPhone).
-- iPhone and Mac: dragging objects should no longer select text (needs a check on a real device).
-- The extension link is hidden in Safari, Firefox and iPhone browsers, which can't use it. Chrome and Edge still show it.
-- Create PDF: typing above a table at the top of the page keeps the letters in order (all browsers).
+- PDF to Word: makes an editable .docx with text styles, lists, tables, pictures, two-column pages and repeated headers and footers.
+- PDF to Excel: takes the tables out as Excel (.xlsx) or CSV, one sheet for a list that runs over several pages, one sheet per page, or all on one sheet. Amounts become real numbers.
+- Both read scanned pages in English on the device. Choose "Skip OCR" to turn that off.
+- Both show a quick look of the result, with a note on what to check, before the download.
+- Homepage: both tools in the Convert column, 37 tools, new answer to "Can I convert PDF to Word or Excel?", search finds them by word, docx, excel, csv and bank statement.
+- Both tools are also in the drop-a-file pop-up and in "Continue with this PDF".
+- About, the no-limits page and the iLovePDF and Sejda comparison pages now say what is and is not converted. Sitemap has the two new pages.
 
-Not included: Arabic OCR.
+Improved after the first test (25 Dec):
+
+- Word: new choice "Easy to edit" or "Exact look" (every line at its own place, in text boxes).
+- Word: bold and fonts are found when the PDF hides the font names (Microsoft Print to PDF). Dotted and dashed lines are kept and count as table lines. Labels stay in their coloured boxes. Pictures stay in their table cells. Rows no longer grow.
+- Word: slanted watermarks are kept as a picture. Upright side notes stay at the side.
+- Word: logos, stamps, signatures and unread writing in scans are kept as pictures.
+- Arabic: Calibri documents from Word are read with the right letters. Mixed Arabic and English cells keep their order.
+- Excel: a list over several pages becomes one sheet, a total under a table is taken with it, +10 is a number, dates have a day-first or month-first choice, and sheets print one page wide.
+- Excel (25 Dec, second round): new "Pictures" choice, on as standard. A picture inside a table stands on its own cell and the row is made high enough. Logos get a row of their own above the table. A logo repeated on every page of a joined list appears once. CSV files cannot hold pictures.
+- Excel (second round): with "Everything on the page", title bars keep their colour, dates are wide enough, and the heading row of a long list prints on every page.
+- Word (second round): coloured bars and lines are placed so that Word and LibreOffice agree, and Arabic text in "Exact look" lines up on the right.
+
+Changed after the second test (25 Dec, afternoon). Where this differs from the lists above, this is right:
+
+- Excel: new standard choice "Same as PDF". The sheet takes over the columns, row heights, fonts, letter sizes, colours, borders and pictures of the page, and prints on the same paper. "Tables only" is there for clean rows. The choice "Everything on the page" is gone.
+- Excel: the date choice is gone. Dates keep the look they have in the PDF, and unclear dates such as 05/06/2026 stay as text.
+- Scans: short words, single numbers and lines that were missed are now read. Letter sizes, bold, fonts and coloured cells are kept. What cannot be read stays in its place as a picture, and the finish page says so. Nothing is written twice.
+- Word: "Exact look" with pictures is the standard choice.
+- Both tools: one slim card holds the file name with the QdotPDF file icon, the settings and the Convert button. Every setting is a small card with an icon, joined buttons and a tick on the chosen one. The line under it explains the choice you just made. On smaller screens the Convert button moves down into that line.
+- Every tool: an Exit button beside Reset and Start Over. It closes the file and opens the All tools list, and asks first when there is work to lose. Compare PDF and Text to PDF have it in the title line. Edit, Sign, Fill, Flatten and Create PDF keep the Exit button they had. Merge, Organize, Rotate, Delete, Extract and Add blank pages ask only after a real change.
+- Create PDF and Text to PDF: the word "null" no longer shows under the finish page.
+- Create PDF: the watermark and page numbers now show on the main page, not only in the small previews. Between two pages the number stands in the right margin, because the editor runs the pages together.
+- All tools: smaller top buttons (the size of Edit PDF) and the QdotPDF file icon beside the file name. In Compress, Protect, Unlock, Watermark, Page numbers and Metadata the file name and the buttons now share one row.
+- "Save your changes?": only "Save and Exit" is solid teal.
+- Homepage: the 8 big cards are now Edit, Merge, Compress, PDF to Word, PDF to Excel, Split, Sign and Create PDF. Organize PDF and Images to PDF stay in All tools.
+- Top menu: PDF to Word and PDF to Excel added. On smaller windows Excel drops out first, then Word.
+- Homepage: a small "New" badge in the corner of the PDF to Word and PDF to Excel cards (to be removed about a month after publishing).
+- Homepage and tools: on wide screens the light green ring behind the page no longer ends in a straight line. In Safari the ring on the tool pages is round again.
+- PDF to Word and PDF to Excel: a pale watermark picture behind the words is now see-through, so it no longer hides cells in Excel. Table lines and underlines on a watermark, and small pictures on it such as a signature, are no longer left out.
+- PDF to Excel: words beside a label (such as a payment term) no longer lose their first letters.
+- PDF to Word, Easy to edit: a letterhead or address strip that reaches into the page margins now stays in its place and is not cut off.
+- PDF to Excel, one sheet: every page of the PDF now prints on a page of its own, and the heading of a table is printed again only when that table really goes on over the page.
+- Finish page of both tools: all pages are shown and can be scrolled and made larger. "Continue with the original PDF" opens the PDF in another tool. The ring shows real progress, also inside one page, and does not play a second time (all tools). DOCX, XLSX and CSV stand in the middle of the orange band.
+- All tools with settings remember the last ones on this device: also Split, Protect (allowed actions, never the password), Page numbers, Watermark, Compress, Resize, Crop, Booklet, Pages per sheet, Compare, Redact quality and the preview sizes.
+
+Known limits: "Easy to edit" can still move things in complex designs. A few Arabic letters can be wrong in other fonts, and scanned Arabic and handwriting are kept as pictures, not as text. Not tested in Safari and Firefox.
+
+Not included: Word, Excel or PowerPoint to PDF, and PDF to PowerPoint.

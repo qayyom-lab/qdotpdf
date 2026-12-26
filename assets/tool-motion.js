@@ -8,7 +8,7 @@
     'merge-pdf':'merge','split-pdf':'split','organize-pdf':'organize','rotate-pdf':'rotate','extract-pdf-pages':'extract',
     'delete-pdf-pages':'delete','add-blank-page-to-pdf':'blank','compress-pdf':'compress','resize-pdf':'resize','crop-pdf':'crop',
     'ocr-pdf':'ocr','grayscale-pdf':'grayscale','multiple-pages-per-sheet':'perSheet','booklet-pdf':'booklet',
-    'pdf-to-jpg':'toJpg','pdf-to-png':'toPng','pdf-to-webp':'toWebp','pdf-to-text':'toText','images-to-pdf':'imgsTo',
+    'pdf-to-jpg':'toJpg','pdf-to-png':'toPng','pdf-to-webp':'toWebp','pdf-to-text':'toText','pdf-to-word':'toWord','pdf-to-excel':'toExcel','images-to-pdf':'imgsTo',
     'jpg-to-pdf':'jpgTo','png-to-pdf':'pngTo','webp-to-pdf':'webpTo','text-to-pdf':'textTo','edit-pdf':'edit','sign-pdf':'sign',
     'fill-pdf-forms':'forms','flatten-pdf':'flatten','add-page-numbers-to-pdf':'numbers','watermark-pdf':'watermark',
     'compare-pdf':'compare','protect-pdf':'protect','unlock-pdf':'unlock','redact-pdf':'redact','pdf-metadata':'meta'
@@ -48,6 +48,8 @@
     perSheet:()=>`<rect x="-20" y="-26" width="40" height="52" rx="2" fill="#fff" stroke="${T}" stroke-width="2"/>`+[[-8,-12,'ia',-34,-24,-20],[8,-12,'ia',34,-24,20],[-8,12,'ib',-34,24,20],[8,12,'ib',34,24,-20]].map(([x,y,a,dx,dy,r])=>g(K(a,`--dx:${dx}px;--dy:${dy}px;--r:${r}deg;--o:0`),`<rect x="${x-7}" y="${y-9}" width="14" height="18" rx="1.5" fill="${TI}" stroke="${T}" stroke-width="1.5"/>`+`<path d="M${x-4} ${y-4}h8M${x-4} ${y}h8M${x-4} ${y+4}h5" stroke="${T}" stroke-width="1.3"/>`)).join(''),
     booklet:()=>`<path d="M-22 -18h22v36h-22z" fill="#fff" stroke="${T}" stroke-width="2"/>`+lines(-11,0,22,36,3)+g(K('ob','--sx:-1','L'),`<path d="M0 -18h22v36h-22z" fill="${TI}" stroke="${T}" stroke-width="2"/>`+lines(11,0,22,36,3,T))+`<line x1="0" y1="-20" x2="0" y2="20" stroke="${O}" stroke-width="2.5"/>`,
     toJpg:()=>toImg('JPG'),toPng:()=>toImg('PNG'),toWebp:()=>toImg('WEBP'),
+    toWord:()=>g(K('ob','--dx:-21px;--s:.62'),pdf(0,0,36,46))+g(K('ic','--dx:-16px;--s:.3;--o:0'),page(18,0,30,38,lines(18,0,30,38,3,T)+badge(18,9,'DOC',.85))),
+    toExcel:()=>g(K('ob','--dx:-21px;--s:.62'),pdf(0,0,36,46))+g(K('ic','--dx:-16px;--s:.3;--o:0'),`<rect x="3" y="-18" width="31" height="30" rx="3" fill="#fff" stroke="${T}" stroke-width="2"/><path d="M3 -9h31M3 -2h31M3 5h31M13.5 -18v30M24 -18v30" stroke="${T}" stroke-width="1.5"/>`+badge(18.5,15,'XLS',.85)),
     toText:()=>g(K('ob','--dx:-21px;--s:.62'),pdf(0,0,36,46))+g(K('ic','--dx:-16px;--o:0'),`<text x="19" y="-6" font-size="17" font-weight="800" fill="${TD}" text-anchor="middle" font-family="system-ui,sans-serif">Aa</text><path d="M8 4h22M8 11h22M8 18h14" stroke="${T}" stroke-width="2.2" stroke-linecap="round"/>`+`<rect ${K('bl')} x="24" y="14" width="2" height="8" fill="${O}"/>`),
     imgsTo:()=>[[-24,-15,-14],[-26,2,6],[-22,19,-8]].map(([x,y,r])=>g(K('ob',`--dx:${-x}px;--dy:${-y}px;--s:.4;--o:0`),g(K('ia',`--dx:-18px;--r:${r}deg;--o:0`),img(x,y,20,15)))).join('')+g(K('ic','--s:0;--o:0'),pdf(4,0,40,52)),
     jpgTo:()=>fromImg('JPG'),pngTo:()=>fromImg('PNG'),webpTo:()=>fromImg('WEBP'),

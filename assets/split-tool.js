@@ -239,6 +239,8 @@ function editedSplit() {
   return state.mode !== 'cuts' || state.cuts.size > 0 || state.every !== 2
     || [...state.names.values()].some(name => name.trim());
 }
+// The Exit button (exit-button.js) asks before it leaves when there is work to lose.
+addEventListener('qdot-exit', event => { if (state.file && (state.cuts.size || [...state.names.values()].some(name => name.trim()))) event.preventDefault(); });
 function resetSplit() {
   if (busy || !state.file || !editedSplit()) return;
   if (!confirm('Reset the cuts, split method and output names? Your PDF will stay loaded.')) return;
@@ -292,14 +294,15 @@ async function load(file) {
     const wasComplete = document.body.classList.contains('qdot-job-complete');
     clearResult();
     if (renderDoc) renderDoc.destroy().catch(() => {});
-    Object.assign(state, { file, bytes, count: doc.getPageCount(), cuts: new Set(), names: new Map(), open: null, mode: 'cuts', every: 2 });
-    document.getElementById('sp-n').value = 2;
+    Object.assign(state, { file, bytes, count: doc.getPageCount(), cuts: new Set(), names: new Map(), open: null, ...lastSplit() });
+    if (state.every >= state.count) state.every = 1;
+    document.getElementById('sp-n').value = state.every;
     renderDoc = nextRenderDoc;
     ui.file.replaceChildren(h('span', { text: 'Selected: ' }), h('strong', { text: file.name }), h('span', { class: 'sp-dim', text: ' · ' + state.count + ' pages · ' + sizeText(bytes.length) }),
       h('label', { class: 'link-button sp-change-file' }, 'Change file', ui.changeInput));
     start.hidden = true; ui.work.hidden = false;
     document.body.classList.add('has-files');
-    say(''); buildGrid(); setMode('cuts');
+    say(''); buildGrid(); setMode(state.mode);
     if (wasComplete) window.scrollTo({ top: 0, behavior: 'instant' });
   } catch (error) { say(job.signal.aborted ? 'Open canceled. Your current PDF was not changed.' : error.message, job.signal.aborted ? undefined : 'error'); }
   finally { job.end(); busy = false; ui.work.inert = false; }
@@ -365,9 +368,15 @@ async function pump() {
   rendering = false;
 }
 
+// The split method used last time is ready for the next PDF (own cuts belong to one file only).
+const LAST = 'qdotpdf-last-split';
+function lastSplit() {
+  try { const { mode, every } = JSON.parse(localStorage.getItem(LAST) || '{}'); return { mode: MODES.includes(mode) ? mode : 'cuts', every: Number.isInteger(every) && every > 0 ? every : 2 }; } catch { return { mode: 'cuts', every: 2 }; }
+}
 function setMode(mode) {
   if (mode === 'cuts' && state.mode !== 'cuts' && !state.cuts.size) state.cuts = new Set();
   state.mode = mode;
+  try { localStorage.setItem(LAST, JSON.stringify({ mode, every: state.every })); } catch { /* storage blocked */ }
   closeCard();
   refresh();
 }

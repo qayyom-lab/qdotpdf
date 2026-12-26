@@ -1,8 +1,8 @@
 // Stage 1.47c: Text to PDF. Paste or open a .txt/.md file, light formatting above the box, Convert to PDF.
 // "Open in Create PDF" opens the same text in Create PDF (full editor). Both use doc-engine.js.
-import { createDocEditor, fileToHtml, icon, h } from './doc-editor.js?v=stage-1-52';
+import { createDocEditor, fileToHtml, icon, h } from './doc-editor.js?v=stage-1-53';
 import { makePdf, cleanHtml, textToHtml } from './doc-engine.js?v=stage-1-52';
-import { showDone, safeName } from './doc-finish.js?v=stage-1-52';
+import { showDone, safeName } from './doc-finish.js?v=stage-1-53';
 import { beginStageProgress, stageYield } from './stage-progress.js?v=141';
 
 const root = document.getElementById('finish');
@@ -28,6 +28,8 @@ const done = h('section', { id: 'finish-done', hidden: true });
 root.append(card, done);
 document.body.classList.add('t2p-ready');
 
+// The Exit button (exit-button.js) asks before it leaves when there is work to lose.
+addEventListener('qdot-exit', event => { if (!editor.isEmpty()) event.preventDefault(); });
 function markEmpty() { editor.paper.classList.toggle('doc-empty', editor.isEmpty()); }
 markEmpty();
 

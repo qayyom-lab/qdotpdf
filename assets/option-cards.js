@@ -670,7 +670,132 @@
     render();
   }
 
+  // ---------- PDF to Word and PDF to Excel: one slim card with the file, the settings and the button ----------
+  const line = inner => '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
+  const LINE = {
+    result: line('<rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="7" height="6" rx="1"/><path d="M14 15h7M14 19h7"/>'),
+    disk: line('<path d="M4 4h13l3 3v13H4z"/><path d="M8 4v5h7V4M7.5 20v-7h9v7"/>'),
+    pages: line('<path d="M6 3h8l5 5v13H6z"/><path d="M9 12h7M9 16h7"/>'),
+    sheets: line('<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 10h18M3 15h18M10 4v16"/>'),
+    pictures: line('<rect x="3" y="4" width="18" height="16" rx="1.5"/><circle cx="9" cy="9.5" r="1.5"/><path d="M4 18l5-5 4 3 3-3 5 5"/>'),
+    scans: line('<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M7 9h10M7 12h10M7 15h6"/>'),
+    info: line('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.1"/>')
+  };
+  function office(form) {
+    const word = kind === 'word', pictures = fieldOf('pictures'), scans = fieldOf('scans'), content = fieldOf(word ? 'look' : 'content'), format = fieldOf('format'), sheets = fieldOf('sheets'), range = fieldOf('range');
+    if (!pictures || !scans || !content || !range) return;
+    [content, pictures, scans, format, sheets].filter(Boolean).forEach(restore);
+    const tip = el('span', 'os-tip');
+    tip.setAttribute('aria-live', 'polite');
+    const say = text => { tip.textContent = text; };
+    const box = (title, icon) => {
+      const set = el('fieldset', 'os-set'), head = el('div', 'os-title');
+      set.setAttribute('aria-label', title);
+      head.innerHTML = LINE[icon]; head.append(title);
+      const row = el('div', 'os-row'); set.append(head, row);
+      return { set, row };
+    };
+    const segment = (row, name, text, pick) => {
+      const label = el('label', 'os-seg'), radio = el('input', 'oc-radio');
+      radio.type = 'radio'; radio.name = name;
+      radio.addEventListener('change', () => { if (radio.checked) pick(); });
+      label.append(radio, el('span', '', text)); row.append(label);
+      return radio;
+    };
+    /** options: [value, short name, what it does] */
+    const choice = (title, icon, control, options) => {
+      const { set, row } = box(title, icon), name = 'os-' + (++uid);
+      const list = options.map(([value, text, about]) => segment(row, name, text, () => { control.value = value; fire(control); save(control.id, value); say(about); }));
+      const sync = () => list.forEach((r, i) => { r.checked = control.value === options[i][0]; r.parentElement.classList.toggle('on', r.checked); });
+      watchValue(control, sync); sync();
+      return { set, about: () => options.find(o => o[0] === control.value)?.[2] || '', off: v => { set.classList.toggle('os-off', v); list.forEach(r => { r.disabled = v; }); } };
+    };
+    const main = word ? choice('Result', 'result', content, [
+      ['exact', 'Exact look', 'Exact look keeps every line where it is in the PDF, in text boxes. Good for forms and designs.'],
+      ['edit', 'Easy to edit', 'Easy to edit makes normal paragraphs and tables. Good for letters and reports you want to rewrite.']
+    ]) : choice('Result', 'result', content, [
+      ['same', 'Same as PDF', 'Same as PDF keeps the columns, fonts, colours, borders and pictures.'],
+      ['tables', 'Tables only', 'Tables only gives clean rows for sorting and sums. Other text on the page is left out.']
+    ]);
+    const saveAs = !word && choice('Save as', 'disk', format, [
+      ['xlsx', 'Excel .xlsx', 'An Excel file keeps colours, pictures and sheets.'],
+      ['csv', 'CSV .csv', 'A CSV file is one plain list of the tables: no colours, pictures or sheets.']
+    ]);
+    const sheet = !word && choice('Sheets', 'sheets', sheets, [
+      ['join', 'Join lists', 'A list that runs over several pages becomes one sheet.'],
+      ['pages', 'Per page', 'Every page gets a sheet of its own.'],
+      ['single', 'One sheet', 'All pages come together on one sheet.']
+    ]);
+    const picture = choice('Pictures', 'pictures', pictures, [
+      ['yes', 'Keep', 'Pictures and logos stay at their place.'],
+      ['no', 'Exclude', 'Only text and tables are taken, no pictures or logos.']
+    ]);
+    const scan = choice('OCR (Scanned)', 'scans', scans, [
+      ['read', 'Run OCR', 'Run OCR reads the English text in scanned pages on your device, 5 to 20 seconds a page.'],
+      ['skip', 'Skip OCR', 'Skip OCR leaves scanned pages unread. This is faster.']
+    ]);
+
+    const pages = box('Pages', 'pages'), pageName = 'os-' + (++uid);
+    let choosing = false;
+    const typed = el('input', 'os-pages'); typed.type = 'text'; typed.placeholder = 'e.g. 1-3, 5'; typed.setAttribute('aria-label', 'Pages to convert, for example 1-3, 5, 8-10');
+    const allR = segment(pages.row, pageName, 'All', () => { choosing = false; typed.value = ''; setField(range, ''); say('Every page is converted.'); });
+    const someR = segment(pages.row, pageName, 'Select…', () => { choosing = true; showPages(); say('Type the pages, or tick them below.'); typed.focus(); });
+    pages.set.append(typed);
+    typed.addEventListener('input', () => { choosing = true; range.value = typed.value; fire(range); });
+    const showPages = () => {
+      const v = String(range.value || '').trim(), some = choosing || v !== '';
+      allR.checked = !some; someR.checked = some; typed.hidden = !some;
+      allR.parentElement.classList.toggle('on', !some); someR.parentElement.classList.toggle('on', some);
+      if (document.activeElement !== typed) typed.value = v === 'none' ? '' : v;
+    };
+    watchValue(range, showPages); showPages();
+
+    const layout = el('div', 'os-layout' + (word ? '' : ' os-excel')), sets = el('div', 'os-sets'), foot = el('div', 'os-foot'), out = el('span', 'os-out'), type = el('b');
+    sets.append(...[main, saveAs, pages, sheet, picture, scan].filter(Boolean).map(s => s.set));
+    out.append('Output ', type);
+    foot.innerHTML = LINE.info; foot.append(tip, out);
+    layout.append(sets, form.querySelector(':scope > .bar'), foot);
+    form.querySelectorAll(':scope > .frow, :scope > .fnote').forEach(n => { n.hidden = true; n.classList.add('oc-old'); });
+    form.prepend(layout); form.classList.add('oc-form', 'os-form');
+    say(main.about());
+    const fit = () => { // a CSV file is one plain list of tables
+      const csv = format?.value === 'csv';
+      if (!word) for (const s of [main, sheet, picture]) s.off(csv);
+      const want = word ? '.docx' : csv ? '.csv' : '.xlsx';
+      if (type.textContent !== want) type.textContent = want;
+    };
+    if (format) watchValue(format, fit);
+    fit();
+
+    // The file line on top: name, size and pages. The page rebuilds this line for every new file.
+    const bar = document.querySelector('.conversion-toolbar') || document.querySelector('#finish > .finish-file'), grid = document.querySelector('.conversion-grid');
+    if (!bar) return;
+    const card = el('div', 'os-file'), tile = el('span', 'os-tile'), names = el('span', 'os-names'), name = el('b'), facts = el('small');
+    tile.innerHTML = '<img src="assets/brand/qdotpdf-file-pdf.png" alt="" width="39" height="46">'; // the file icon of the finish page
+    names.append(name, facts); card.append(tile, names);
+    const showFile = () => {
+      const meta = bar.querySelector('.conversion-meta');
+      if (!meta) return;
+      if (!card.isConnected) { meta.before(card); meta.classList.add('os-meta'); choosing = false; showPages(); say(main.about()); }
+      const text = meta.textContent, at = text.lastIndexOf(' · '), n = grid?.querySelectorAll(':scope > article').length;
+      const title = at > 0 ? text.slice(0, at) : text, more = [at > 0 ? text.slice(at + 3) : '', n ? pagesText(n) : ''].filter(Boolean).join(' · ');
+      if (name.textContent !== title) name.textContent = title;
+      if (facts.textContent !== more) facts.textContent = more;
+      const all = n > 1 ? 'All (1-' + n + ')' : 'All', label = allR.nextElementSibling;
+      if (label.textContent !== all) label.textContent = all;
+    };
+    new MutationObserver(showFile).observe(bar, { childList: true, characterData: true, subtree: true });
+    if (grid) new MutationObserver(showFile).observe(grid, { childList: true });
+    bar.addEventListener('click', e => { if (e.target.closest('[data-job-reset]')) { choosing = false; showPages(); say(main.about()); } });
+    showFile();
+  }
+
   function start() {
+    if (kind === 'word' || kind === 'excel') {
+      const form = document.querySelector('#finish form.finish-form');
+      if (!form || !fieldOf('scans') || !form.querySelector(':scope > .bar')) return false;
+      office(form); return true;
+    }
     if (kind === 'images') {
       const form = document.querySelector('#finish form.finish-form');
       if (!form || !document.getElementById('f-size')) return false;

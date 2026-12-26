@@ -148,3 +148,12 @@ body:has(.dz-hold:not([hidden])) .go-top{bottom:var(--go-top-lift,96px)}
 .dz-form-text small{font-size:12px;color:#b35c00;font-weight:600}
 [data-theme='dark'] .dz-tool.dz-form{background:#3a2c12;border-color:#F08A1C}
 [data-theme='dark'] .dz-form-text small{color:#ffc27a}
+
+/* Stage 1.53: on wide screens the rings run on past the text column instead of ending in a straight line */
+html,body.home{overflow-x:clip} /* both: the window takes the rule of html, so body really cuts here and nothing can scroll sideways */
+body.home .home-main{overflow-x:visible;overflow-y:clip}
+
+/* "New" badge on PDF to Word and PDF to Excel. To remove it about a month after 1.53 goes live: delete the two
+   <span class="new-badge">New</span> in index.html (and this rule). */
+.popular-tools .tool-card.feature:has(.new-badge){position:relative}
+.new-badge{position:absolute;top:6px;right:6px;padding:4px 6px;border-radius:99px;background:#ffc83d;color:#3a2700;font-size:10.5px;font-weight:800;line-height:1;letter-spacing:.01em}

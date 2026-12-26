@@ -30,6 +30,8 @@ let controls = [], removeXmp, saveButton;
 const changes = () => controls.map(({ row, control, initial }) => [row.key, control.value, initial]).filter(([,v,i]) => v !== i).map(([k,v]) => [k,v]);
 const signature = () => JSON.stringify([changes(), !!removeXmp?.checked]);
 const pending = () => !!(output && !output.downloaded) || !!(source && signature() !== (output?.signature ?? '[[],false]'));
+// The Exit button (exit-button.js) asks before it leaves when there is work to lose.
+addEventListener('qdot-exit', event => { if (pending()) event.preventDefault(); });
 
 function close(which) {
   if (!which) return;

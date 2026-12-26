@@ -40,12 +40,13 @@
       ['grayscale-pdf.html', 'Grayscale PDF'], ['multiple-pages-per-sheet.html', 'Pages per sheet'], ['booklet-pdf.html', 'Booklet PDF']]],
     ['Edit & sign', [['edit-pdf.html', 'Edit PDF'], ['sign-pdf.html', 'Sign PDF'], ['fill-pdf-forms.html', 'Fill PDF forms'], ['flatten-pdf.html', 'Flatten PDF'],
       ['add-page-numbers-to-pdf.html', 'Add page numbers'], ['watermark-pdf.html', 'Watermark PDF']]],
-    ['Convert', [['pdf-to-jpg.html', 'PDF to JPG'], ['pdf-to-png.html', 'PDF to PNG'], ['pdf-to-webp.html', 'PDF to WebP'], ['pdf-to-text.html', 'PDF to text']]],
+    ['Convert', [['pdf-to-word.html', 'PDF to Word'], ['pdf-to-excel.html', 'PDF to Excel'], ['pdf-to-jpg.html', 'PDF to JPG'], ['pdf-to-png.html', 'PDF to PNG'], ['pdf-to-webp.html', 'PDF to WebP'], ['pdf-to-text.html', 'PDF to text']]],
     ['Security', [['protect-pdf.html', 'Protect PDF'], ['unlock-pdf.html', 'Unlock PDF'], ['redact-pdf.html', 'Redact PDF'], ['pdf-metadata.html', 'PDF metadata']]]
   ];
-  const handoff = async (target, link) => {
-    const blob = await (await fetch(link.href)).blob();
-    const file = new File([blob], link.getAttribute('download') || 'document.pdf', { type: 'application/pdf' });
+  // Word and Excel results go on with the PDF they were made from (`source`), because the PDF tools open PDFs only.
+  const handoff = async (target, link, source) => {
+    const blob = source || await (await fetch(link.href)).blob();
+    const file = new File([blob], source?.name || link.getAttribute('download') || 'document.pdf', { type: 'application/pdf' });
     // Stage 1.52: stored as plain bytes, because Safari's Private Browsing can't store File objects.
     const bytes = await file.arrayBuffer();
     await new Promise((resolve, reject) => {
@@ -146,12 +147,12 @@
           const link = v.dl.querySelector('a[download]');
           if (!link) return;
           b.disabled = true;
-          handoff(href, link).catch(() => { b.disabled = false; location.assign(href); });
+          handoff(href, link, v.done.qdotSource).catch(() => { b.disabled = false; location.assign(href); });
         });
         v.menu.append(b);
       }
     }
-    v.menu.append(make('p', '', 'Your PDF opens in the tool you pick. No new upload.'));
+    v.menu.append(v.menuNote = make('p', '', 'Your PDF opens in the tool you pick. No new upload.'));
   };
 
   // Move each piece of the tool's own finish screen into its place. Runs again whenever the tool redraws it.
@@ -188,7 +189,7 @@
         continue;
       }
       if (n.tagName === 'BUTTON') { placeButton(v, n); continue; }
-      if (n.id === 'result-preview' || n.matches('.sp-results, .merge-result-strip, .preview-strip, .finish-preview-strip, .finish-preview-info, .preview-info, .qdot-result-zoom, .finish-size')) { v.preview.append(n); continue; }
+      if (n.id === 'result-preview' || n.matches('.sp-results, .merge-result-strip, .preview-strip, .finish-preview-strip, .finish-preview-info, .preview-info, .qdot-result-zoom, .finish-size, .office-look')) { v.preview.append(n); continue; }
       if (c.contains('next-tools')) { n.classList.add('f141-gone'); continue; }
       v.extras.append(n); // anything else stays visible, under the pages
     }
@@ -231,16 +232,21 @@
     const e = exts[0];
     if (e === 'pdf') return ['Done.', 'Your PDF is ready'];
     if (e === 'txt') return ['Done.', 'Your text file is ready'];
+    if (e === 'docx') return ['Done.', 'Your Word document is ready'];
+    if (e === 'xlsx') return ['Done.', 'Your Excel file is ready'];
+    if (e === 'csv') return ['Done.', 'Your CSV file is ready'];
     if (isImg(e)) return ['Done.', 'Your image is ready'];
     if (e === 'zip') return ['Done.', imagePage ? 'Your images are ready' : 'Your files are ready'];
     return null;
   };
 
   const fact = (label, value, cls) => '<div class="f141-fact ' + (cls || '') + '"><small>' + esc(label) + '</small><b>' + esc(value) + '</b></div>';
+  let shownBusy = -1e9; // when the big progress ring was last on screen
   const playIcon = (v, label) => {
     const show = () => { if (!v.done.hidden) v.icon.innerHTML = iconHtml(v.label || label); };
     v.icon.classList.remove('f141-play');
     if (reduce()) { show(); return; }
+    if (performance.now() - shownBusy < 2500) { v.icon.innerHTML = iconHtml(v.label || label); void v.icon.offsetWidth; v.icon.classList.add('f141-play'); return; } // the ring has already turned: do not play it a second time
     v.icon.innerHTML = ring(0);
     void v.icon.offsetWidth;
     v.icon.classList.add('f141-play');
@@ -316,8 +322,9 @@
     const known = links.length > 0 && links.every((a) => sizes.get(a.getAttribute('href')));
     const txt = links.length === 1 && exts[0] === 'txt' ? texts.get(links[0].getAttribute('href')) : null;
     const words = txt != null ? (txt.match(/\S+/g) || []).length : null;
-    const countLabel = exts[0] === 'txt' && links.length === 1 ? 'Words' : isPdf ? 'Pages' : (exts.length && exts.every(isImg)) || imagePage ? 'Images' : 'Files';
-    const count = isPdf ? (pagesFromInfo || figures || counted || (sizes.get(links[0]?.getAttribute('href')) ? '—' : '…')) : countLabel === 'Images' ? (figures || links.length || '…') : countLabel === 'Words' ? (words == null ? '…' : words.toLocaleString('en')) : links.length;
+    const look = v.preview.querySelector('.office-look'), [ownLabel, ownCount] = (v.preview.querySelector('.office-notes')?.dataset.count || '').split('|');
+    const countLabel = ownLabel ? ownLabel : exts[0] === 'txt' && links.length === 1 ? 'Words' : isPdf ? 'Pages' : (exts.length && exts.every(isImg)) || imagePage ? 'Images' : 'Files';
+    const count = ownLabel ? ownCount : isPdf ? (pagesFromInfo || figures || counted || (sizes.get(links[0]?.getAttribute('href')) ? '—' : '…')) : countLabel === 'Images' ? (figures || links.length || '…') : countLabel === 'Words' ? (words == null ? '…' : words.toLocaleString('en')) : links.length;
     const saved = ((v.preview.querySelector('.finish-size')?.textContent || '').match(/([\d.]+)\s*%\s*smaller/i) || [])[1];
     const files = document.body.dataset.mode === 'merge' ? ((($('document-count')?.textContent || '').match(/(\d+)\s+files?/) || [])[1]) : null;
     const fourth = saved ? fact('Saved', Math.round(Number(saved)) + '%', 'extra')
@@ -331,7 +338,7 @@
     const list = v.preview.querySelector('.sp-results');
     const strip = list || v.preview.querySelector('.merge-result-strip, .preview-strip, .finish-preview-strip');
     const n = list && parts > 1 ? parts : isPdf ? (pagesFromInfo || figures) : figures;
-    const what = list && parts > 1 ? 'PDF' : isPdf ? 'page' : 'preview';
+    const what = list && parts > 1 ? 'PDF' : isPdf || strip?.classList.contains('office-strip') ? 'page' : 'preview';
     const gh = strip ? (String(n) === '1' ? '<b>1 ' + what + '</b> · check it before you download' : n ? '<b>All ' + n + ' ' + what + 's</b> · scroll to check every one' : '<b>Your result</b>') : '';
     if (v.gridText.dataset.v !== gh) { v.gridText.dataset.v = gh; v.gridText.innerHTML = gh; }
     if (strip && strip.getAttribute('aria-label') !== 'Preview of the result. Scroll to check every page.') strip.setAttribute('aria-label', 'Preview of the result. Scroll to check every page.');
@@ -344,14 +351,21 @@
       v.preview.append(box);
       v.gridText.innerHTML = '<b>Text preview</b> · the start of your file';
     }
-    if (!strip && txt == null && links.length && !v.preview.querySelector('.f141-nopreview')) {
+    if (look) v.gridText.innerHTML = '<b>Your tables</b> · scroll to check them';
+    if (!strip && !look && txt == null && links.length && !v.preview.querySelector('.f141-nopreview')) {
       v.preview.append(make('div', 'f141-nopreview', '<b>Ready to download</b><span>This tool does not draw a preview here. Open the downloaded copy to check every page before you share it.</span>'));
     }
-    if (strip || txt != null) v.preview.querySelector('.f141-nopreview')?.remove();
-    const hasTxt = !!v.preview.querySelector('.f141-txt, .f141-nopreview');
+    if (strip || look || txt != null) v.preview.querySelector('.f141-nopreview')?.remove();
+    const hasTxt = !!v.preview.querySelector('.f141-txt, .f141-nopreview, .office-look');
     setHidden(v.gridHead, !strip && !hasTxt);
     setHidden(v.zoom, !strip || !!list);
-    setHidden(v.cont, !isPdf);
+    const source = !isPdf && v.done.qdotSource;
+    if (v.fromSource !== !!source) {
+      v.fromSource = !!source;
+      v.cbtn.firstChild.textContent = source ? 'Continue with the original PDF ' : 'Continue with this PDF ';
+      v.menuNote.textContent = source ? 'Your original PDF opens in the tool you pick, for example to edit it. No new upload.' : 'Your PDF opens in the tool you pick. No new upload.';
+    }
+    setHidden(v.cont, !isPdf && !source);
     v.right.classList.toggle('f141-nogrid', !strip && !hasTxt);
     setHidden(v.row, !v.row.children.length);
     headerShare(v);
@@ -425,7 +439,7 @@
     const panel = document.querySelector('.stage-progress');
     const title = panel?.querySelector('.stage-progress-head strong')?.textContent || '';
     const on = !!panel && !panel.hidden && done.hidden && /processing/i.test(title) && performance.now() - armedAt < 600000;
-    if (!on) { endBusy(); return; }
+    if (!on) { if (busy && !busy.hidden) shownBusy = performance.now(); endBusy(); return; }
     const view = busyView(done);
     const bar = panel.querySelector('progress');
     const max = bar && bar.hasAttribute('value') ? Number(bar.max) : 0;
@@ -433,7 +447,7 @@
     const frac = max ? Math.min(1, val / max) : 0;
     const pct = max ? Math.round(frac * 100) + '%' : '…';
     const msg = panel.querySelector('[role=status]')?.textContent || 'Working…';
-    const prog = !max ? msg : val >= max ? 'Saving…' : /\bfile\b/i.test(msg) && !/page/i.test(msg) ? msg : 'Page ' + Math.max(1, val) + ' of ' + max;
+    const prog = !max ? msg : val >= max ? 'Saving…' : /\bfile\b/i.test(msg) && !/page/i.test(msg) ? msg : 'Page ' + (Number.isInteger(val) ? Math.max(1, val) : Math.floor(val) + 1) + ' of ' + max;
     const iconBox = view.querySelector('.f141-icon');
     const svg = iconBox.querySelector('svg');
     if (!svg) iconBox.innerHTML = ring(frac, pct, 'done');

@@ -106,6 +106,8 @@ function showOpening() {
   drop.hidden = guide.hidden = false;
   document.body.classList.remove('has-files');
 }
+// The Exit button (exit-button.js) asks before it leaves when there is work to lose.
+addEventListener('qdot-exit', event => { if (active || (output && !output.downloaded)) event.preventDefault(); });
 function startOver() {
   if (loading || active) return;
   if (output && !output.downloaded && !confirm('Start over and discard the undownloaded PDF?')) return;

@@ -4,7 +4,7 @@ import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-51b
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fontNameFor } from './font-catalog.js?v=stage-1-51b';
 import { hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
 import { sendToSplit } from './split-handoff.js?v=stage-1-52';
-import { moreTools, sendToTool } from './continue-handoff.js?v=stage-1-52';
+import { moreTools, sendToTool } from './continue-handoff.js?v=stage-1-53';
 import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-49';
 import { createRulers } from './edit-rulers.js?v=stage-1-47b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
@@ -4950,7 +4950,7 @@ async function startOverJob() {
     $('overflow').open = false;
     $('pick').value = '';
     sourceCount = 0;
-    persisted = 0; revision = saved = ++nextRevision; clearSession();
+    persisted = 0; restored = false; revision = saved = ++nextRevision; clearSession();
     $('work').previousElementSibling?.matches('.restore-banner') && $('work').previousElementSibling.remove();
     setMode(initialMode);
     listView = false;
@@ -5077,6 +5077,8 @@ const discard = button('Exit Without Saving', () => { exitDialog.close(); leave(
 const stay = button('Stay', () => exitDialog.close());
 const exitMessage = document.createElement('p');
 exitMessage.setAttribute('role', 'status');
+// Only the safe choice stands out.
+saveExit.className = 'btn btn-primary'; discard.className = stay.className = 'btn btn-secondary';
 choices.append(saveExit, discard, stay);
 exitDialog.append(title, choices, exitMessage);
 document.body.append(exitDialog);
@@ -5085,9 +5087,25 @@ function leave() {
   clearSession();
   exit();
 }
+// Merge, Organize, Rotate...: the files were only opened. Every file and page is there, in its place, not turned and without
+// marks, so there is nothing to save. Edit PDF and Sign PDF, and work that was restored, always go by dirty().
+function onlyOpened() {
+  if (mode === 'workspace' || restored || formRevision !== formSaved || (results.length && !mergeOutputDownloaded)
+    || new Set(pages.map(page => page.source)).size !== sourceCount) return false;
+  for (let i = 0; i < pages.length;) {
+    const { source } = pages[i];
+    if (!source) return false;
+    for (let index = 0; index < source.doc.getPageCount(); index++, i++) {
+      const page = pages[i];
+      if (page?.source !== source || page.index !== index || page.marks.length || (i && page.id < pages[i - 1].id)
+        || page.rotation !== source.doc.getPage(index).getRotation().angle) return false;
+    }
+  }
+  return pages.length > 0;
+}
 function askExit(callback) {
   exit = callback;
-  if (!dirty()) { leave(); return; }
+  if (!dirty() || onlyOpened()) { leave(); return; }
   saveExit.disabled = !pages.length;
   exitMessage.textContent = pages.length ? '' : 'There are no pages to save. Stay to undo or add pages.';
   if (!exitDialog.open) exitDialog.showModal();
@@ -5111,7 +5129,7 @@ window.addEventListener('beforeunload', event => {
 });
 
 // ---- Restore unsaved work after an accidental close -------------------------------------------------------
-let persisted = 0;
+let persisted = 0, restored = false;
 // Stage 1.40: unsaved work belongs to the tool page that made it. It is offered only there, and a restore
 // never switches this page into another tool (that showed the old built-in editor layout).
 const thisPage = location.pathname.split('/').pop() || '';
@@ -5164,7 +5182,7 @@ async function restoreSession() {
   selection = new Set();
   past = []; future = [];
   revision = ++nextRevision;
-  saved = 0;
+  saved = 0; restored = true;
   startingPages = undefined;
   rememberStart();
   if (!guard) { history.pushState(null, ''); guard = true; }
