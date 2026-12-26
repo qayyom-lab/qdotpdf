@@ -62,3 +62,5 @@ body .tb-bar.tb-bar .sp-job-controls{flex-basis:100%}
 .tb-bar.tb-bar :is(button,.sp-change-file){min-height:40px}
 .tb-bar.tb-bar .job-reset-group:not([hidden]){margin-inline-start:0;padding-left:0;border-left:0}
 }
+/* The small up and down arrows of a number box always show, not only under the mouse. */
+input[type=number]::-webkit-inner-spin-button{opacity:1}

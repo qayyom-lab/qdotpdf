@@ -8,6 +8,7 @@ Not live. To test: double-click Start-QdotPDF.cmd in this folder.
 - Margins can be typed: top, bottom, left and right, in mm or inches.
 - Outside part: "Hide, keep text" (new, the normal choice) keeps the text sharp and selectable and the file small. "Remove for good" works as before: the pages become pictures.
 - The part outside the crop box is shown darker.
+- All tools: number boxes show their small up and down arrows all the time, as the font size box does. In Crop one press is 1 mm or 0.05 inch.
 
 # QdotPDF Stage 1.54 (26 Dec 2026): Watermark, Page numbers, Crop, Resize and OCR
 

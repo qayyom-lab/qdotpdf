@@ -347,6 +347,7 @@ function showSides() {
   if (!cropPage) return;
   const rect = currentCrop(), { points, digits } = cropUnits();
   const cut = { Top: rect.y * cropPage.height, Bottom: (1 - rect.y - rect.h) * cropPage.height, Left: rect.x * cropPage.width, Right: (1 - rect.x - rect.w) * cropPage.width };
+  for (const input of cropSides) input.step = digits ? 0.05 : 1; // one press of an arrow
   for (const input of cropSides) if (input !== document.activeElement) input.value = String(Number(Math.max(0, cut[input.dataset.side] / points).toFixed(digits)));
 }
 function typeSide(input) {
@@ -508,6 +509,7 @@ function setupCropInteraction() {
     else state.sharedCrop = { ...(state.cropRects[state.currentPage - 1] || fullCrop()) };
     drawCropSelection(); void updateCropReadout(); sayCrop(); showCheck();
   });
+  options.noValidate = true; // a typed margin need not fit the step of the arrows
   fields.cropUnit.addEventListener('change', () => void updateCropReadout());
   autoCrop.onclick = () => void setAutoCrop();
   togetherBox.onchange = () => { if (togetherBox.checked && sourcePdf) void lookAtAll(); showCheck(); };
