@@ -1,3 +1,13 @@
+# QdotPDF Stage 1.54 test copy: Watermark speed (26 Dec 2026)
+
+Not live. To test: double-click Start-QdotPDF.cmd in this folder.
+
+- Watermark and Add page numbers: a changed setting shows at once. The page itself is drawn only once, so it no longer refreshes on every small change. Dragging is smooth.
+- Watermark: a picture can now be dragged and turned on the page, as text could already. The preview leaves out pages that are not chosen.
+- Watermark: a phone photo used as a watermark is no longer saved on its side.
+- Both tools: on cropped PDFs the watermark and numbers are placed on the visible part of the page.
+- Resize PDF: the preview rebuilds only the page on show, not the whole document.
+
 # QdotPDF Stage 1.53a (26 Dec 2026)
 
 To test: double-click Start-QdotPDF.cmd in this folder.

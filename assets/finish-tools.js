@@ -6,7 +6,7 @@ import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { icon } from './icons.js?v=stage-1-48';
 import { FONT_FAMILIES, fontNameFor, embedPdfFont, previewFontFamily } from './font-catalog.js?v=stage-1-51b';
-import { drawPiece, layoutLine } from './text-layout.js?v=stage-1-51b';
+import { drawPiece, hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
 import { protectDocument, unlockDocument, isEncrypted, PERMISSIONS } from './pdf-crypto.js';
 
 const vendor = new URL('./vendor/', import.meta.url);
@@ -56,6 +56,79 @@ const row = (...items) => h('div', { class: 'frow' }, items);
 
 const FONTS = FONT_FAMILIES.map(font => [font, font]);
 
+// ----- used by both the saved PDF and the live preview, so the two always agree -----
+const numberSettings = () => ({ size: Number(fields.size.value) || 11, margin: Number(fields.margin.value) || 28, start: Number(fields.start.value) || 1 });
+const numberLabel = (number, total) => ({ n: String(number), pn: 'Page ' + number, of: number + ' / ' + total, pof: 'Page ' + number + ' of ' + total })[fields.format.value];
+function numberedPages(count) {
+  const wanted = parseRange(fields.range.value, count);
+  if (fields.skipFirst.checked) wanted.delete(1);
+  if (!wanted.size) throw Error('No pages to number.');
+  return wanted;
+}
+/** Where a text starts on a w by h page: distance from the left, and height of its baseline above the bottom. */
+const textSpot = (w, h, width, size, margin, position) => [
+  position[1] === 'l' ? margin : position[1] === 'r' ? w - margin - width : (w - width) / 2,
+  position[0] === 'b' ? margin : h - margin - size * 0.72
+];
+const watermarkSettings = () => ({
+  image: fields.type.value === 'image', tile: fields.where.value === 'tile', angle: Number(fields.angle.value) || 0,
+  opacity: Math.min(1, Math.max(0.05, Number(fields.opacity.value) / 100 || 0.25)),
+  size: Number(fields.size.value) || 64, share: (Number(fields.imageWidth.value) || 50) / 100
+});
+/** Centre of every copy of a watermark on a w by h page, measured from the bottom left corner. */
+function watermarkSpots(w, h, width, height, tile) {
+  if (!tile) {
+    const place = field => Math.max(0.03, Math.min(0.97, Number(field.value) || 0.5));
+    return [[w * place(fields.wmX), h * (1 - place(fields.wmY))]];
+  }
+  const spots = [], stepX = Math.max(width, height) * 1.6, stepY = Math.max(width, height) * 1.1;
+  for (let cy = stepY / 2; cy < h + stepY; cy += stepY) for (let cx = stepX / 2 + ((Math.round(cy / stepY) % 2) * stepX) / 2; cx < w + stepX; cx += stepX) if (cx < w + width / 2) spots.push([cx, cy]);
+  return spots;
+}
+/** How a phone photo is turned (1 = upright): the number is in the EXIF part of the JPEG. */
+function photoTurn(bytes) {
+  const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  try {
+    for (let at = 2; data.getUint8(at) === 0xFF && data.getUint8(at + 1) !== 0xDA; at += 2 + data.getUint16(at + 2)) {
+      if (data.getUint16(at) !== 0xFFE1 || data.getUint32(at + 4) !== 0x45786966) continue;
+      const tiff = at + 10, little = data.getUint16(tiff) === 0x4949, dir = tiff + data.getUint32(tiff + 4, little);
+      for (let i = 0; i < data.getUint16(dir, little); i++) if (data.getUint16(dir + 2 + i * 12, little) === 0x0112) return data.getUint16(dir + 10 + i * 12, little);
+    }
+  } catch { /* cut short or damaged: treat it as upright */ }
+  return 1;
+}
+let pictureFile, pictureReady;
+/** The chosen picture, for the PDF (bytes) and for the screen (shown). It is read once per file. */
+function watermarkPicture() {
+  const file = fields.image.files[0];
+  if (!file) return Promise.reject(Error('Choose a picture for the watermark.'));
+  if (file === pictureFile) return pictureReady;
+  pictureFile = file;
+  return pictureReady = (async () => {
+    let bytes = new Uint8Array(await file.arrayBuffer());
+    const png = /png/i.test(file.type), shown = new Image(), url = URL.createObjectURL(file);
+    try { shown.src = url; await shown.decode(); } catch { throw Error('This picture could not be read. Choose a PNG or JPG file.'); } finally { URL.revokeObjectURL(url); }
+    if (!png && photoTurn(bytes) > 1) { // a PDF ignores the turn of a phone photo, so it is made upright first
+      const canvas = h('canvas', { width: shown.naturalWidth, height: shown.naturalHeight });
+      canvas.getContext('2d').drawImage(shown, 0, 0);
+      bytes = new Uint8Array(await (await new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.95))).arrayBuffer());
+    }
+    return { png, bytes, shown };
+  })();
+}
+/** Sets the screen font for a preview. Returns a promise when that font is still loading. */
+const fontsAsked = new Set();
+function screenFont(ctx, text, size, family, weight) {
+  ctx.font = weight + ' ' + size + 'px ' + previewFontFamily(family);
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  ctx.direction = isRtlLine(text) ? 'rtl' : 'ltr';
+  if ('fontKerning' in ctx) ctx.fontKerning = hasRtl(text) ? 'auto' : 'none';
+  const key = weight + family + (hasRtl(text) ? 'a' : '');
+  if (fontsAsked.has(key) || !document.fonts?.load) return null;
+  fontsAsked.add(key);
+  return document.fonts.load(weight + ' 20px ' + previewFontFamily(family), text).catch(() => {});
+}
+
 const config = {
   numbers: {
     action: 'Add page numbers', ready: 'Page numbers added', livePreview: true,
@@ -72,11 +145,9 @@ const config = {
     async run(PDFLib, bytes, setStatus, job) {
       const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false, ...(job ? { parseSpeed: PDFLib.ParseSpeeds.Fast } : {}) });
       const count = doc.getPageCount();
-      const wanted = parseRange(fields.range.value, count);
-      if (fields.skipFirst.checked) wanted.delete(1);
-      if (!wanted.size) throw Error('No pages to number.');
+      const wanted = numberedPages(count);
       const font = await embedPdfFont(doc, fontNameFor(fields.font.value, 'regular'));
-      const size = Number(fields.size.value) || 11, margin = Number(fields.margin.value) || 28, start = Number(fields.start.value) || 1;
+      const { size, margin, start } = numberSettings();
       const [r, g, b] = hexRgb(fields.color.value);
       const total = start + count - 1;
       const pages = doc.getPages();
@@ -89,12 +160,22 @@ const config = {
           checkStageCancel(job);
         }
         const number = start + index;
-        const label = { n: String(number), pn: 'Page ' + number, of: number + ' / ' + total, pof: 'Page ' + number + ' of ' + total }[fields.format.value];
-        placeText(PDFLib, page, label, font, size, margin, fields.position.value, { color: PDFLib.rgb(r, g, b) });
+        placeText(PDFLib, page, numberLabel(number, total), font, size, margin, fields.position.value, { color: PDFLib.rgb(r, g, b) });
       }
       checkStageCancel(job);
       job?.set('Writing the PDF file…');
       return doc.save();
+    },
+    // Draws the number of one page on the screen; ctx measures in points from the top left corner of the page.
+    paint(ctx, { w, h: ph, number, count, again }) {
+      if (!numberedPages(count).has(number)) return { note: 'Page ' + number + ' gets no number with these settings.' };
+      const { size, margin, start } = numberSettings();
+      const label = numberLabel(start + number - 1, start + count - 1);
+      screenFont(ctx, label, size, fields.font.value, 400)?.then(again);
+      const [x, y] = textSpot(w, ph, ctx.measureText(label).width, size, margin, fields.position.value);
+      ctx.fillStyle = fields.color.value;
+      ctx.fillText(label, x, ph - y);
+      return {};
     }
   },
   watermark: {
@@ -119,15 +200,11 @@ const config = {
     async run(PDFLib, bytes, setStatus, job) {
       const doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false, ...(job ? { parseSpeed: PDFLib.ParseSpeeds.Fast } : {}) });
       const wanted = parseRange(fields.range.value, doc.getPageCount());
-      const opacity = Math.min(1, Math.max(0.05, Number(fields.opacity.value) / 100 || 0.25));
-      const angle = Number(fields.angle.value) || 0;
-      const useImage = fields.type.value === 'image';
+      const { image: useImage, tile, angle, opacity, size, share } = watermarkSettings();
       let words, image;
       if (useImage) {
-        const file = fields.image.files[0];
-        if (!file) throw Error('Choose a picture for the watermark.');
-        const data = new Uint8Array(await file.arrayBuffer());
-        image = /png/i.test(file.type) ? await doc.embedPng(data) : await doc.embedJpg(data);
+        const picture = await watermarkPicture();
+        image = picture.png ? await doc.embedPng(picture.bytes) : await doc.embedJpg(picture.bytes);
       } else {
         if (!fields.text.value.trim()) throw Error('Type the watermark text.');
         // Stage 1.51: Arabic is written in its own order and font; a missing character uses the wider fallback font.
@@ -144,17 +221,16 @@ const config = {
           await stageYield();
           checkStageCancel(job);
         }
-        const { w, h: ph, toRaw, rotation } = visibleBox(PDFLib, page);
+        const { w, h: ph, toRaw } = visibleBox(PDFLib, page);
         let width, height, draw;
         if (useImage) {
-          width = w * (Number(fields.imageWidth.value) || 50) / 100; height = width * image.height / image.width;
+          width = w * share; height = width * image.height / image.width;
           draw = (cx, cy) => {
             const { x, y, turn } = toRaw(cx, cy);
             const total = angle + turn, rad = total * Math.PI / 180;
             page.drawImage(image, { x: x - (width / 2) * Math.cos(rad) + (height / 2) * Math.sin(rad), y: y - (width / 2) * Math.sin(rad) - (height / 2) * Math.cos(rad), width, height, rotate: PDFLib.degrees(total), opacity });
           };
         } else {
-          const size = Number(fields.size.value) || 64;
           width = words.width * size; height = size;
           draw = (cx, cy) => {
             const { x, y, turn } = toRaw(cx, cy);
@@ -166,18 +242,33 @@ const config = {
             }
           };
         }
-        if (fields.where.value === 'tile') {
-          const stepX = Math.max(width, height) * 1.6, stepY = Math.max(width, height) * 1.1;
-          for (let cy = stepY / 2; cy < ph + stepY; cy += stepY) for (let cx = stepX / 2 + ((Math.round(cy / stepY) % 2) * stepX) / 2; cx < w + stepX; cx += stepX) if (cx < w + width / 2) draw(cx, cy);
-        } else {
-          const x = Math.max(0.03, Math.min(0.97, Number(fields.wmX.value) || 0.5));
-          const y = Math.max(0.03, Math.min(0.97, Number(fields.wmY.value) || 0.5));
-          draw(w * x, ph * (1 - y));
-        }
+        for (const [cx, cy] of watermarkSpots(w, ph, width, height, tile)) draw(cx, cy);
       }
       checkStageCancel(job);
       job?.set('Writing the PDF file…');
       return doc.save();
+    },
+    // Draws the watermark of one page on the screen; ctx measures in points from the top left corner of the page.
+    async paint(ctx, { w, h: ph, number, count, again }) {
+      const { image, tile, angle, opacity, size, share } = watermarkSettings();
+      const wanted = parseRange(fields.range.value, count), text = fields.text.value;
+      if (!image && !text.trim()) throw Error('Type the watermark text.');
+      const picture = image ? await watermarkPicture() : null;
+      if (!wanted.has(number)) return { note: 'Page ' + number + ' gets no watermark with these settings.' };
+      let width, height, draw;
+      if (image) {
+        width = w * share; height = width * picture.shown.naturalHeight / picture.shown.naturalWidth;
+        draw = () => ctx.drawImage(picture.shown, -width / 2, -height / 2, width, height);
+      } else {
+        screenFont(ctx, text, size, fields.font.value, 700)?.then(again);
+        width = ctx.measureText(text).width; height = size;
+        draw = () => ctx.fillText(text, -width / 2, size * 0.35);
+      }
+      ctx.globalAlpha = opacity; ctx.fillStyle = fields.color.value;
+      for (const [cx, cy] of watermarkSpots(w, ph, width, height, tile)) {
+        ctx.save(); ctx.translate(cx, ph - cy); ctx.rotate(-angle * Math.PI / 180); draw(); ctx.restore();
+      }
+      return tile ? {} : { width, height, angle, note: 'Drag the ' + (image ? 'picture' : 'text') + ' to move it. Drag the round handle to rotate it. The original is unchanged.' };
     }
   },
   compress: {
@@ -223,7 +314,11 @@ const config = {
 
 // Visible page box: width, height (after the page rotation) and a mapper from visible to raw page coordinates.
 function visibleBox(PDFLib, page) {
-  const box = page.getMediaBox();
+  // PDF programs show the crop box, as far as it lies on the paper.
+  const paper = page.getMediaBox(), crop = page.getCropBox();
+  const left = Math.max(paper.x, crop.x), bottom = Math.max(paper.y, crop.y);
+  const right = Math.min(paper.x + paper.width, crop.x + crop.width), top = Math.min(paper.y + paper.height, crop.y + crop.height);
+  const box = right > left && top > bottom ? { x: left, y: bottom, width: right - left, height: top - bottom } : paper;
   const rotation = ((page.getRotation().angle % 360) + 360) % 360;
   const raw = { w: box.width, h: box.height };
   const swapped = rotation === 90 || rotation === 270;
@@ -239,9 +334,7 @@ function visibleBox(PDFLib, page) {
 function placeText(PDFLib, page, label, font, size, margin, position, options) {
   const { w, h: ph, toRaw } = visibleBox(PDFLib, page);
   const width = font.widthOfTextAtSize(label, size);
-  const vx = position[1] === 'l' ? margin : position[1] === 'r' ? w - margin - width : (w - width) / 2;
-  const vy = position[0] === 'b' ? margin : ph - margin - size * 0.72;
-  const { x, y, turn } = toRaw(vx, vy);
+  const { x, y, turn } = toRaw(...textSpot(w, ph, width, size, margin, position));
   // On rotated pages the text is turned too, so the number always reads upright.
   page.drawText(label, { x, y, size, font, rotate: PDFLib.degrees(turn), ...options });
 }
@@ -272,7 +365,8 @@ function build() {
   const watermarkOverlay = kind === 'watermark' ? h('div', { class: 'watermark-preview-overlay', hidden: true },
     h('div', { class: 'watermark-preview-text', role: 'group', tabindex: 0, 'aria-label': 'Drag to position the watermark; use arrow keys to move it' }),
     h('button', { type: 'button', class: 'watermark-rotate-handle', 'aria-label': 'Drag to rotate the watermark', title: 'Drag to rotate, or tap to turn 5 degrees', text: '↻' })) : null;
-  const liveStage = config.livePreview ? h('div', { class: 'live-preview-stage' }, liveCanvas, watermarkOverlay) : null;
+  const marksCanvas = config.livePreview ? h('canvas', { class: 'live-preview-marks', 'aria-hidden': 'true' }) : null;
+  const liveStage = config.livePreview ? h('div', { class: 'live-preview-stage' }, liveCanvas, marksCanvas, watermarkOverlay) : null;
   const liveStatus = config.livePreview ? h('p', { class: 'live-preview-status', role: 'status', 'aria-live': 'polite', text: 'Choose a PDF to preview.' }) : null;
   const livePageLabel = config.livePreview ? h('span', { class: 'live-page-label', text: 'Page 1' }) : null;
   const livePrevious = config.livePreview ? h('button', { type: 'button', class: 'btn btn-secondary', text: 'Previous page', disabled: true }) : null;
@@ -288,7 +382,7 @@ function build() {
   config.wire?.();
   const setStatus = text => { status.textContent = text || ''; status.classList.remove('error'); };
   const fail = text => { status.textContent = text; status.classList.add('error'); };
-  let liveTimer, liveToken = 0, livePdf, livePage = 1, watermarkDrag;
+  let livePdf, livePage = 1, shownPage, marksToken = 0, marksQueued = false, watermarkDrag;
   let donePdf, sourcePdf, sourceGallery, resultGallery;
   let loadToken = 0, pageToken = 0, loading = false;
   let outputAccessed = false;
@@ -304,7 +398,7 @@ function build() {
     }
     // Reapply the text/image watermark field visibility and repaint the existing preview.
     fields.type?.dispatchEvent(new Event('change'));
-    if (state.bytes && config.livePreview) { livePage = 1; sourceGallery?.choose(1); scheduleLivePreview(); }
+    if (state.bytes && config.livePreview) { navigateLive(1); drawMarks(); }
   }
   const safelyDestroy = doc => { if (doc) Promise.resolve(doc.destroy()).catch(() => {}); };
   function closeSource() {
@@ -331,18 +425,15 @@ function build() {
     if ((pendingResult || (done.hidden && settingsDirty())) && !window.confirm('Start over and discard the current ' + (pendingResult ? 'result' : 'settings') + '?')) return;
     loadToken++;
     pageToken++;
-    liveToken++;
-    clearTimeout(liveTimer);
-    safelyDestroy(livePdf);
-    livePdf = undefined;
+    livePdf = shownPage = undefined;
     closeSource();
     closeResult();
     Object.assign(state, { file: null, bytes: null, pages: 0, openPassword: '' });
     pick.value = '';
     watermarkDrag = undefined;
-    if (watermarkOverlay) { watermarkOverlay.hidden = true; watermarkOverlay.querySelector('.watermark-preview-text').textContent = ''; }
+    if (watermarkOverlay) watermarkOverlay.hidden = true;
     if (liveCanvas) {
-      liveCanvas.width = 1; liveCanvas.height = 1;
+      liveCanvas.width = liveCanvas.height = marksCanvas.width = marksCanvas.height = 1;
       livePage = 1;
       liveStatus.textContent = 'Choose a PDF to preview.';
     }
@@ -361,50 +452,68 @@ function build() {
     if (!state.bytes) return;
     livePage = number;
     sourceGallery?.choose(number);
-    if (!livePdf) { scheduleLivePreview(); return; }
-    try {
-      if (await paintPreview(livePdf, number, liveCanvas, livePageLabel, livePrevious, liveNext)) await syncWatermarkOverlay();
-    } catch (error) {
-      if (livePage === number && state.bytes) liveStatus.textContent = error.message || 'Preview unavailable.';
-    }
+    if (!livePdf || shownPage?.number === number) return;
+    try { await paintPage(number); }
+    catch (error) { if (livePage === number && state.bytes) liveStatus.textContent = error.message || 'Preview unavailable.'; }
   }
-  async function paintPreview(pdf, pageNumber, canvas, label, previous, next) {
-    const token = ++pageToken;
-    const page = await pdf.getPage(pageNumber);
-    if (token !== pageToken || pdf !== livePdf) return false;
+  /** Draws the page itself. This happens once per page: a changed setting only redraws the marks on top of it. */
+  async function paintPage(number) {
+    const pdf = livePdf, token = ++pageToken;
+    const page = await pdf.getPage(number);
+    if (token !== pageToken || pdf !== livePdf) return;
     const unit = page.getViewport({ scale: 1 });
-    const scale = Math.min(560, canvas.parentElement.clientWidth || 560) / unit.width * Math.min(2, (window.devicePixelRatio || 1));
+    const scale = Math.min(1100, liveStage.clientWidth || 560) / unit.width * Math.min(2, (window.devicePixelRatio || 1));
     const viewport = page.getViewport({ scale });
     const buffer = document.createElement('canvas');
     buffer.width = Math.ceil(viewport.width); buffer.height = Math.ceil(viewport.height);
     await page.render({ canvasContext: buffer.getContext('2d'), viewport }).promise;
-    if (token !== pageToken || pdf !== livePdf) return false;
-    canvas.width = buffer.width; canvas.height = buffer.height;
-    canvas.getContext('2d').drawImage(buffer, 0, 0);
-    label.textContent = 'Page ' + pageNumber + ' of ' + pdf.numPages;
-    previous.disabled = pageNumber <= 1; next.disabled = pageNumber >= pdf.numPages;
-    return true;
+    if (token !== pageToken || pdf !== livePdf) return;
+    liveCanvas.width = buffer.width; liveCanvas.height = buffer.height;
+    liveCanvas.getContext('2d').drawImage(buffer, 0, 0);
+    const [x1, y1, x2, y2] = page.view, side = page.rotate % 180 !== 0;
+    shownPage = { number, w: side ? y2 - y1 : x2 - x1, h: side ? x2 - x1 : y2 - y1 };
+    livePageLabel.textContent = 'Page ' + number + ' of ' + pdf.numPages;
+    livePrevious.disabled = number <= 1; liveNext.disabled = number >= pdf.numPages;
+    await paintMarks();
   }
-  const syncWatermarkOverlay = async () => {
+  /** At most one redraw per screen frame, however fast a slider or the mouse moves. */
+  function drawMarks() {
+    if (marksQueued || !shownPage) return;
+    marksQueued = true;
+    requestAnimationFrame(() => { marksQueued = false; paintMarks(); });
+  }
+  async function paintMarks() {
+    if (!shownPage) return;
+    const token = ++marksToken, page = shownPage, width = liveStage.clientWidth;
+    if (!width) return;
+    const sheet = document.createElement('canvas'), dots = Math.min(2, window.devicePixelRatio || 1), scale = width / page.w;
+    sheet.width = Math.round(width * dots); sheet.height = Math.round(page.h * scale * dots);
+    const ctx = sheet.getContext('2d');
+    ctx.scale(scale * dots, scale * dots);
+    let mark = {}, problem;
+    try { mark = await config.paint(ctx, { ...page, count: state.pages, again: drawMarks }); }
+    catch (error) { problem = error.message || 'Preview is unavailable with these settings.'; }
+    if (token !== marksToken || page !== shownPage) return;
+    if (marksCanvas.width !== sheet.width) marksCanvas.width = sheet.width;
+    if (marksCanvas.height !== sheet.height) marksCanvas.height = sheet.height;
+    const marks = marksCanvas.getContext('2d');
+    marks.clearRect(0, 0, sheet.width, sheet.height);
+    if (!problem) marks.drawImage(sheet, 0, 0);
+    placeHandles(problem ? {} : mark, scale);
+    const note = problem || mark.note || 'Preview reflects your current settings. The original file is unchanged.';
+    if (liveStatus.textContent !== note) liveStatus.textContent = note;
+  }
+  /** The dashed box and the round handle around a single watermark. */
+  function placeHandles(mark, scale) {
     if (!watermarkOverlay) return;
-    const visible = fields.type.value === 'text' && fields.where.value === 'center' && !!livePdf;
-    watermarkOverlay.hidden = !visible;
-    if (!visible) return;
+    watermarkOverlay.hidden = !mark.width;
+    if (!mark.width) return;
     const text = watermarkOverlay.querySelector('.watermark-preview-text');
-    const pdf = livePdf, currentPage = livePage;
-    const page = await pdf.getPage(currentPage).catch(() => null);
-    if (!page || livePdf !== pdf || livePage !== currentPage) return;
-    const unit = page.getViewport({ scale: 1 });
-    const size = Math.max(8, Number(fields.size.value) || 64);
-    text.textContent = fields.text.value || 'CONFIDENTIAL';
+    text.style.width = mark.width * scale + 14 + 'px';
+    text.style.height = mark.height * scale * (fields.type.value === 'image' ? 1 : 1.1) + 6 + 'px';
     text.style.left = (Number(fields.wmX.value) * 100) + '%';
     text.style.top = (Number(fields.wmY.value) * 100) + '%';
-    text.style.fontSize = Math.max(8, size * liveStage.clientWidth / unit.width) + 'px';
-    text.style.color = fields.color.value || '#c92a2a';
-    text.style.opacity = String(Math.max(0.05, Math.min(1, Number(fields.opacity.value) / 100 || 0.25)));
-    text.dir = 'auto';
-    text.style.fontFamily = previewFontFamily(fields.font.value);
-    text.style.transform = 'translate(-50%,-50%) rotate(' + (-(Number(fields.angle.value) || 0)) + 'deg)';
+    text.style.transform = 'translate(-50%,-50%) rotate(' + -mark.angle + 'deg)';
     const rotate = watermarkOverlay.querySelector('.watermark-rotate-handle');
     const stage = liveStage.getBoundingClientRect(), bounds = text.getBoundingClientRect();
     const radius = rotate.offsetWidth / 2, gap = 7;
@@ -418,7 +527,7 @@ function build() {
     const edgeY = above >= radius ? above : below;
     rotate.style.left = limit(right, radius, stage.width - radius) + 'px';
     rotate.style.top = limit(right <= stage.width - radius ? top : edgeY, radius, stage.height - radius) + 'px';
-  };
+  }
   if (watermarkOverlay) {
     const textHandle = watermarkOverlay.querySelector('.watermark-preview-text');
     const rotateHandle = watermarkOverlay.querySelector('.watermark-rotate-handle');
@@ -453,7 +562,7 @@ function build() {
         const angle = drag.angle - (pointerAngle(event, drag.x, drag.y) - drag.startAngle) * 180 / Math.PI;
         fields.angle.value = ((Math.round(angle) + 540) % 360) - 180;
       }
-      syncWatermarkOverlay();
+      drawMarks();
     });
     const endWatermarkDrag = event => {
       if (watermarkDrag?.pointerId !== event.pointerId) return;
@@ -465,47 +574,19 @@ function build() {
     liveStage.addEventListener('pointerup', endWatermarkDrag);
     liveStage.addEventListener('pointercancel', endWatermarkDrag);
     liveStage.addEventListener('lostpointercapture', endWatermarkDrag);
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(syncWatermarkOverlay).observe(liveStage);
     textHandle.addEventListener('keydown', event => {
       const step = event.shiftKey ? 0.05 : 0.01, delta = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
       if (!delta) return;
-      event.preventDefault(); fields.wmX.value = clamp(Number(fields.wmX.value) + delta[0]); fields.wmY.value = clamp(Number(fields.wmY.value) + delta[1]); syncWatermarkOverlay();
+      event.preventDefault(); fields.wmX.value = clamp(Number(fields.wmX.value) + delta[0]); fields.wmY.value = clamp(Number(fields.wmY.value) + delta[1]); drawMarks();
     });
-    rotateHandle.addEventListener('click', event => { if (rotateHandle.dataset.dragged) { delete rotateHandle.dataset.dragged; if (event.detail) return; } fields.angle.value = ((Number(fields.angle.value) || 0) + 5 + 180) % 360 - 180; syncWatermarkOverlay(); });
-    for (const id of ['text','font','size','color','opacity','angle','type','where']) fields[id].addEventListener('input', syncWatermarkOverlay);
-    fields.type.addEventListener('change', syncWatermarkOverlay);
-    fields.where.addEventListener('change', syncWatermarkOverlay);
+    rotateHandle.addEventListener('click', event => { if (rotateHandle.dataset.dragged) { delete rotateHandle.dataset.dragged; if (event.detail) return; } fields.angle.value = ((Number(fields.angle.value) || 0) + 5 + 180) % 360 - 180; drawMarks(); });
   }
-  const scheduleLivePreview = () => {
-    if (!config.livePreview || !state.bytes) return;
-    clearTimeout(liveTimer);
-    const token = ++liveToken;
-    liveStatus.textContent = 'Updating preview…';
-    liveTimer = setTimeout(async () => {
-      try {
-        const watermarkTextPreview = kind === 'watermark' && fields.type.value === 'text' && fields.where.value === 'center';
-        const out = watermarkTextPreview ? state.bytes : await config.run(window.PDFLib, state.bytes, () => {});
-        if (token !== liveToken) return;
-        const doc = await view(out, kind === 'protect' ? state.openPassword || undefined : undefined);
-        if (token !== liveToken) { await doc.destroy(); return; }
-        const old = livePdf; livePdf = doc;
-        livePage = Math.min(livePage, doc.numPages);
-        await paintPreview(doc, livePage, liveCanvas, livePageLabel, livePrevious, liveNext);
-        safelyDestroy(old);
-        if (token !== liveToken) return;
-        await syncWatermarkOverlay();
-        if (token !== liveToken) return;
-        liveStatus.textContent = watermarkTextPreview
-          ? 'Drag the text to move it. Drag the round handle to rotate it. The original is unchanged.'
-          : 'Preview reflects your current settings. The original file is unchanged.';
-      } catch (error) { if (token === liveToken) liveStatus.textContent = error.message || 'Preview is unavailable with these settings.'; }
-    }, 350);
-  };
   if (config.livePreview) {
     options.querySelectorAll('input, select, textarea').forEach(control => {
-      control.addEventListener('input', scheduleLivePreview);
-      control.addEventListener('change', scheduleLivePreview);
+      control.addEventListener('input', drawMarks);
+      control.addEventListener('change', drawMarks);
     });
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(drawMarks).observe(liveStage);
     livePrevious.onclick = () => { if (livePage > 1) navigateLive(livePage - 1); };
     liveNext.onclick = () => { if (livePage < state.pages) navigateLive(livePage + 1); };
   }
@@ -531,15 +612,15 @@ function build() {
       closeSource();
       closeResult();
       closeJobResult(done);
-      liveToken++; pageToken++; clearTimeout(liveTimer); safelyDestroy(livePdf); livePdf = undefined;
-      if (liveCanvas) { liveCanvas.width = 1; liveCanvas.height = 1; }
+      pageToken++; marksToken++; livePdf = shownPage = undefined;
+      if (liveCanvas) { liveCanvas.width = liveCanvas.height = marksCanvas.width = marksCanvas.height = 1; watermarkOverlay && (watermarkOverlay.hidden = true); }
       for (const control of Object.values(fields)) if (control.type === 'password') control.value = '';
       Object.assign(state, { file, bytes, pages: pageCount, openPassword: '' });
       info.replaceChildren(h('strong', { text: file.name }), h('span', { text: ' · ' + (state.pages ? state.pages + (state.pages === 1 ? ' page · ' : ' pages · ') : '') + sizeText(bytes.length) }));
       info.hidden = options.hidden = controls.hidden = run.hidden = workspace.hidden = false;
       drop.hidden = true;
       root.classList.add('has-job-file'); document.body.classList.add('has-files'); setStatus('');
-      if (config.livePreview) { livePage = 1; scheduleLivePreview(); }
+      if (config.livePreview) { livePage = 1; liveStatus.textContent = 'Opening the preview…'; }
       if (kind !== 'unlock') {
         sourcePanel.hidden = false;
         sourceStatus.textContent = 'Loading original pages…';
@@ -549,7 +630,9 @@ function build() {
           sourceStatus.textContent = config.livePreview ? 'Select a page to jump to it, or use the magnifier to enlarge the original.' : 'Select a thumbnail to enlarge it.';
           sourceGallery = pageGallery({ pdf: doc, strip: sourceStrip, h, jump: config.livePreview ? navigateLive : undefined });
           sourceGallery.choose(livePage);
+          if (config.livePreview) { livePdf = doc; navigateLive(livePage); }
         }).catch(() => {
+          if (config.livePreview && loadToken === token) liveStatus.textContent = 'Preview unavailable. You can still use this tool.';
           if (loadToken === token && state.file === file) sourceStatus.textContent = 'Page previews are unavailable. You can still use this tool.';
         });
       }

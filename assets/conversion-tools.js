@@ -305,21 +305,32 @@ function commitLiveCanvas(canvas, number, count) {
   previewPrevious.disabled = number <= 1; previewNext.disabled = number >= count;
   syncCurrentPage();
 }
+/** The page on show as a PDF of its own, so a changed setting does not rebuild the whole document for the preview. */
+let single = {};
+function singlePage(number) {
+  if (single.of !== state.bytes || single.number !== number) single = { of: state.bytes, number, bytes: (async (bytes) => {
+    const [source, doc] = await Promise.all([window.PDFLib.PDFDocument.load(bytes, { updateMetadata: false }), window.PDFLib.PDFDocument.create()]);
+    doc.addPage((await doc.copyPages(source, [number - 1]))[0]);
+    return doc.save();
+  })(state.bytes) };
+  return single.bytes;
+}
 async function renderResizePreview() {
   if (!state.bytes) return;
   const token = ++resizeToken, number = state.currentPage;
-  previewStatus.textContent = 'Updating resized preview…';
   let doc;
   try {
-    const result = await process(window.PDFLib, state.bytes, () => {});
+    const one = await singlePage(number);
+    if (token !== resizeToken) return;
+    const result = await process(window.PDFLib, one, () => {});
     if (token !== resizeToken) return;
     doc = await viewPdf(new Uint8Array(await result.blob.arrayBuffer()));
     if (token !== resizeToken) return;
     const canvas = document.createElement('canvas');
     const size = Math.min(620, previewCanvas.parentElement.clientWidth || 620) * Math.min(window.devicePixelRatio || 1, 2);
-    await paintPdfPage(doc, Math.min(number, doc.numPages), canvas, size, size * 1.7);
+    await paintPdfPage(doc, 1, canvas, size, size * 1.7);
     if (token !== resizeToken) return;
-    commitLiveCanvas(canvas, number, doc.numPages);
+    commitLiveCanvas(canvas, number, state.pageCount);
     previewStatus.textContent = 'Preview reflects the selected page size and fit settings.';
   } catch (error) { if (token === resizeToken) previewStatus.textContent = error.message || 'Preview unavailable.'; }
   finally { await doc?.destroy().catch(() => {}); }
