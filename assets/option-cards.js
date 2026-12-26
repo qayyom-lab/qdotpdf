@@ -417,12 +417,13 @@
     watchValue(range, show); onFileChange(show); show();
     return set;
   }
-  function markLayout(form, sets, extra) {
+  function markLayout(form, sets, extra, top) {
     const layout = el('div', 'os-layout os-mark'), row = el('div', 'os-sets'), foot = el('div', 'os-foot');
     row.append(...sets);
     foot.innerHTML = LINE.info; 
     const says = el('div', 'os-says'); says.append(document.querySelector('.live-preview-status'), ...[extra].filter(Boolean)); foot.append(says);
     layout.append(row, form.querySelector(':scope > .bar'), foot);
+    if (top) { layout.prepend(top); layout.classList.add('os-topped'); }
     [...form.children].forEach(n => { n.hidden = true; n.classList.add('oc-old'); });
     form.prepend(layout); form.classList.add('oc-form', 'os-form');
   }
@@ -534,10 +535,54 @@
     watchValue(size, render); render();
   }
 
-  // Crop PDF: all pages or page by page, the crop itself, the margins in numbers, and what happens to the outside
+  // Crop PDF: four picture cards in the look of Split PDF. Teal pages go in, the dashed line is the crop, orange pages come out.
+  const cropArt = (() => {
+    const lines = (x, y, w, h, n, cls = 'cc-text') => Array.from({ length: n }, (_, i) => `<path class="${cls}" d="M${x} ${y + i * h / (n - 1)}h${i === n - 1 ? w * .6 : w}"/>`).join('');
+    const sheet = (x, y, w, h, cls = 'cc-in') => `<path class="${cls}" d="M${x + 2} ${y}h${w - 8}l6 6v${h - 8}q0 2-2 2h${4 - w}q-2 0-2-2v${4 - h}q0-2 2-2zM${x + w - 6} ${y}v6h6"/>`;
+    const dashed = (x, y, w, h) => `<rect class="cc-cut" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+    const cropped = (x, top, right, bottom, left, n = 4) => sheet(x, 6, 36, 46) + dashed(x + left, 6 + top, 36 - left - right, 46 - top - bottom) + lines(x + left + 3.5, 11 + top, 29 - left - right, 36 - top - bottom, n);
+    const result = (x, w, h, n = 4) => `<rect class="cc-out" x="${x}" y="${29 - h / 2}" width="${w}" height="${h}" rx="2"/>` + lines(x + 3.5, 34 - h / 2, w - 7, h - 10, n, 'cc-out-text');
+    const arrow = x => `<path class="cc-line" d="M${x} 29h17m-5-5 5 5-5 5"/>`;
+    const push = (x, y, dx, dy) => `<path class="cc-push" d="M${x - dx * 7} ${y - dy * 7}L${x} ${y}M${x - dx * 3 - dy * 3} ${y - dy * 3 - dx * 3}L${x} ${y}L${x - dx * 3 + dy * 3} ${y - dy * 3 + dx * 3}"/>`;
+    const hand = [[92, 14], [116, 14], [92, 44], [116, 44]].map(([x, y]) => `<rect class="cc-handle" x="${x - 2.3}" y="${y - 2.3}" width="4.6" height="4.6"/>`).join('')
+      + '<path class="cc-mouse" d="M116 42l3.4 15 3.7-4.6 5 7 3-2.2-5-6.8 5.6-1.6z"/>';
+    const same = [8, 6, 8, 6], draw = body => `<svg viewBox="0 0 250 60" aria-hidden="true">${body}</svg>`;
+    return {
+      shared: draw([4, 45, 86].map(x => cropped(x, ...same)).join('') + hand + arrow(136) + [164, 193, 222].map(x => result(x, 24, 30)).join('')),
+      auto: draw(sheet(65, 1, 44, 56) + dashed(76, 12, 22, 34) + lines(79.5, 17, 15, 24, 5) + push(87, 10.5, 0, 1) + push(87, 47.5, 0, -1) + push(74.5, 29, 1, 0) + push(99.5, 29, -1, 0) + arrow(125) + result(161, 24, 36, 5)),
+      individual: draw(cropped(8, 5, 18, 5, 4) + cropped(49, 5, 4, 24, 4, 3) + cropped(90, 18, 4, 5, 10, 3) + arrow(140) + result(168, 16, 36) + result(190, 28, 17, 3) + result(224, 22, 23, 3)),
+      pages: draw([1, 2, 3, 4, 5, 6].map((n, i) => { const x = 20 + i * 36, on = n === 1 || n === 3 || n === 4; return sheet(x, 8, 30, 42, on ? 'cc-in' : 'cc-rest') + (on ? dashed(x + 5, 15, 20, 28) : '') + `<text class="${on ? '' : 'cc-rest-no'}" x="${x + 15}" y="33.500">${n}</text>`; }).join(''))
+    };
+  })();
+  function cropCards(mode) {
+    const fit = fieldOf('cropFit'), typed = named('cropPages', 'Pages to crop, for example 1, 3-4, 8-10', 'cc-pages'), cards = el('div', 'cc-cards'), name = 'os-' + (++uid);
+    cards.setAttribute('role', 'radiogroup'); cards.setAttribute('aria-label', 'How to crop');
+    const choose = value => { if (mode.value !== value) setField(mode, value); };
+    const card = (value, title, about, ...extra) => {
+      const node = el('div', 'cc-card'), words = el('div', 'cc-words'), head = el('div', 'cc-title'), label = el('label', 'cc-pick'), radio = el('input', 'oc-radio');
+      radio.type = 'radio'; radio.name = name; radio.value = value;
+      radio.addEventListener('change', () => { if (radio.checked) choose(value); });
+      label.append(radio, el('span', '', title)); head.append(label, ...extra);
+      words.append(head, typeof about === 'string' ? el('small', '', about) : about);
+      node.innerHTML = cropArt[value]; node.append(words); cards.append(node);
+      return { node, radio, label };
+    };
+    const sizes = joined('', 'width', fit, [['same', 'Same size'], ['each', 'Each page']]).row;
+    sizes.setAttribute('role', 'group'); sizes.setAttribute('aria-label', 'Auto-fit size');
+    sizes.addEventListener('click', () => choose('auto'));
+    const all = [card('shared', 'Same crop on all pages', 'Draw one box, every page gets it'), card('auto', 'Auto-fit content', 'Cuts the empty white margins', sizes),
+      card('individual', 'Page by page', 'A different crop on each page'), card('pages', 'Selected pages', document.querySelector('.crop-pages-note'), typed)];
+    typed.addEventListener('click', () => { if (mode.value !== 'pages') { choose('pages'); typed.select(); } });
+    typed.addEventListener('input', () => choose('pages'));
+    all[3].label.addEventListener('click', event => { if (event.detail && matchMedia('(hover: hover)').matches) setTimeout(() => typed.select()); }); // ready to type the pages
+    const sync = () => all.forEach(({ node, radio }) => { radio.checked = radio.value === mode.value; node.classList.toggle('on', radio.checked); });
+    watchValue(mode, sync); sync();
+    return cards;
+  }
+  // Below the cards: the part to keep, the margins in numbers, what happens to the outside, and all pages in one picture
   function crop(form) {
     const mode = fieldOf('cropMode'), save = fieldOf('cropSave'), unit = fieldOf('cropUnit'), one = name => document.querySelector(name);
-    if (!mode || !save || !unit || !one('.crop-auto')) return;
+    if (!mode || !save || !unit || !one('.crop-reset')) return;
     const sides = [...document.querySelectorAll('.crop-side')].map(input => {
       const label = el('label', 'crop-side-label', input.dataset.side);
       input.classList.add('os-input', 'os-number'); label.append(input);
@@ -547,9 +592,9 @@
     margins.classList.add('crop-margins');
     const about = el('span', 'os-about');
     markLayout(form, [
-      joined('Crop', 'crop', mode, [['shared', 'All pages'], ['individual', 'Page by page']]).set,
-      plain('Part to keep', 'pages', one('.crop-readout'), one('.crop-auto'), one('.crop-reset:not(.crop-auto)')), margins,
-      joined('Outside part', 'place', save, [['text', 'Hide, keep text'], ['remove', 'Remove for good']]).set], about);
+      plain('Part to keep', 'pages', one('.crop-readout'), one('.crop-reset')), margins,
+      joined('Outside part', 'place', save, [['text', 'Hide, keep text'], ['remove', 'Remove for good']]).set,
+      plain('View', 'copies', one('.crop-all'))], about, cropCards(mode));
     const say = () => {
       about.textContent = save.value === 'text' ? 'Text stays sharp and selectable. The outside part is hidden but still inside the file: for private information choose Remove for good.'
         : 'The outside part is gone for good. Cropped pages become pictures, so their text can no longer be selected.';
@@ -707,6 +752,7 @@
     crop: line('<path d="M7 2v15h15M2 7h15v15"/>'),
     turn: line('<rect x="3" y="3" width="10" height="14" rx="1.5"/><path d="M16 11h5v10H8v-1"/>'),
     first: line('<path d="M9 7l3-2v14M9 19h6"/>'),
+    copies: line('<rect x="3" y="8" width="12" height="13" rx="1.5"/><path d="M8 8V3h13v13h-6"/>'),
     info: line('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.1"/>')
   };
   function office(form) {
