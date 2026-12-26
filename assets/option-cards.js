@@ -534,12 +534,27 @@
     watchValue(size, render); render();
   }
 
-  // Crop PDF: same crop on all pages or page by page, and the size of the crop
+  // Crop PDF: all pages or page by page, the crop itself, the margins in numbers, and what happens to the outside
   function crop(form) {
-    const mode = fieldOf('cropMode'), readout = document.querySelector('.crop-readout'), reset = document.querySelector('.crop-reset');
-    if (!mode || !readout || !reset) return;
-    const about = el('span', 'os-about', 'The rest is removed for good. Cropped pages become pictures, so their text can no longer be selected.');
-    markLayout(form, [joined('Crop', 'crop', mode, [['shared', 'Same on all pages'], ['individual', 'Page by page']]).set, plain('Part to keep', 'width', readout, reset)], about);
+    const mode = fieldOf('cropMode'), save = fieldOf('cropSave'), unit = fieldOf('cropUnit'), one = name => document.querySelector(name);
+    if (!mode || !save || !unit || !one('.crop-auto')) return;
+    const sides = [...document.querySelectorAll('.crop-side')].map(input => {
+      const label = el('label', 'crop-side-label', input.dataset.side);
+      input.classList.add('os-input', 'os-number'); label.append(input);
+      return label;
+    });
+    const units = joined('', 'width', unit, [['mm', 'mm'], ['inch', 'inch']]).row, margins = plain('Margins to cut', 'width', ...sides, units);
+    margins.classList.add('crop-margins');
+    const about = el('span', 'os-about');
+    markLayout(form, [
+      joined('Crop', 'crop', mode, [['shared', 'All pages'], ['individual', 'Page by page']]).set,
+      plain('Part to keep', 'pages', one('.crop-readout'), one('.crop-auto'), one('.crop-reset:not(.crop-auto)')), margins,
+      joined('Outside part', 'place', save, [['text', 'Hide, keep text'], ['remove', 'Remove for good']]).set], about);
+    const say = () => {
+      about.textContent = save.value === 'text' ? 'Text stays sharp and selectable. The outside part is hidden but still inside the file: for private information choose Remove for good.'
+        : 'The outside part is gone for good. Cropped pages become pictures, so their text can no longer be selected.';
+    };
+    watchValue(save, say); say();
   }
 
   // Pages per sheet: how many, paper, orientation, order (+ right to left and borders in More options)

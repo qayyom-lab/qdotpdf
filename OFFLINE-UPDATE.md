@@ -1,3 +1,14 @@
+# QdotPDF Stage 1.55 test copy: Crop PDF (26 Dec 2026)
+
+Not live. To test: double-click Start-QdotPDF.cmd in this folder.
+
+- Auto crop: finds the empty margins and places the crop box with 3 mm of room. With "All pages" the box fits the content of every page; with "Page by page" each page gets its own.
+- Show all pages together: the other pages show in a light shade behind the page on show.
+- A note names the pages where the crop cuts something. Click a number to go to that page.
+- Margins can be typed: top, bottom, left and right, in mm or inches.
+- Outside part: "Hide, keep text" (new, the normal choice) keeps the text sharp and selectable and the file small. "Remove for good" works as before: the pages become pictures.
+- The part outside the crop box is shown darker.
+
 # QdotPDF Stage 1.54 (26 Dec 2026): Watermark, Page numbers, Crop, Resize and OCR
 
 To test: double-click Start-QdotPDF.cmd in this folder.
