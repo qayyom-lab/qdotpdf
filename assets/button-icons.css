@@ -18,3 +18,14 @@
 .media-panel.bi-side .recent-item img{max-height:44px;max-width:90%;object-fit:contain}
 .media-panel.bi-side .recent-text{font-size:17px!important}
 }
+
+/* Exit button on every tool (exit-button.js) */
+.tool-exit.tool-exit{display:inline-flex;align-items:center;justify-content:center;gap:7px;margin-inline-start:6px;white-space:nowrap}
+.tool-exit svg{flex:none}
+.qdot-tool-heading .tool-exit-title{min-height:34px;padding:0 13px;margin-inline-start:14px;font-size:.85rem}
+.tool-exit-box{max-width:min(420px,calc(100vw - 32px));box-sizing:border-box;padding:22px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink)}
+.tool-exit-box::backdrop{background:#102b3d73}
+.tool-exit-box h2{margin:0 0 8px;font-size:1.1rem}
+.tool-exit-box p{margin:0 0 18px;font-size:.95rem;line-height:1.5;color:var(--ink-2)}
+.tool-exit-box div{display:flex;justify-content:flex-end;gap:8px}
+@media (max-width:640px){.tool-exit.tool-exit{min-width:40px;padding-inline:10px}.job-reset-group>.tool-exit{align-self:stretch}.tool-exit span{display:none}.redact-tool .job-reset-group:not([hidden]){flex-wrap:wrap}.ocr-files>.tool-exit{margin-inline-start:auto}}

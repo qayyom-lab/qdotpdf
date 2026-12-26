@@ -28,6 +28,8 @@ const done = h('section', { id: 'finish-done', hidden: true });
 root.append(card, done);
 document.body.classList.add('t2p-ready');
 
+// The Exit button (exit-button.js) asks before it leaves when there is work to lose.
+addEventListener('qdot-exit', event => { if (!editor.isEmpty()) event.preventDefault(); });
 function markEmpty() { editor.paper.classList.toggle('doc-empty', editor.isEmpty()); }
 markEmpty();
 

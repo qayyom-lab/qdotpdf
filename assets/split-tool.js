@@ -239,6 +239,8 @@ function editedSplit() {
   return state.mode !== 'cuts' || state.cuts.size > 0 || state.every !== 2
     || [...state.names.values()].some(name => name.trim());
 }
+// The Exit button (exit-button.js) asks before it leaves when there is work to lose.
+addEventListener('qdot-exit', event => { if (state.file && (state.cuts.size || [...state.names.values()].some(name => name.trim()))) event.preventDefault(); });
 function resetSplit() {
   if (busy || !state.file || !editedSplit()) return;
   if (!confirm('Reset the cuts, split method and output names? Your PDF will stay loaded.')) return;

@@ -481,7 +481,7 @@ async function process(PDFLib, bytes, setProgress, job) {
   if (kind === 'word' || kind === 'excel') {
     const selected = [...pageRange(fields.range.value, state.pageCount)].sort((a, b) => a - b);
     if (!selected.length) throw Error('Choose at least one page to convert.');
-    const [{ readDocument }, files, views] = await Promise.all([import('./office-reader.js?v=stage-1-53i'), import('./office-files.js?v=stage-1-53i'), import('./office-view.js?v=stage-1-53i')]);
+    const [{ readDocument }, files, views] = await Promise.all([import('./office-reader.js?v=stage-1-53j'), import('./office-files.js?v=stage-1-53j'), import('./office-view.js?v=stage-1-53j')]);
     const word = kind === 'word', csv = !word && fields.format.value === 'csv', same = !word && !csv && fields.content.value === 'same', pdf = await viewPdf(bytes);
     let doc, source;
     try {
@@ -498,9 +498,9 @@ async function process(PDFLib, bytes, setProgress, job) {
     const notes = [];
     if (scanned.length) notes.push('Read from a picture: ' + list(scanned) + '. Please compare names and figures with the PDF.' + (fields.pictures.value === 'yes' && !csv && doc.pages.some(p => scanned.includes(p.number) && p.shots?.length) ? ' What could not be read as text, such as handwriting, stamps or Arabic, stays in its place as a picture.' : ''));
     const garbled = skipped.filter(n => doc.pages.find(p => p.number === n).blocks.some(b => b.type !== 'image'));
-    if (garbled.length) notes.push('Some letters on ' + list(garbled) + ' are not stored properly in this PDF. Go back and choose “Read them” to read the page as a picture.');
-    else if (skipped.length) notes.push('No text found on ' + list(skipped) + (fields.scans.value === 'skip' ? '. To read scans, go back and choose “Read them”.' : '.'));
-    if (doc.pages.every(p => !p.blocks.length && !p.floating?.length)) throw Error(fields.scans.value === 'skip' ? 'These pages have no selectable text. Set “Scanned pages” to “Read them” and try again.' : 'No text was found on these pages, so there is nothing to convert.');
+    if (garbled.length) notes.push('Some letters on ' + list(garbled) + ' are not stored properly in this PDF. Go back and choose “Run OCR” to read the page as a picture.');
+    else if (skipped.length) notes.push('No text found on ' + list(skipped) + (fields.scans.value === 'skip' ? '. To read scans, go back and choose “Run OCR”.' : '.'));
+    if (doc.pages.every(p => !p.blocks.length && !p.floating?.length)) throw Error(fields.scans.value === 'skip' ? 'These pages have no selectable text. Set “OCR (Scanned)” to “Run OCR” and try again.' : 'No text was found on these pages, so there is nothing to convert.');
     if (files.hasArabic(doc)) notes.push('Arabic text: please compare it with the PDF, as single letters can be wrong.');
     const name = 'converted_' + baseName(state.primary);
     if (word) {

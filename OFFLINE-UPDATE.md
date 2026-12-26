@@ -4,7 +4,7 @@ Two new tools: PDF to Word and PDF to Excel. To test: double-click Start-QdotPDF
 
 - PDF to Word: makes an editable .docx with text styles, lists, tables, pictures, two-column pages and repeated headers and footers.
 - PDF to Excel: takes the tables out as Excel (.xlsx) or CSV, one sheet for a list that runs over several pages, one sheet per page, or all on one sheet. Amounts become real numbers.
-- Both read scanned pages in English on the device. Choose "Skip them" to turn that off.
+- Both read scanned pages in English on the device. Choose "Skip OCR" to turn that off.
 - Both show a quick look of the result, with a note on what to check, before the download.
 - Homepage: both tools in the Convert column, 37 tools, new answer to "Can I convert PDF to Word or Excel?", search finds them by word, docx, excel, csv and bank statement.
 - Both tools are also in the drop-a-file pop-up and in "Continue with this PDF".
@@ -24,11 +24,12 @@ Improved after the first test (25 Dec):
 
 Changed after the second test (25 Dec, afternoon). Where this differs from the lists above, this is right:
 
-- Excel: new standard choice "Same as the PDF". The sheet takes over the columns, row heights, fonts, letter sizes, colours, borders and pictures of the page, and prints on the same paper. "Tables only" is there for clean rows. The choice "Everything on the page" is gone.
+- Excel: new standard choice "Same as PDF". The sheet takes over the columns, row heights, fonts, letter sizes, colours, borders and pictures of the page, and prints on the same paper. "Tables only" is there for clean rows. The choice "Everything on the page" is gone.
 - Excel: the date choice is gone. Dates keep the look they have in the PDF, and unclear dates such as 05/06/2026 stay as text.
 - Scans: short words, single numbers and lines that were missed are now read. Letter sizes, bold, fonts and coloured cells are kept. What cannot be read stays in its place as a picture, and the finish page says so. Nothing is written twice.
 - Word: "Exact look" with pictures is the standard choice.
-- Both tools: one slim card holds the file name, all settings as small buttons and the Convert button. The line under it explains the choice you just made. Excel shows its six settings in one row, each with its options under each other.
+- Both tools: one slim card holds the file name, the settings and the Convert button. Every setting is a small card with an icon, joined buttons and a tick on the chosen one. The line under it explains the choice you just made. On smaller screens the Convert button moves down into that line.
+- Every tool: an Exit button beside Reset and Start Over. It closes the file and opens the All tools list, and asks first when there is work to lose. Compare PDF and Text to PDF have it in the title line. Edit, Sign, Fill, Flatten and Create PDF keep the Exit button they had.
 - Finish page of both tools: all pages are shown and can be scrolled and made larger. "Continue with the original PDF" opens the PDF in another tool. The ring shows real progress, also inside one page, and does not play a second time (all tools). DOCX, XLSX and CSV stand in the middle of the orange band.
 - All tools with settings remember the last ones on this device: also Split, Protect (allowed actions, never the password), Page numbers, Watermark, Compress, Resize, Crop, Booklet, Pages per sheet, Compare, Redact quality and the preview sizes.
 
