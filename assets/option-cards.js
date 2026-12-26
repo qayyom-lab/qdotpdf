@@ -401,12 +401,12 @@
     let choosing = false;
     typed.type = 'text'; typed.placeholder = 'e.g. 1-3, 5'; typed.setAttribute('aria-label', 'Pages, for example 1-3, 5, 8-10');
     const all = segment(row, name, 'All', () => { choosing = false; setField(range, ''); });
-    const some = segment(row, name, 'Select…', () => { choosing = true; show(); typed.focus(); });
+    const some = segment(row, name, 'Select…', () => { choosing = true; typed.hidden = false; typed.focus(); show(); setTimeout(() => { if (choosing) typed.focus(); }); }); // Safari gives the focus back to the button first
     typed.addEventListener('input', () => setField(range, typed.value));
     set.append(typed);
     function show() {
       const v = range.value.trim(), active = document.activeElement === typed;
-      if (!v && !active && document.activeElement !== some) choosing = false;
+      if (!v && !active) choosing = false; // Reset, Start Over, or left empty
       const on = choosing || v !== '';
       all.checked = !on; some.checked = on; typed.hidden = !on;
       all.parentElement.classList.toggle('on', !on); some.parentElement.classList.toggle('on', on);

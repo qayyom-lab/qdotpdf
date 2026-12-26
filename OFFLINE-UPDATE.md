@@ -8,6 +8,7 @@ Not live. To test: double-click Start-QdotPDF.cmd in this folder.
 - Watermark: a picture can now be dragged and turned on the page, as text could already. The preview leaves out pages that are not chosen.
 - Watermark: a phone photo used as a watermark is no longer saved on its side.
 - Both tools: on cropped PDFs the watermark and numbers are placed on the visible part of the page.
+- Checked in Firefox and in Safari's engine: on phones the boxes no longer make an iPhone zoom in, and "Select…" under Pages works in Safari.
 - Resize PDF: the preview rebuilds only the page on show, not the whole document.
 
 # QdotPDF Stage 1.53a (26 Dec 2026)

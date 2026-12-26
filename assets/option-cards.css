@@ -245,7 +245,9 @@ body[data-finish='numbers'] .os-mark .os-set{flex-grow:1}
 .os-line{display:flex;align-items:center;gap:6px;min-height:30px}
 .os-line>.os-row{flex:1 1 auto}
 #finish .os-mark .os-input{width:100%;min-width:0;height:30px;min-height:0;box-sizing:border-box;margin:0;padding:0 8px;border:1px solid var(--line-input,#8aa1ad);border-radius:7px;background-color:var(--surface);color:var(--ink);font:inherit;font-size:13px}
-#finish .os-mark .os-font{width:98px;padding-right:4px}
+#finish .os-mark .os-font{width:98px;padding-right:20px;-webkit-appearance:none;appearance:none;text-overflow:ellipsis;background-image:linear-gradient(45deg,transparent 50%,var(--ink-2) 50%),linear-gradient(-45deg,transparent 50%,var(--ink-2) 50%);background-size:4.500px 4.500px;background-position:right 11px top 13px,right 7px top 13px;background-repeat:no-repeat}
+#finish .os-mark .os-number{-moz-appearance:textfield;appearance:textfield}
+#finish .os-mark .os-number::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 #finish .os-mark .os-number{width:48px;padding-right:2px}
 #finish .os-mark .color-native{width:1px;height:1px;padding:0;border:0}
 #finish .os-mark .swatch-button{flex:none;height:30px;min-height:0;margin:0}
@@ -297,7 +299,9 @@ body[data-finish='numbers']{--tall:.93} /* the numbers at the foot of the page s
   .os-mark .os-seg{min-height:36px}
   .os-line,.os-spots{min-height:36px}
   #finish .os-mark .os-input,.os-choose,#finish .os-mark .swatch-button{height:36px}
-  #finish .os-mark .os-font{width:auto;flex:1 1 auto}
+  #finish .os-mark .os-font{width:auto;flex:1 1 auto;background-position:right 13px top 16px,right 9px top 16px}
+  #finish .os-mark :is(.os-input,.os-pages){font-size:16px} /* smaller text makes an iPhone zoom in on a tap */
+  #finish .os-mark .os-number{width:58px}
   .os-spots{height:auto;gap:4px 8px;padding:4px 6px;grid-template-columns:repeat(3,1fr)}.os-spot{height:19px;font-size:11px}
   .os-mark>.bar,.os-mark>.os-foot{grid-area:auto}
   .os-mark>.bar{border:0!important;background:none!important;padding:0 10px 10px!important}
