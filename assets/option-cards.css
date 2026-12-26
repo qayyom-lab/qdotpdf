@@ -319,6 +319,7 @@ body:is([data-finish='crop'],[data-finish='resize']) #finish .mark-workspace>.fi
 .cc-title>:is(.os-row,.cc-pages){position:relative;z-index:1}
 .cc-title>.os-row{flex:0 1 auto;background:var(--surface)}.cc-title .os-seg{min-height:25px;padding:0 8px;font-size:12px}
 #finish .cc-pages{flex:1 1 90px;width:90px;min-width:0;height:27px;min-height:0;box-sizing:border-box;margin:0;padding:0 9px;border:1px solid var(--line-input,#8aa1ad);border-radius:7px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px}
+body #finish .cc-title>.cc-pages:is(:focus,:focus-visible){outline:2px solid var(--accent)!important;outline-offset:0!important;box-shadow:none}
 #finish .cc-pages[aria-invalid]{border-color:#c0392b}
 .cc-words>small{display:block;font-size:.78rem;line-height:1.35;color:var(--ink-2)}.cc-words>small.wrong{color:var(--danger,#b3261e);font-weight:600}
 .cc-card svg :is(path,rect){stroke-linejoin:round;stroke-linecap:round}
