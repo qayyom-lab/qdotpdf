@@ -8,7 +8,7 @@ import { icon } from './icons.js?v=stage-1-48';
 import { FONT_FAMILIES, fontNameFor, embedPdfFont, previewFontFamily } from './font-catalog.js?v=stage-1-51b';
 import { drawPiece, hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
 import { protectDocument, unlockDocument, isEncrypted } from './pdf-crypto.js?v=stage-1-55q';
-import { protectForm, showTick } from './protect-form.js?v=stage-1-55';
+import { protectForm, protectResult, showTick } from './protect-form.js?v=stage-1-55a';
 
 const vendor = new URL('./vendor/', import.meta.url);
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
@@ -298,7 +298,8 @@ const config = {
       catch (error) { throw Error(/encrypt/i.test(error.message) ? 'This PDF is already protected. Unlock it first.' : error.message); }
       const values = protect.values();
       const out = await protectDocument(PDFLib, doc, values);
-      state.openPassword = values.userPassword;
+      state.result = protectResult({ h, values, pages: doc.getPageCount() });
+      state.pageCount = doc.getPageCount();
       state.lock = page => protectDocument(PDFLib, page, values); // a page downloaded on its own gets the same passwords and limits
       return out;
     }
@@ -343,7 +344,7 @@ function placeText(PDFLib, page, label, font, size, margin, position, options) {
 }
 
 // ----- page -----
-const state = { file: null, bytes: null, pages: 0, openPassword: '' };
+const state = { file: null, bytes: null, pages: 0 };
 let resultUrl;
 function build() {
   const pick = h('input', { type: 'file', id: 'pick', accept: '.pdf,application/pdf', disabled: true });
@@ -464,7 +465,7 @@ function build() {
     livePdf = shownPage = undefined;
     closeSource();
     closeResult();
-    Object.assign(state, { file: null, bytes: null, pages: 0, openPassword: '' });
+    Object.assign(state, { file: null, bytes: null, pages: 0 });
     pick.value = '';
     watermarkDrag = undefined;
     if (watermarkOverlay) watermarkOverlay.hidden = true;
@@ -678,7 +679,7 @@ function build() {
       pageToken++; marksToken++; livePdf = shownPage = undefined;
       if (liveCanvas) { liveCanvas.width = liveCanvas.height = marksCanvas.width = marksCanvas.height = 1; watermarkOverlay && (watermarkOverlay.hidden = true); }
       config.forget?.();
-      Object.assign(state, { file, bytes, pages: pageCount, openPassword: '' });
+      Object.assign(state, { file, bytes, pages: pageCount });
       info.replaceChildren(h('strong', { text: file.name }), h('span', { text: ' · ' + (state.pages ? state.pages + (state.pages === 1 ? ' page · ' : ' pages · ') : '') + sizeText(bytes.length) }));
       info.hidden = options.hidden = controls.hidden = run.hidden = workspace.hidden = false;
       drop.hidden = true;
@@ -757,7 +758,8 @@ function build() {
   async function showResult(out) {
     closeResult();
     resultUrl = URL.createObjectURL(new Blob([out], { type: 'application/pdf' }));
-    done.qdotPages = kind === 'protect' ? { href: resultUrl, bytes: state.bytes, finish: state.lock } : null;
+    const own = done.qdotResult = kind === 'protect' ? state.result : null; // Protect says what the file allows, and shows no page of a locked file
+    done.qdotPages = own && !own.locked ? { href: resultUrl, bytes: state.bytes, finish: state.lock } : null;
     const base = state.file.name.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
     const prefix = { numbers: 'numbered', watermark: 'watermarked', compress: 'compressed', protect: 'protected', unlock: 'unlocked' }[kind];
     const toolName = { numbers: 'Add Page Numbers to PDF', watermark: 'Watermark PDF', compress: 'Compress PDF', protect: 'Protect PDF', unlock: 'Unlock PDF' }[kind];
@@ -775,7 +777,7 @@ function build() {
         : sizeText(state.bytes.length) + ' → ' + sizeText(out.length) + ' (' + saved + '% smaller)';
     } else message = sizeText(out.length);
     done.replaceChildren(...[h('div', { class: 'tick', text: '✓' }), h('h2', { text: kept ? 'No smaller PDF created' : config.ready + '!' }), h('p', { class: 'finish-size', text: message }),
-      previewInfo, previewZoom, preview,
+      previewInfo, own?.locked ? null : previewZoom, own?.locked ? null : preview, own?.node,
       h('div', { class: 'finish-downloads' }, download),
       kept ? h('p', { class: 'done-note', text: state.compressDetails.reason }) : null,
       h('p', { class: 'done-note', text: 'Your original file was not changed. Nothing was uploaded; the PDF was made on this device.' }),
@@ -784,8 +786,9 @@ function build() {
         h('button', { type: 'button', class: 'btn btn-secondary', 'data-job-start-over': '', onclick: startOver, text: 'Start Over' }),
         h('a', { class: 'btn btn-primary', href: '/', text: 'Back to All Tools' }))].filter(Boolean));
     openJobResult(done);
+    if (own?.locked) { previewInfo.textContent = state.pageCount + ' page' + (state.pageCount === 1 ? '' : 's') + ' in this PDF.'; return; }
     try {
-      donePdf = await view(out, kind === 'protect' ? state.openPassword || undefined : undefined);
+      donePdf = await view(out);
       const pageCount = donePdf.numPages;
       resultGallery = pageGallery({ pdf: donePdf, strip: preview, h, output: true });
       previewZoom.hidden = false;

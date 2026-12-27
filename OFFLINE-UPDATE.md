@@ -2,6 +2,16 @@
 
 To test: double-click Start-QdotPDF.cmd in this folder.
 
+Added in 1.55a (27 Dec 2026), the finish page of Protect PDF:
+
+- Protect PDF, with a password to open the file: the finish page shows a locked file instead of the pages, with "Your PDF is locked" and a list of what is allowed and blocked. No page can be opened large or downloaded on its own there.
+- Protect PDF, with limits only: the pages stay, because anyone can open that file. The same list stands beside them ("What people can do").
+- Protect PDF: "Continue with this PDF" is gone from the finish page. The other tools can't open a protected file, so it only led to a "This PDF has a password" message.
+- Reminders on the page: test the password on the downloaded copy, and keep the password safe.
+- The other tools, Unlock PDF included, work as before.
+
+The rest of 1.55:
+
 - Four picture cards on top, in the look of Split PDF:
   - Same crop on all pages: draw one box and every page gets it. This card is chosen at the start, and for every new file.
   - Auto-fit content: cuts the empty margins and leaves 3 mm of room. "Same size" uses one box that fits every page, "Each page" fits every page on its own.

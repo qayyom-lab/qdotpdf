@@ -201,7 +201,7 @@
         continue;
       }
       if (n.tagName === 'BUTTON') { placeButton(v, n); continue; }
-      if (n.id === 'result-preview' || n.matches('.sp-results, .merge-result-strip, .preview-strip, .finish-preview-strip, .finish-preview-info, .preview-info, .qdot-result-zoom, .finish-size, .office-look, .scan-note')) { v.preview.append(n); continue; }
+      if (n.id === 'result-preview' || n.matches('.sp-results, .merge-result-strip, .preview-strip, .finish-preview-strip, .finish-preview-info, .preview-info, .qdot-result-zoom, .finish-size, .office-look, .scan-note, .pr-stage, .pr-side')) { v.preview.append(n); continue; }
       if (c.contains('next-tools')) { n.classList.add('f141-gone'); continue; }
       v.extras.append(n); // anything else stays visible, under the pages
     }
@@ -286,6 +286,7 @@
       : exts[0] === 'zip' && imagePage && figures > 1 ? figures + ' files'
       : fmt(exts[0]);
     const key = links.map((a) => a.getAttribute('href')).join('|');
+    const own = done.qdotResult; // Protect PDF has its own words, and no pages for a locked file (protect-form.js)
 
     // Download buttons: name the format, no size (the size is in the facts box).
     for (const a of links) {
@@ -299,8 +300,8 @@
       if (links.length) playIcon(v, label);
       const mode = document.body.dataset.mode || '';
       v.name.textContent = links.length > 1 ? links.length + ' files' : (links[0]?.getAttribute('download') || '');
-      v.sub.textContent = mode === 'merge' ? 'Your PDFs, joined into one file' : links.length > 1 ? 'Download each file below' : 'Your new copy';
-      v.lead.textContent = (mode === 'merge' ? 'Merged' : 'Made') + ' on your device. Check the result before you download.';
+      v.sub.textContent = mode === 'merge' ? 'Your PDFs, joined into one file' : links.length > 1 ? 'Download each file below' : own?.copy || 'Your new copy';
+      v.lead.textContent = own?.lead || (mode === 'merge' ? 'Merged' : 'Made') + ' on your device. Check the result before you download.';
       for (const a of links) {
         const href = a.getAttribute('href') || '';
         if (!href.startsWith('blob:') || sizes.has(href)) continue;
@@ -320,12 +321,12 @@
     } else if (v.label !== label && links.length) { v.label = label; if (!v.icon.classList.contains('f141-play') || v.icon.querySelector('img')) v.icon.innerHTML = iconHtml(label); }
     if (v.h2) {
       if (!v.h2.dataset.f141Html) v.h2.dataset.f141Orig = v.h2.textContent.trim();
-      const h = headingFor(links, v.h2.dataset.f141Orig || '');
+      const h = own ? ['Done.', own.title] : headingFor(links, v.h2.dataset.f141Orig || '');
       const html = h ? '<span class="d">' + h[0] + '</span> ' + h[1] : esc(v.h2.dataset.f141Orig || '');
       if (v.h2.dataset.f141Html !== html) {
         v.h2.dataset.f141Html = html;
         v.h2.innerHTML = html;
-        v.phoneHead.innerHTML = '<p class="f141-ph">' + html + '</p><p class="f141-sub">Check the result before you download.</p>';
+        v.phoneHead.innerHTML = '<p class="f141-ph">' + html + '</p><p class="f141-sub">' + esc(own?.short || 'Check the result before you download.') + '</p>';
       }
     }
 
@@ -368,11 +369,12 @@
       v.gridText.innerHTML = '<b>Text preview</b> · the start of your file';
     }
     if (look) v.gridText.innerHTML = '<b>Your tables</b> · scroll to check them';
-    if (!strip && !look && txt == null && links.length && !v.preview.querySelector('.f141-nopreview')) {
+    if (!strip && !look && !own?.locked && txt == null && links.length && !v.preview.querySelector('.f141-nopreview')) {
       v.preview.append(make('div', 'f141-nopreview', '<b>Ready to download</b><span>This tool does not draw a preview here. Open the downloaded copy to check every page before you share it.</span>'));
     }
-    if (strip || look || txt != null) v.preview.querySelector('.f141-nopreview')?.remove();
+    if (strip || look || own?.locked || txt != null) v.preview.querySelector('.f141-nopreview')?.remove();
     const hasTxt = !!v.preview.querySelector('.f141-txt, .f141-nopreview, .office-look');
+    const shown = strip || own?.locked;
     setHidden(v.gridHead, !strip && !hasTxt);
     setHidden(v.zoom, !strip || !!list);
     const source = !isPdf && v.done.qdotSource;
@@ -381,8 +383,8 @@
       v.cbtn.firstChild.textContent = source ? 'Continue with the original PDF ' : 'Continue with this PDF ';
       v.menuNote.textContent = source ? 'Your original PDF opens in the tool you pick, for example to edit it. No new upload.' : 'Your PDF opens in the tool you pick. No new upload.';
     }
-    setHidden(v.cont, !isPdf && !source);
-    v.right.classList.toggle('f141-nogrid', !strip && !hasTxt);
+    setHidden(v.cont, (!isPdf && !source) || !!own?.noContinue); // the other tools can't open a protected file
+    v.right.classList.toggle('f141-nogrid', !shown && !hasTxt);
     setHidden(v.row, !v.row.children.length);
     pageTools(v, isPdf ? links[0] : null);
     headerShare(v);
@@ -438,7 +440,7 @@
     busy.innerHTML = '<div class="f141-card f141-left"><span class="f141-tag">YOUR FILE</span><div class="f141-icon"></div>'
       + '<p class="f141-prog"></p><p class="f141-sub">On your device · nothing is uploaded</p>'
       + '<span class="f141-wait">Your download will be ready here</span><button type="button" class="f141-cancel" hidden>Cancel</button></div>'
-      + '<div class="f141-card f141-right"><div class="f141-top"><div><h2></h2><p class="f141-lead">Keep this tab open. Your pages will show here when it is done.</p></div></div>'
+      + '<div class="f141-card f141-right"><div class="f141-top"><div><h2></h2><p class="f141-lead">Keep this tab open. ' + (page === 'protect-pdf.html' ? 'Your file will be ready here soon.' : 'Your pages will show here when it is done.') + '</p></div></div>'
       + '<div class="f141-skel">' + '<i></i>'.repeat(14) + '</div></div>';
     busy.querySelector('.f141-cancel').addEventListener('click', () => document.querySelector('.stage-progress .stage-progress-cancel')?.click());
     done.before(busy);
@@ -451,7 +453,7 @@
     for (const n of hidden) n.classList.remove('f141-off');
     hidden = [];
   };
-  const HEAD = { 'merge-pdf.html': 'Merging your PDFs…', 'compress-pdf.html': 'Compressing your PDF…', 'split-pdf.html': 'Splitting your PDF…', 'ocr-pdf.html': 'Making your PDF searchable…' };
+  const HEAD = { 'merge-pdf.html': 'Merging your PDFs…', 'compress-pdf.html': 'Compressing your PDF…', 'split-pdf.html': 'Splitting your PDF…', 'ocr-pdf.html': 'Making your PDF searchable…', 'protect-pdf.html': 'Protecting your PDF…' };
   const watchBusy = (done) => {
     const panel = document.querySelector('.stage-progress');
     const title = panel?.querySelector('.stage-progress-head strong')?.textContent || '';
