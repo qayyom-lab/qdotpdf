@@ -1,11 +1,34 @@
 export const infoFields = [
   ['Title','Title'], ['Author','Author'], ['Subject','Subject'], ['Keywords','Keywords'],
-  ['Creator','Creator'], ['Producer','Producer'], ['CreationDate','Creation date (UTC)','datetime-local'],
-  ['ModDate','Modification date (UTC)','datetime-local']
+  ['Creator','Made with'], ['Producer','PDF made by'], ['CreationDate','Created','datetime-local'],
+  ['ModDate','Last changed','datetime-local']
 ];
 const name = key => PDFLib.PDFName.of(key);
 const isDict = item => item instanceof PDFLib.PDFDict;
 const isString = val => val instanceof PDFLib.PDFString || val instanceof PDFLib.PDFHexString;
+// The second copy of the details (the XMP packet of the document), as far as it can be read.
+const XMP_NAMES = { Title:['dc','title'], Author:['dc','creator'], Subject:['dc','description'], Keywords:['pdf','Keywords'],
+  Creator:['xmp','CreatorTool'], Producer:['pdf','Producer'], CreationDate:['xmp','CreateDate'], ModDate:['xmp','ModifyDate'] };
+const XMP_SPACES = { dc:'http://purl.org/dc/elements/1.1/', pdf:'http://ns.adobe.com/pdf/1.3/', xmp:'http://ns.adobe.com/xap/1.0/' };
+function readXmp(doc) {
+  const found = { values:{}, archive:false };
+  try {
+    const stream = doc.context.lookup(doc.catalog.get(name('Metadata')));
+    const text = new TextDecoder().decode(stream instanceof PDFLib.PDFRawStream ? PDFLib.decodePDFRawStream(stream).decode() : stream.getContents());
+    found.archive = /http:\/\/www\.aiim\.org\/pdf(?:a|ua)\/ns\/id\//.test(text);
+    const xml = new DOMParser().parseFromString(text.replace(/^[\s\S]*?(?=<(?:\w+:)?(?:xmpmeta|RDF)\b)/, '').replace(/<\?xpacket end[\s\S]*$/, ''), 'application/xml');
+    if (xml.querySelector('parsererror')) return found;
+    for (const [key, [space, local]] of Object.entries(XMP_NAMES)) {
+      const node = xml.getElementsByTagNameNS(XMP_SPACES[space], local)[0];
+      const items = node ? [...node.getElementsByTagNameNS('*', 'li')] : [];
+      let value = node ? (items.length ? items.slice(0, key === 'Author' ? undefined : 1).map(item => item.textContent.trim()).filter(Boolean).join(', ') : node.textContent.trim())
+        : [...xml.getElementsByTagNameNS('*', 'Description')].map(item => item.getAttributeNS(XMP_SPACES[space], local)).find(Boolean) || '';
+      if (value && key.endsWith('Date')) { const date = new Date(value); value = Number.isFinite(date.valueOf()) ? date.toISOString().slice(0,19) : ''; }
+      if (value) found.values[key] = value;
+    }
+  } catch { /* an unreadable second copy can still be removed */ }
+  return found;
+}
 export async function readMetadata(bytes) {
   let doc;
   try { doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false }); }
@@ -25,7 +48,10 @@ export async function readMetadata(bytes) {
       return { key, label, type, value };
     } catch { return { key, label, type, value:'', unreadable:true }; }
   });
-  return { doc, info, properties, infoCount: info?.keys().length ?? 0, hasXmp: doc.catalog.has(name('Metadata')), pageCount: doc.getPageCount() };
+  const hasXmp = doc.catalog.has(name('Metadata'));
+  // Details that other programs add, such as Company. "Trapped" is a printing setting, not a detail about people.
+  const others = (info?.keys() ?? []).map(key => key.decodeText()).filter(key => key !== 'Trapped' && !infoFields.some(([entry]) => entry === key));
+  return { doc, info, properties, others, infoCount: info?.keys().length ?? 0, hasXmp, xmp: hasXmp ? readXmp(doc) : null, pageCount: doc.getPageCount() };
 }
 
 // Remove a detached document-level object only if no other object still references it.
@@ -46,13 +72,14 @@ function removeIfOrphan(doc, ref) {
   doc.context.delete(ref);
 }
 
-export async function writeMetadata(bytes, edits, removeXmp, removeAll) {
-  const { doc, info } = await readMetadata(bytes);
+export async function writeMetadata(bytes, edits, removeXmp, removeAll, removeOthers = false) {
+  const { doc, info, others } = await readMetadata(bytes);
   if (removeAll) {
     const old = doc.context.trailerInfo.Info;
     delete doc.context.trailerInfo.Info;
     removeIfOrphan(doc, old);
   } else {
+    if (removeOthers) others.forEach(key => info.delete(name(key)));
     for (const [key, value] of edits) {
       const field = infoFields.find(([entry]) => entry === key);
       if (!field) throw Error('Unknown document property.');

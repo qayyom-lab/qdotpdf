@@ -1,8 +1,8 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { pageGallery } from './finish-refinements.js?v=stage-1-54';
 import { openJobResult, closeJobResult } from './job-result.js';
-import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
-import { readMetadata, writeMetadata } from './pdf-metadata-model.js?v=stage-1-19';
+import { resultThumbnailZoom } from './thumbnail-zoom.js';
+import { readMetadata, writeMetadata } from './pdf-metadata-model.js?v=stage-1-55';
 
 const vendor = new URL('./vendor/', import.meta.url);
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
@@ -25,11 +25,8 @@ const btn = (text, onclick, attrs = {}) => h('button', { type: 'button', class: 
 const say = (text, error = false) => { status.textContent = text; status.classList.toggle('error', error); };
 const destroy = pdf => { if (pdf) pdf.destroy().catch(() => {}); };
 const safeStem = name => name.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0,140) || 'document';
-let source, output, busy = false;
-let controls = [], removeXmp, saveButton;
-const changes = () => controls.map(({ row, control, initial }) => [row.key, control.value, initial]).filter(([,v,i]) => v !== i).map(([k,v]) => [k,v]);
-const signature = () => JSON.stringify([changes(), !!removeXmp?.checked]);
-const pending = () => !!(output && !output.downloaded) || !!(source && signature() !== (output?.signature ?? '[[],false]'));
+let source, output, busy = false, panel;
+const pending = () => !!(output && !output.downloaded) || !!(panel && panel.signature() !== (output?.signature ?? panel.untouched));
 // The Exit button (exit-button.js) asks before it leaves when there is work to lose.
 addEventListener('qdot-exit', event => { if (pending()) event.preventDefault(); });
 
@@ -40,8 +37,8 @@ function close(which) {
   if (which.url) URL.revokeObjectURL(which.url);
 }
 function startOver() {
-  if (busy || (pending() && !confirm('Start over and discard the current metadata changes or undownloaded result?'))) return;
-  close(source); close(output); source = output = undefined; controls = []; removeXmp = undefined;
+  if (busy || (pending() && !confirm('Start over and discard your changes or the PDF you have not downloaded?'))) return;
+  close(source); close(output); source = output = panel = undefined;
   host.replaceChildren(); result.replaceChildren(); closeJobResult(result);
   host.hidden = true; drop.hidden = guide.hidden = false; picker.value = '';
   $('finish').classList.remove('has-job-file');
@@ -62,64 +59,171 @@ function gallery(bytes, target, report, outputMode = false, zoom = null) {
   });
 }
 
-const entrySummary = count => count + (count === 1 ? ' document information entry' : ' document information entries');
-function showRemoveDialog(trigger) {
-  if (busy || !source || (!source.infoCount && !source.hasXmp)) return;
-  const dialog = h('dialog', { class:'metadata-remove-dialog', 'aria-labelledby':'metadata-remove-heading' });
-  const go = btn('Create Cleaned Copy', () => {
-    dialog.close();
-    save(true);
-  }, { class:'btn btn-primary' });
-  const cancel = btn('Cancel', () => dialog.close(), { autofocus:true });
-  dialog.append(h('h2', { id:'metadata-remove-heading', text:'Remove document metadata?' }),
-    h('p', { text:'A new copy will remove ' + entrySummary(source.infoCount) + (source.hasXmp ? ' and the document XMP packet.' : '. There is no document XMP packet.') }),
-    h('p', { class:'fnote', text:'Pending metadata edits will not be used. The original file stays unchanged. This does not remove information from pages, attachments or other objects.' }),
-    h('div', { class:'metadata-export' }, cancel, go));
-  dialog.addEventListener('close', () => {
-    dialog.remove();
-    if (!busy && trigger.isConnected) trigger.focus();
-  }, { once:true });
-  document.body.append(dialog); dialog.showModal();
-}
-function workspace() {
-  const { file, hasXmp, properties, pageCount, infoCount, cleaned } = source;
-  const strip = h('div', { class:'finish-gallery finish-input-gallery' });
-  const note = h('p', { text:'Page contents are not edited. Select any thumbnail for a larger preview.' });
-  const zoom = thumbnailZoom(strip, { initial: matchMedia('(max-width:600px)').matches ? 86 : 104 });
-  const preview = h('section', { class:'finish-source-panel', 'aria-label':'Original page previews' },
-    h('div', { class:'finish-source-zoom-head' }, h('h2', { text:'Original pages' }), zoom), note, strip);
-  controls = properties.map(row => {
-    const control = h(row.key === 'Subject' ? 'textarea' : 'input', { type:row.type || 'text', maxlength:2000,
-      step:row.type === 'datetime-local' ? 1 : undefined, id:'metadata-' + row.key });
-    control.value = row.value;
-    return { row, control, initial:control.value };
+const svg = shape => '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + shape + '</svg>';
+const ICONS = {
+  edit: '<path d="M4 20l1-4L16 5l3 3L8 19l-4 1zM14 7l3 3"/>',
+  some: '<circle cx="10" cy="8" r="3.500"/><path d="M3.500 20c.5-4 3-6 6.500-6 1.200 0 2.300.2 3.200.7M15 18.500h6"/>',
+  all: '<path d="M6 3h8l4 4v5M6 3v18h6M14 3v4h4M15.500 15.500l5 5M20.500 15.500l-5 5"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.500M12 7.500v.2"/>',
+  to: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
+  down: '<path d="M6 9l6 6 6-6"/>'
+};
+const icon = (name, cls) => { const node = h('span', { class:cls }); node.innerHTML = svg(ICONS[name]); return node; };
+const NEEDS = [['edit','Edit details','title, author, more'], ['some','Remove some','you pick which'], ['all','Remove all','leave it empty']];
+// What "Remove some" can take out, and what is ticked at the start: what tells who made the file, how and when.
+const GROUPS = [['author','Author',['Author'],true], ['programs','Programs used',['Creator','Producer'],true], ['dates','Dates',['CreationDate','ModDate'],true],
+  ['title','Title',['Title'],false], ['subject','Subject and keywords',['Subject','Keywords'],false]];
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const day = value => Number(value.slice(8,10)) + ' ' + MONTHS[value.slice(5,7) - 1] + ' ' + value.slice(0,4);
+const readable = (row, value) => row.type && value ? day(value) + ', ' + value.slice(11,16) : value;
+const list = words => words.length < 2 ? words.join('') : words.slice(0,-1).join(', ') + ' and ' + words.at(-1);
+
+/** The settings on the left and the "What people will see" table. plan() is what the new PDF gets. */
+function detailsPanel({ properties, others, hasXmp, xmp }) {
+  // A detail that is only in the second copy counts too: other programs show it.
+  const rows = properties.map(row => ({ ...row, onlyXmp: !row.value && !row.unreadable && !!xmp?.values[row.key], now: row.value || (!row.unreadable && xmp?.values[row.key]) || '' }));
+  const row = key => rows.find(item => item.key === key);
+  const has = item => !!item.now || !!item.unreadable;
+  let want = 'edit';
+
+  const radios = NEEDS.map(([value]) => h('input', { type:'radio', class:'oc-radio', name:'md-need', value, onchange:() => { want = value; sync(); } }));
+  const group = (title, ...kids) => h('fieldset', { class:'oc-group', 'aria-label':title },
+    h('div', { class:'oc-head' }, h('span', { class:'oc-step' }), h('span', { text:title })), ...kids);
+  const hint = text => h('p', { class:'pp-hint', text });
+  const g1 = group('What do you need?', h('div', { class:'oc-cards' }, NEEDS.map(([value, label, sub], i) =>
+    h('label', { class:'oc-card' }, radios[i], icon(value, 'oc-icon'), h('b', { class:'oc-name', text:label }), h('small', { class:'oc-sub', text:sub })))));
+
+  for (const item of rows) {
+    item.control = h('input', { type:item.type || 'text', maxlength:item.type ? undefined : 2000, step:item.type ? 1 : undefined,
+      id:'metadata-' + item.key, autocomplete:'off', placeholder:item.type ? undefined : 'Empty', oninput:() => sync() });
+    item.control.value = item.now;
+    item.initial = item.control.value;
+    item.field = h('label', { class:'md-field' + (['Title','Keywords','CreationDate','ModDate'].includes(item.key) ? ' md-wide' : '') }, h('span', { text:item.label }), item.control,
+      item.unreadable ? h('small', { text:'The value could not be read. It stays unless you replace or remove it.' }) : null);
+  }
+  const fields = keys => h('div', { class:'md-fields' }, keys.map(key => row(key).field));
+  const archive = hasXmp && xmp.archive;
+  const second = hasXmp ? h('input', { type:'checkbox', id:'metadata-remove-xmp', onchange:() => sync() }) : null;
+  if (second) second.checked = !archive;
+  const secondHint = hint('');
+  const g2 = group('Type the new details', fields(['Title','Author','Subject','Keywords']), hint('Clear a box to remove that detail.'),
+    h('details', { class:'md-more' }, h('summary', {}, icon('down', 'md-down'), 'Program and dates'), fields(['Creator','Producer','CreationDate','ModDate']), hint('Times are in UTC.')),
+    second ? h('div', { class:'md-second' }, h('label', { class:'md-tick' }, second, h('span', { text:'Also remove the hidden second copy of these details' })), secondHint) : null);
+
+  const line = (item, tick, text) => h(tick ? 'label' : 'div', { class:'md-row' }, tick, h('b', { text:item }), h('span', { class:'md-value', text, title:text }));
+  const brief = keys => {
+    const values = [...new Set(keys.map(row).filter(has).map(item => item.unreadable ? 'unreadable' : item.type ? day(item.now) : item.now))];
+    return values.join(', ') || 'empty';
+  };
+  const groups = [...GROUPS, ...(others.length ? [['others','Other details',[],true]] : [])].map(([id, label, keys, start]) => {
+    const filled = id === 'others' || keys.map(row).some(has);
+    const tick = h('input', { type:'checkbox', id:'metadata-drop-' + id, disabled:!filled, onchange:() => sync() });
+    tick.checked = start && filled;
+    return { id, label, keys, tick, filled, start: tick.checked, node: line(label, tick, id === 'others' ? others.join(', ') : brief(keys)) };
   });
-  const fields = h('div', { class:'metadata-fields' }, controls.map(({ row, control }) => h('label', {},
-    h('span', { text:row.label }), control, row.unreadable ? h('small', { text:'The original value could not be displayed and is kept unless replaced or removed.' }) : null)));
-  removeXmp = hasXmp ? h('input', { type:'checkbox', id:'metadata-remove-xmp' }) : undefined;
-  const xmp = h('fieldset', { class:'metadata-xmp' }, h('legend', { text:'Document XMP metadata' }),
-    h('p', { class:'fnote', text:hasXmp ? 'This PDF contains an XMP packet. Keeping it does not synchronize it with your edits; some apps may show the older values.' : 'No document-level XMP packet was found.' }),
-    removeXmp ? h('label', {}, removeXmp, 'Remove document XMP from the edited copy') : null);
-  saveButton = h('button', { type:'submit', class:'btn btn-primary finish-run', text:'Save Metadata' });
-  const remove = btn('Remove Document Metadata', event => showRemoveDialog(event.currentTarget), { disabled: !infoCount && !hasXmp, 'data-job-start-over': true });
-  const form = h('form', { class:'finish-form' }, h('h2', { text:'Document information' }),
-    cleaned ? h('p', { class:'metadata-clean-status', text:'You’re working on the cleaned copy. To see the original metadata again, choose the original PDF.' }) : null,
-    h('p', { class:'fnote', text:'Clear an existing field to remove it. Dates are interpreted in UTC.' }), fields, xmp,
-    h('p', { class:'fnote metadata-limits', text:'Not a privacy sanitizer: page contents, attachments, forms, bookmarks, and metadata on individual objects remain.' }),
-    h('div', { class:'metadata-export' }, saveButton, remove),
-    h('p', { class:'fnote', text:'Save Metadata applies edits above. Remove Document Metadata creates a copy without the entire document Info dictionary or document-level XMP.' }));
-  form.onsubmit = event => { event.preventDefault(); save(false); };
+  const archiveText = 'This PDF is marked as an archive or accessible file (PDF/A or PDF/UA). Removing the hidden second copy takes that mark away.';
+  const g3 = group('Tick what to remove', h('div', { class:'md-rows' }, groups.map(item => item.node)),
+    hasXmp ? hint(archive ? archiveText : 'The hidden second copy of these details is removed too.') : null);
+  const g4 = group('This will be removed', h('div', { class:'md-rows md-fixed' }, line('Title and author', null, brief(['Title','Author'])), line('Subject and keywords', null, brief(['Subject','Keywords'])),
+    line('Programs used', null, brief(['Creator','Producer'])), line('Dates', null, brief(['CreationDate','ModDate'])),
+    others.length ? line('Other details', null, others.join(', ')) : null, hasXmp ? line('Hidden second copy', null, 'found in this PDF') : null),
+    archive ? hint(archiveText) : null);
+
+  const summaryLine = h('span', { class:'oc-summary-line' }), problem = h('p', { class:'pp-problem', role:'alert', hidden:true });
+  const go = h('button', { type:'submit', class:'btn btn-primary finish-run' });
+  const summary = h('div', { class:'oc-summary' }, h('b', { class:'oc-summary-title', text:'Your PDF' }), summaryLine, problem, h('div', { class:'bar' }, go));
+  const layout = h('div', { class:'oc-layout pp-layout' }, g1, g2, g3, g4, summary,
+    h('p', { class:'fnote', text:'Your original file is not changed. Text, comments, form answers and attachments inside the PDF stay as they are.' }));
+
+  const body = h('tbody');
+  const table = h('table', { class:'md-table' }, h('caption', {}, icon('info', 'md-info'), 'Document properties'),
+    h('thead', {}, h('tr', {}, h('th', { scope:'col' }, h('span', { class:'pp-said', text:'Detail' })), h('th', { scope:'col', text:'Now' }), h('th', { scope:'col', text:'In the new PDF' }))), body);
+
+  function plan() {
+    const removeAll = want === 'all', dropped = groups.filter(item => item.tick.checked);
+    const stripXmp = hasXmp && (want !== 'edit' || second.checked);
+    const next = {}, edits = [];
+    for (const item of rows) {
+      const dirty = want === 'edit' && item.control.value !== item.initial;
+      const drop = want === 'some' && dropped.some(one => one.keys.includes(item.key)) && has(item);
+      next[item.key] = removeAll || drop ? '' : dirty ? item.control.value : item.now;
+      item.changed = removeAll || drop ? has(item) : dirty;
+      item.keeps = item.unreadable && !item.changed;
+      // A detail that is only in the second copy moves to the normal place when that copy goes.
+      if (!removeAll && (item.changed || (item.onlyXmp && stripXmp))) edits.push([item.key, next[item.key]]);
+    }
+    const removeOthers = want === 'some' && dropped.some(item => item.id === 'others');
+    return { want, removeAll, stripXmp, removeOthers, edits, next, dropped };
+  }
+  const signature = () => { const p = plan(); return JSON.stringify([p.want, p.stripXmp, p.removeOthers, p.edits]); };
+  /** Nothing to do for this choice: says why above the button. */
+  function missing() {
+    const p = plan(), bad = rows.find(item => p.want === 'edit' && !item.control.validity.valid);
+    const text = bad ? 'Check the date in "' + bad.label + '".'
+      : p.removeAll ? (rows.some(has) || others.length || hasXmp ? '' : 'This PDF has no details to remove.')
+      : p.want === 'some' ? (p.dropped.length ? '' : groups.some(item => item.filled) ? 'Tick at least one detail to remove.' : 'This PDF has no details to remove.')
+      : p.edits.length || p.stripXmp ? '' : 'Change a detail first.';
+    problem.textContent = text; problem.hidden = !text;
+    if (bad) { bad.control.closest('details')?.setAttribute('open', ''); bad.control.focus(); }
+    return !!text;
+  }
+  function sync() {
+    const p = plan();
+    radios.forEach(radio => { radio.checked = radio.value === want; radio.closest('label').classList.toggle('on', radio.checked); });
+    g2.hidden = want !== 'edit'; g3.hidden = want !== 'some'; g4.hidden = want !== 'all';
+    [g1, g2, g3, g4].filter(node => !node.hidden).forEach((node, i) => { node.querySelector('.oc-step').textContent = i + 1; });
+    rows.forEach(item => item.control.classList.toggle('md-changed', want === 'edit' && item.changed));
+    groups.forEach(item => item.node.classList.toggle('on', item.tick.checked));
+    if (second) secondHint.textContent = archive ? archiveText : second.checked ? 'This PDF has one. If it stays, some programs may still show the old title and author.' : 'It stays, so some programs may still show the old details.';
+    const count = rows.filter(item => item.changed).length;
+    const kept = groups.filter(item => item.filled && !item.tick.checked).map(item => item.label.toLowerCase());
+    summaryLine.textContent = p.removeAll ? 'No details left in the new PDF'
+      : p.want === 'some' ? (p.dropped.length ? 'Removed: ' + list(p.dropped.map(item => item.label.toLowerCase())) + (kept.length ? ' · ' + list(kept) + (kept.length > 1 || /s$/.test(kept[0]) ? ' stay' : ' stays') : '') : 'Nothing ticked yet')
+      : (count ? count + (count === 1 ? ' detail changed' : ' details changed') : 'No details changed yet') + (p.stripXmp ? ' · hidden copy removed' : '');
+    go.textContent = p.removeAll ? 'Remove all details' : p.want === 'some' ? 'Remove details' : 'Save details';
+    problem.hidden = true;
+
+    const cell = (tag, text, empty) => h(tag, { class:empty ? 'md-empty' : null, text });
+    const add = (label, now, next, changed) => h('tr', { class:changed ? 'md-on' : null }, h('th', { scope:'row', text:label }),
+      h('td', {}, cell(changed && now ? 's' : 'span', now || 'empty', !now)),
+      h('td', {}, h('span', { class:'md-new' }, icon('to', 'md-to'), next ? cell('b', next) : changed ? h('span', { class:'md-tag', text:'Removed' }) : cell('span', 'empty', true))));
+    body.replaceChildren(...rows.map(item => add(item.label, item.unreadable ? 'could not be read' : readable(item, item.now), item.keeps ? 'stays as it is' : readable(item, p.next[item.key]), item.changed)),
+      ...(others.length ? [add('Other details', others.join(', '), p.removeAll || p.removeOthers ? '' : others.join(', '), p.removeAll || p.removeOthers)] : []),
+      ...(hasXmp ? [add('Hidden second copy', 'yes', p.stripXmp ? '' : 'yes', p.stripXmp)] : []));
+  }
+  function reset() {
+    want = 'edit';
+    rows.forEach(item => { item.control.value = item.initial; });
+    groups.forEach(item => { item.tick.checked = item.start; });
+    if (second) second.checked = !archive;
+    sync();
+  }
+  sync();
+  return { layout, table, go, plan, signature, missing, reset, untouched: signature() };
+}
+
+function workspace() {
+  const { file, pageCount } = source;
+  panel = detailsPanel(source);
+  const strip = h('div', { class:'finish-gallery finish-input-gallery' });
+  const note = h('span', { text:'Select a page to see it larger.' });
+  const form = h('form', { class:'finish-form', novalidate:true }, panel.layout);
+  form.onsubmit = event => { event.preventDefault(); save(); };
+  const seen = h('section', { class:'live-preview-panel md-seen', 'aria-label':'What people will see' }, h('h2', { text:'What people will see' }),
+    h('p', { class:'md-lead', text:'In the file’s Properties window. Coloured rows are the ones that change.' }), panel.table,
+    h('p', { class:'md-pages-note' }, h('b', { text:'Your pages do not change.' }), ' ', note), strip);
   const reset = btn('Reset', () => {
-    if (busy || (!changes().length && !removeXmp?.checked)) return;
-    if (confirm(cleaned ? 'Reset to the cleaned copy’s metadata?' : 'Restore the original values?')) { controls.forEach(({ control, initial }) => { control.value = initial; }); if (removeXmp) removeXmp.checked = false; }
+    if (busy || panel.signature() === panel.untouched) return;
+    if (confirm('Put back the original details?')) panel.reset();
   }, { 'data-job-reset': true });
   const reopen = btn('Change file', () => {
     if (!busy) window.qdotChangeFile(() => { picker.value = ''; picker.click(); });
   });
   host.replaceChildren(h('div', { class:'finish-file' }, h('strong', { text:file.name }), h('span', { text:' · ' + pageCount + (pageCount === 1 ? ' page' : ' pages') })),
     h('div', { class:'metadata-toolbar', 'aria-label':'Document job actions' }, reopen,
-      h('div', { class:'job-reset-group' }, reset, btn('Start Over', startOver, { 'data-job-start-over': true }))), form, preview);
-  gallery(source.bytes, strip, note, false, zoom);
+      h('div', { class:'job-reset-group' }, reset, btn('Start Over', startOver, { 'data-job-start-over': true }))),
+    h('div', { class:'finish-workspace with-live-preview pp-workspace' }, form, seen));
+  gallery(source.bytes, strip, note);
 }
 
 async function load(file) {
@@ -129,9 +233,9 @@ async function load(file) {
   busy = true; say('Reading document properties…');
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
-    const { hasXmp, properties, pageCount, infoCount } = await readMetadata(bytes);
+    const { hasXmp, xmp, properties, others, pageCount, infoCount } = await readMetadata(bytes);
     close(source); close(output); output = undefined;
-    source = { file, bytes, hasXmp, properties, pageCount, infoCount };
+    source = { file, bytes, hasXmp, xmp, properties, others, pageCount, infoCount };
     closeJobResult(result);
     host.hidden = false; guide.hidden = drop.hidden = true;
     $('finish').classList.add('has-job-file'); document.body.classList.add('has-files');
@@ -140,38 +244,32 @@ async function load(file) {
   finally { busy = false; }
 }
 
-async function save(removeAll) {
-  if (busy || !source) return;
-  const edits = changes(), stripXmp = !!removeXmp?.checked, currentSignature = signature();
-  if (!removeAll && !edits.length && !stripXmp) { say('Change a field or choose to remove metadata first.', true); return; }
+async function save() {
+  if (busy || !source || panel.missing()) return;
+  const { want, edits, stripXmp, removeAll, removeOthers } = panel.plan(), signature = panel.signature(), saveButton = panel.go;
   busy = true; saveButton.disabled = true; say('Saving…');
   try {
-    const before = { infoCount: source.infoCount, hasXmp: source.hasXmp };
-    const bytes = await writeMetadata(source.bytes, edits, stripXmp, removeAll);
+    const bytes = await writeMetadata(source.bytes, edits, stripXmp, removeAll, removeOthers);
     const checked = await readMetadata(bytes);
-    if ((removeAll && checked.infoCount !== 0) || ((removeAll || stripXmp) && checked.hasXmp)) {
-      throw Error('The requested metadata removal could not be verified. The original PDF was not changed.');
+    const left = edits.some(([key, value]) => { const row = checked.properties.find(item => item.key === key); return !value && (row.value || row.unreadable); });
+    if (left || (removeAll && checked.infoCount !== 0) || (removeOthers && checked.others.length) || ((removeAll || stripXmp) && checked.hasXmp)) {
+      throw Error('The details could not be removed safely. Your original PDF was not changed.');
     }
     close(output);
-    const saved = output = { url: URL.createObjectURL(new Blob([bytes], { type:'application/pdf' })), signature: removeAll ? '[[],false]' : currentSignature, downloaded:false };
+    const saved = output = { url: URL.createObjectURL(new Blob([bytes], { type:'application/pdf' })), signature, downloaded:false };
     const strip = h('div', { class:'finish-preview-strip finish-gallery' });
-    const note = h('p', { class:'finish-preview-info', text: removeAll ? 'Document information: ' + before.infoCount + ' → 0 entries. Document XMP: ' + (before.hasXmp ? 'removed' : 'not present') + '. The original file was not changed.'
-      : source.hasXmp && !stripXmp ? 'Document information was updated. Existing XMP was kept, so some viewers may show older values.' : 'The new PDF has your updated document properties.' });
+    const note = h('p', { class:'finish-preview-info', text: removeAll ? 'The new PDF has no title, author, programs or dates in its properties. Your original file was not changed.'
+      : want === 'some' ? 'The details you ticked are gone from the new PDF. Your original file was not changed.'
+      : source.hasXmp && !stripXmp ? 'The new PDF has your details. The hidden second copy was kept, so some programs may show the old ones.' : 'The new PDF has your details. Your original file was not changed.' });
     const zoom = resultThumbnailZoom(strip, { initial: matchMedia('(max-width:600px)').matches ? 125 : 170 });
-    result.replaceChildren(h('div', { class:'tick', text:'✓' }), h('h2', { text: removeAll ? 'Document metadata removed' : 'PDF metadata saved' }),
+    result.replaceChildren(h('div', { class:'tick', text:'✓' }), h('h2', { text: removeAll ? 'All details removed' : want === 'some' ? 'Details removed' : 'Details saved' }),
       note, zoom, strip, h('div', { class:'finish-downloads' },
-        h('a', { class:'download', href:saved.url, download:(removeAll ? 'metadata-removed_' : 'metadata-edited_') + safeStem(source.file.name) + '.pdf', text:'Download PDF',
+        h('a', { class:'download', href:saved.url, download:(want === 'edit' ? 'metadata-edited_' : 'metadata-removed_') + safeStem(source.file.name) + '.pdf', text:'Download PDF',
           onclick: () => { saved.downloaded = true; } })),
       h('div', { class:'finish-result-actions' },
         btn('← Back to PDF Metadata', () => closeJobResult(result, saveButton)),
         h('a', { href: '/', class:'btn btn-primary', text:'Back to All Tools' }),
         btn('Start Over', startOver, { 'data-job-start-over': true })));
-    if (removeAll) {
-      const originalFile = source.file;
-      close(source);
-      source = { file: originalFile, bytes, hasXmp: false, properties: checked.properties, pageCount: checked.pageCount, infoCount: 0, cleaned: true };
-      workspace();
-    }
     openJobResult(result); say('');
     const previewState = h('p', { class:'fnote', role:'status' });
     strip.after(previewState);
@@ -191,7 +289,7 @@ document.addEventListener('dragleave', event => { if (!event.relatedTarget) high
 document.addEventListener('drop', event => {
   if (!event.dataTransfer?.files.length) return;
   event.preventDefault(); highlight(false);
-  if (busy || !result.hidden || (pending() && !confirm('Choose a new PDF and discard the current changes?'))) return;
+  if (busy || !result.hidden || (pending() && !confirm('Open a new PDF and discard your changes?'))) return;
   load(event.dataTransfer.files[0]);
 });
 picker.addEventListener('change', () => { const file = picker.files[0]; picker.value = ''; load(file); });

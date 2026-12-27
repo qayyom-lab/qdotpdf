@@ -32,6 +32,9 @@ All tools, the buttons on top:
 - Protect PDF: a Show password tick under each password box, and Generate password with Copy, New one, length and symbols. The dashes are part of the password.
 - Protect PDF: Print, Edit, Copy and Comment in one row under "After opening, people can:". A note shows when both passwords are the same or the owner password is missing, and the button waits until that is put right. Before, a file without an owner password could be made with limits that did nothing.
 - Unlock PDF: a Show password tick under the password box.
+- PDF Metadata: new layout. First choose Edit details, Remove some or Remove all. Only the boxes for that choice show. On the right, "What people will see" lists every detail now and in the new PDF, with the changes in colour. Small pages stand below it.
+- PDF Metadata: Remove some (new) takes out the author, programs and dates, and keeps the title. You can tick others. It also finds extra details, such as Company and Manager.
+- PDF Metadata: the hidden second copy of the details, which many PDFs have, is now removed from the start when you save, so the old author no longer stays behind. Files marked PDF/A or PDF/UA keep it unless you tick the box, because it carries that mark.
 - Safari: the numbered headings of the setting boxes stand inside the box, as in Chrome, and no longer across its top edge.
 
 # QdotPDF Stage 1.54 (26 Dec 2026): Watermark, Page numbers, Crop, Resize and OCR
