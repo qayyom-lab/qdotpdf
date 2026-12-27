@@ -71,11 +71,13 @@
   const IMG_TOOLS = ['images-to-pdf.html', 'jpg-to-pdf.html', 'png-to-pdf.html', 'webp-to-pdf.html'];
   const isPdf = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
   const isImg = (f) => /^image\/(jpeg|png|webp)$/.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name);
+  const isXls = (f) => /\.(xlsx|xlsm|csv)$/i.test(f.name);
   const isTxt = (f) => f.type === 'text/plain' || /\.txt$/i.test(f.name);
   // Which of the held files a tool can really take: Merge takes every PDF, image tools take every image,
   // Text to PDF and the one-PDF tools take a single file.
   const filesFor = (href, list) => {
     const pdfs = list.filter(isPdf), imgs = list.filter(isImg), txts = list.filter(isTxt);
+    if (href === 'excel-to-pdf.html') return list.filter(isXls).slice(0, 1);
     if (href === 'merge-pdf.html') return pdfs;
     if (IMG_TOOLS.includes(href)) return imgs;
     if (href === 'text-to-pdf.html') return txts.slice(0, 1);
@@ -102,29 +104,30 @@
   const size = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   const openPanel = () => {
-    const pdfs = files.filter(isPdf), imgs = files.filter((f) => !isPdf(f) && isImg(f)), txts = files.filter((f) => !isPdf(f) && !isImg(f) && isTxt(f));
-    const other = files.filter((f) => !isPdf(f) && !isImg(f) && !isTxt(f));
+    const pdfs = files.filter(isPdf), imgs = files.filter((f) => !isPdf(f) && isImg(f)), xls = files.filter(isXls), txts = files.filter((f) => !isPdf(f) && !isImg(f) && !isXls(f) && isTxt(f));
+    const other = files.filter((f) => !isPdf(f) && !isImg(f) && !isXls(f) && !isTxt(f));
     const groups = [];
     if (pdfs.length === 1) groups.push({ title: 'For your PDF', tools: PDF_TOOLS });
     if (pdfs.length > 1) groups.push({ title: 'For your ' + pdfs.length + ' PDFs', tools: ['merge-pdf.html'], note: 'Other tools work on one PDF at a time. Drop a single PDF to see them.' });
     if (imgs.length) groups.push({ title: imgs.length > 1 ? 'For your ' + imgs.length + ' images' : 'For your image', tools: ['images-to-pdf.html'] });
     if (txts.length) groups.push({ title: 'For your text file', tools: ['text-to-pdf.html'], note: txts.length > 1 ? 'Text to PDF uses one file at a time, so it will use ' + txts[0].name + '.' : '' });
+    if (xls.length) groups.push({ title: 'For your spreadsheet', tools: ['excel-to-pdf.html'], note: xls.length > 1 ? 'Excel to PDF uses one file at a time, so it will use ' + xls[0].name + '.' : '' });
     const kinds = [...new Set(other.map((f) => ((f.name.match(/\.([a-z0-9]+)$/i) || [])[1] || 'These').toUpperCase()))];
     const skipped = other.length ? (groups.length ? plural(other.length, 'file', 'files') + ' skipped: ' : '') + kinds.join(', ') + ' files aren’t supported yet.' : '';
-    const supported = pdfs.length + imgs.length + txts.length;
+    const supported = pdfs.length + imgs.length + txts.length + xls.length;
     const one = groups.length === 1;
-    lastLead = !supported ? '' : one ? (pdfs.length > 1 ? pdfs.length + ' PDFs' : imgs.length > 1 ? imgs.length + ' images' : (pdfs[0] || imgs[0] || txts[0]).name) : plural(supported, 'file', 'files');
+    lastLead = !supported ? '' : one ? (pdfs.length > 1 ? pdfs.length + ' PDFs' : imgs.length > 1 ? imgs.length + ' images' : (pdfs[0] || imgs[0] || xls[0] || txts[0]).name) : plural(supported, 'file', 'files');
     const total = files.reduce((t, f) => t + f.size, 0);
     if (!supported) { showUnsupported(other); return; }
     const btn = (h) => `<button type="button" class="dz-tool" data-href="${h}">${iconOf(h)}<strong>${nameOf(h)}</strong></button>`;
     panel.innerHTML = `<div class="dz-card"><button type="button" class="dz-x" aria-label="Close">×</button>
       <h2 id="dz-title">What do you want to do?</h2>
-      <p class="dz-file">${supported ? `<b></b> · ${size(total)} · stays on your device` : 'This file type isn’t supported yet. Try a PDF, an image (JPG, PNG, WebP) or a text file.'}</p>
+      <p class="dz-file">${supported ? `<b></b> · ${size(total)} · stays on your device` : 'This file type isn’t supported yet. Try a PDF, an image (JPG, PNG, WebP), an Excel or CSV file, or a text file.'}</p>
       ${groups.map((g) => `${one ? '' : `<h3 class="dz-group">${g.title}</h3>`}<div class="dz-grid">${g.tools.map(btn).join('')}</div>${g.note ? `<p class="dz-note">${g.note.replace(/[<&]/g, (c) => c === '<' ? '&lt;' : '&amp;')}</p>` : ''}`).join('')}
       ${skipped && supported ? `<p class="dz-note dz-skip">${skipped}</p>` : ''}
       ${supported ? '<button type="button" class="dz-all">Or choose a tool manually</button>' : ''}<p class="dz-msg" role="status"></p></div>`;
     const b = panel.querySelector('.dz-file b'); if (b) b.textContent = lastLead;
-    files = [...pdfs, ...imgs, ...txts];
+    files = [...pdfs, ...imgs, ...xls, ...txts];
     panel.hidden = false;
     (panel.querySelector('.dz-tool') || panel.querySelector('.dz-x')).focus();
     if (pdfs.length === 1 && one) offerFill(pdfs[0]);
@@ -169,7 +172,7 @@
     const kind = KIND[ext] || (ext ? ext + ' file' : 'Unknown file type');
     panel.innerHTML = `<div class="dz-card dz-bad"><button type="button" class="dz-x" aria-label="Close">×</button>
       <h2 id="dz-title"><span class="dz-warn" aria-hidden="true">!</span>This file isn’t supported yet</h2>
-      <div class="dz-badbox"><p><b></b> · ${kind}</p><p class="dz-badline">QdotPDF opens PDFs, images (JPG, PNG, WebP) and text files.</p></div>
+      <div class="dz-badbox"><p><b></b> · ${kind}</p><p class="dz-badline">QdotPDF opens PDFs, images (JPG, PNG, WebP), Excel (.xlsx), CSV and text files.${ext === 'XLS' ? ' Save this file as .xlsx in Excel first.' : ''}</p></div>
       <button type="button" class="dz-again">Choose another file</button></div>`;
     panel.querySelector('.dz-badbox b').textContent = f.name + (list.length > 1 ? ' and ' + (list.length - 1) + ' more' : '');
     files = []; panel.hidden = false;
@@ -196,7 +199,7 @@
   document.body.appendChild(bar);
   const hold = (list, name) => {
     held = list;
-    const pdfN = list.filter(isPdf).length, kinds = (pdfN ? 1 : 0) + (list.some((f) => !isPdf(f) && isImg(f)) ? 1 : 0) + (list.some((f) => !isPdf(f) && !isImg(f) && isTxt(f)) ? 1 : 0);
+    const pdfN = list.filter(isPdf).length, kinds = (pdfN ? 1 : 0) + (list.some((f) => !isPdf(f) && isImg(f)) ? 1 : 0) + (list.some((f) => !isPdf(f) && !isImg(f) && isTxt(f)) ? 1 : 0) + (list.some(isXls) ? 1 : 0);
     const text = list.length === 1 ? ' is ready. Pick any tool below and it opens with your file.'
       : kinds > 1 ? ' are ready. Pick any tool below and it opens with the files that suit it.'
       : pdfN > 1 ? ' are ready. Merge PDF uses all of them; other tools use the first one.'
@@ -225,7 +228,7 @@
   if (field) {
     const pick = document.createElement('label');
     pick.className = 'ft-file'; pick.title = coarse ? 'Add a file' : 'Drop a file here, or click to choose one';
-    pick.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle class="ft-disc" cx="12" cy="12" r="10.6" fill="#fff2dd" stroke="none"/><path d="M12 7v10M7 12h10" stroke="#ff9100" stroke-width="2.6"/></svg><span>' + (coarse ? 'Add file' : 'Drop file') + '</span><input type="file" multiple accept=".pdf,application/pdf,image/jpeg,image/png,image/webp,.txt,text/plain" aria-label="Choose a file to see the right tools" hidden>';
+    pick.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle class="ft-disc" cx="12" cy="12" r="10.6" fill="#fff2dd" stroke="none"/><path d="M12 7v10M7 12h10" stroke="#ff9100" stroke-width="2.6"/></svg><span>' + (coarse ? 'Add file' : 'Drop file') + '</span><input type="file" multiple accept=".pdf,application/pdf,image/jpeg,image/png,image/webp,.txt,text/plain,.xlsx,.xlsm,.csv" aria-label="Choose a file to see the right tools" hidden>';
     field.appendChild(pick);
     const fi = pick.querySelector('input');
     fi.addEventListener('change', () => { files = [...fi.files]; fi.value = ''; if (files.length) openPanel(); });

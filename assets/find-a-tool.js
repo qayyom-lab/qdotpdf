@@ -15,7 +15,7 @@
   const mobile = window.matchMedia('(max-width: 600px)');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const viewport = window.visualViewport;
-  // Stage 1.53: PDF to Word and PDF to Excel exist; the way back and PowerPoint do not yet.
+  // PDF to Word, PDF to Excel and Excel to PDF exist; Word to PDF and PowerPoint do not yet.
   const officeWay = /\b(?:word|excel|docx?|xlsx?|csv|spreadsheet|powerpoint|pptx?)\b.* to pdf\b/;
   const officeWords = /\b(?:word|excel|docx?|xlsx?|powerpoint|pptx?)\b/;
   const aliases = {
@@ -53,6 +53,7 @@
     'pdf-to-webp': 'convert PDF to WebP',
     'pdf-to-word': 'convert PDF to Word document doc docx editable scan to Word Microsoft Office OCR',
     'pdf-to-excel': 'convert PDF to Excel spreadsheet xls xlsx csv table tables bank statement extract table Google Sheets Microsoft Office',
+    'excel-to-pdf': 'convert Excel to PDF xlsx xls xlsm csv spreadsheet workbook sheet to PDF Google Sheets Microsoft Office print save',
     'pdf-to-text': 'convert PDF to text',
     'text-to-pdf': 'convert text to PDF txt markdown md notepad plain text paste text',
     'create-pdf': 'create new PDF write document letter memo notice price list meeting notes minutes cover letter job application receipt invoice quotation quote resume CV table blank page type make PDF from scratch editor'
@@ -157,6 +158,7 @@
         insideTitle(term)
       );
       if (/^pdf-to-(?:word|excel)$/.test(item.slug) && officeWay.test(value)) return null;
+      if (item.slug === 'excel-to-pdf' && /\bpdf to\b/.test(value)) return null;
       if (!termsMatch && item.slug !== preferred) return null;
       const exactIntent = intent.length && intent.every(term => item.aliasWords.includes(term));
       const titleAtWordStart = (' '+item.title).includes(' '+value);

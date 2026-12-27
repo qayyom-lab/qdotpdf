@@ -1,3 +1,29 @@
+# QdotPDF Stage 1.57 (27 Dec 2026): Excel to PDF
+
+To test: double-click Start-QdotPDF.cmd in this folder, then open Excel to PDF from All tools, or drop an Excel file on the homepage.
+
+- New tool: Excel to PDF for .xlsx, .xlsm and .csv files. Nothing is uploaded.
+- Sheets: choose which sheets go in. Hidden sheets are listed but start unticked.
+- Page fit: Fit to width (all columns on one page), Fit to page (the whole sheet on one page), or As in Excel (print area, page breaks, scaling, title rows, headers and footers from the file).
+- Orientation: Automatic, Portrait or Landscape. Paper: as in the file, A4, A3, A5, US Letter, US Legal, Tabloid. Margins: as in the file, Normal, Moderate, Narrow, Wide, or Custom for each side. Grid lines on or off.
+- Date style: when the look of the dates depends on the computer, choose 31/12/2026, 31-12-2026, 31-12-26 and more.
+- The preview shows the real PDF page, and says how much the sheet was reduced. Small pictures of all pages are below it; click one to go there. The preview can be zoomed up to 400% and moved by dragging.
+- Repeat header rows: found by itself for every sheet (table, filter, frozen rows, or by its look), or type the rows. As in Excel repeats only what the file sets.
+- Page numbers: six positions and four styles, such as Page 1 of 9.
+- Kept: colors, borders, fonts, merged cells, number and date formats, conditional formatting, pictures, common charts, sparklines, shapes, links, headers and footers, Arabic and right-to-left sheets.
+- Text in the PDF can be selected and searched. Several sheets get one bookmark each.
+- Files without saved results are calculated here where possible. The finish page says when something was left out.
+- Not possible: .xls and .xlsb (save as .xlsx first), files with a password, SmartArt, form buttons and the newest chart types. 3D charts are drawn flat.
+- Homepage: Excel to PDF stands next to PDF to Excel in All tools. PDF to Word, PDF to Excel and Excel to PDF have a small "New" text there. Excel to PDF is also in the eight big cards in place of Create PDF (still in All tools), 38 tools, found by the search box, and offered when an Excel or CSV file is dropped.
+- New file icons in the style of our PDF icon: green for Excel and CSV, blue for Word. They are on the Excel to PDF file line, the As in Excel choice, and the finish page of PDF to Word and PDF to Excel.
+- Homepage: the Word and Excel tools have blue and green icons.
+- About, the no-limits page, the homepage questions and the sitemap say that Excel to PDF exists.
+- Five new guides: PDF to Word, PDF to Excel, Excel to PDF, printing a booklet, making a PDF black and white. They are on the Guides page, linked from their tools, and in the sitemap.
+- Corrected: one guide still said that QdotPDF can't convert PDF to Word or Excel; the iLovePDF and Sejda comparisons and the free tools page now name the new tools.
+- More links between related tools.
+
+New files: five how-to-*.html guides, assets/guides/, excel-to-pdf.html, assets/excel-to-pdf.js, assets/excel-to-pdf.css and assets/xlsx-*.js. No new outside library.
+
 # QdotPDF Stage 1.56 (27 Dec 2026): Grayscale PDF and Booklet PDF
 
 To test: double-click Start-QdotPDF.cmd in this folder.

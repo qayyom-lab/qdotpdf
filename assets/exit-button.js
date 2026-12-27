@@ -101,7 +101,7 @@
       tile.className = 'tb-tile';
       tile.setAttribute('aria-hidden', 'true');
       tile.innerHTML = IMAGES[page] ? '<img src="assets/brand/qdotpdf-file-blank.png" alt="" width="39" height="46"><b>' + IMAGES[page] + '</b>'
-        : '<img src="assets/brand/qdotpdf-file-pdf.png" alt="" width="39" height="46">';
+        : '<img src="assets/brand/qdotpdf-file-' + (page === 'excel-to-pdf' ? 'xlsx' : 'pdf') + '.png" alt="" width="39" height="46">';
       bar.prepend(tile);
     }
   }
