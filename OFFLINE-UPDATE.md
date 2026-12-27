@@ -1,6 +1,6 @@
-# QdotPDF Stage 1.55 test copy: Crop PDF and the buttons on top (26 Dec 2026)
+# QdotPDF Stage 1.55 (27 Dec 2026): Crop, Protect, Unlock, Metadata, Multiple Pages per Sheet, buttons on top and the finish page
 
-Not live. To test: double-click Start-QdotPDF.cmd in this folder.
+To test: double-click Start-QdotPDF.cmd in this folder.
 
 - Four picture cards on top, in the look of Split PDF:
   - Same crop on all pages: draw one box and every page gets it. This card is chosen at the start, and for every new file.
