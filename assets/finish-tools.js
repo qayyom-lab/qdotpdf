@@ -8,7 +8,7 @@ import { icon } from './icons.js?v=stage-1-48';
 import { FONT_FAMILIES, fontNameFor, embedPdfFont, previewFontFamily } from './font-catalog.js?v=stage-1-51b';
 import { drawPiece, hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
 import { protectDocument, unlockDocument, isEncrypted } from './pdf-crypto.js?v=stage-1-55q';
-import { protectForm, protectResult, showTick } from './protect-form.js?v=stage-1-56';
+import { protectForm, protectResult, showTick } from './protect-form.js?v=stage-1-55a';
 
 const vendor = new URL('./vendor/', import.meta.url);
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
