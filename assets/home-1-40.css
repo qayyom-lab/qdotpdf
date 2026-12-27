@@ -157,4 +157,6 @@ body.home .home-main{overflow-x:visible;overflow-y:clip}
    To remove it about a month after going live: delete <span class="new-badge">New</span> in index.html (and these rules). */
 .popular-tools .tool-card.feature:has(.new-badge){position:relative}
 .new-badge{position:absolute;top:6px;right:6px;padding:4px 6px;border-radius:99px;background:#ffc83d;color:#3a2700;font-size:10.5px;font-weight:800;line-height:1;letter-spacing:.01em}
-.tool-link .new-badge{position:static;flex:none;margin-inline-start:-2px}
+/* In the All tools list: small text, no box. Dark orange and yellow are readable at this size (4.5:1 or more). */
+.tool-link .new-badge{position:static;flex:none;margin-inline-start:-2px;padding:0;border-radius:0;background:none;color:#b45309;font-size:11.5px;font-weight:700}
+[data-theme='dark'] .tool-link .new-badge{color:#ffc53d}
