@@ -285,7 +285,7 @@ async function load(file) {
     listSheets(); defaults();
     document.body.classList.add('has-files'); $('finish').classList.add('has-job-file');
     drop.hidden = true; filebar.hidden = work.hidden = false;
-    const tile = filebar.querySelector('.tb-tile b'); if (tile) tile.textContent = book.csv ? 'CSV' : 'XLSX';
+    const tile = filebar.querySelector('.tb-tile img'); if (tile) tile.src = 'assets/brand/qdotpdf-file-' + (book.csv ? 'csv' : 'xlsx') + '.png';
     refresh();
   } catch (error) { job = before; console.info(error); setStatus('Could not open “' + file.name + '”. ' + error.message, true); }
   finally { progress.end(); loading = false; work.inert = filebar.inert = false; }

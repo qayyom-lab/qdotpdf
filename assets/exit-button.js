@@ -87,7 +87,7 @@
 
   // The file line of the tools that work on one file: our file icon, then the name, then the buttons.
   // PDF to Word and PDF to Excel make their own (option-cards.js).
-  const IMAGES = { 'jpg-to-pdf': 'JPG', 'png-to-pdf': 'PNG', 'webp-to-pdf': 'WEBP', 'images-to-pdf': 'IMG', 'excel-to-pdf': 'XLSX' };
+  const IMAGES = { 'jpg-to-pdf': 'JPG', 'png-to-pdf': 'PNG', 'webp-to-pdf': 'WEBP', 'images-to-pdf': 'IMG' };
   const page = location.pathname.split('/').pop().replace('.html', '');
   function fileLine() {
     if (/^(word|excel)$/.test(document.body.dataset.finish)) return;
@@ -101,7 +101,7 @@
       tile.className = 'tb-tile';
       tile.setAttribute('aria-hidden', 'true');
       tile.innerHTML = IMAGES[page] ? '<img src="assets/brand/qdotpdf-file-blank.png" alt="" width="39" height="46"><b>' + IMAGES[page] + '</b>'
-        : '<img src="assets/brand/qdotpdf-file-pdf.png" alt="" width="39" height="46">';
+        : '<img src="assets/brand/qdotpdf-file-' + (page === 'excel-to-pdf' ? 'xlsx' : 'pdf') + '.png" alt="" width="39" height="46">';
       bar.prepend(tile);
     }
   }

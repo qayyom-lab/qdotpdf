@@ -28,8 +28,9 @@
     + ';stroke-dasharray:' + C + ';stroke-dashoffset:' + (C * (1 - fraction)) + '"/>'
     + (big != null ? '<text x="75" y="80">' + esc(big) + '</text><text class="s" x="75" y="101">' + esc(small || '') + '</text>' : '')
     + '</svg>';
-  const iconHtml = (label) => label === 'PDF'
-    ? '<img src="assets/brand/qdotpdf-file-pdf.png" alt="PDF file" width="129" height="150">'
+  const ICONS = { PDF: 'PDF file', XLSX: 'Excel file', CSV: 'CSV file', DOCX: 'Word file' }; // these have an icon of their own
+  const iconHtml = (label) => ICONS[label]
+    ? '<img src="assets/brand/qdotpdf-file-' + label.toLowerCase() + '.png" alt="' + ICONS[label] + '" width="129" height="150">'
     : '<span class="f141-file"><img src="assets/brand/qdotpdf-file-blank.png" alt="" aria-hidden="true" width="129" height="150"><b class="' + (label.length > 4 ? 'long' : '') + '">' + esc(label) + '</b></span>';
 
   // Tools a finished PDF can continue to (same grouping as the homepage). The current page is left out.

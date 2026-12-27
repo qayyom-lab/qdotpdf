@@ -15,6 +15,8 @@ To test: double-click Start-QdotPDF.cmd in this folder, then open Excel to PDF f
 - Files without saved results are calculated here where possible. The finish page says when something was left out.
 - Not possible: .xls and .xlsb (save as .xlsx first), files with a password, SmartArt, form buttons and the newest chart types. 3D charts are drawn flat.
 - Homepage: Excel to PDF in All tools, 38 tools, found by the search box, and offered when an Excel or CSV file is dropped.
+- New file icons in the style of our PDF icon: green for Excel and CSV, blue for Word. They are on the Excel to PDF file line, the As in Excel choice, and the finish page of PDF to Word and PDF to Excel.
+- Homepage: the Word and Excel tools have blue and green icons.
 - About, the no-limits page, the homepage questions and the sitemap say that Excel to PDF exists.
 
 New files: excel-to-pdf.html, assets/excel-to-pdf.js, assets/excel-to-pdf.css and assets/xlsx-*.js. No new outside library.
