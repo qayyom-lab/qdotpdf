@@ -1,9 +1,9 @@
 // Excel to PDF: turns sheets into pages. Column widths, row heights, page breaks and scaling follow Excel's own rules;
 // the pages are drawn with real text, lines and fills.
-import { areas, colName, tinted, hexOf, rgbOf } from './xlsx-open.js?v=stage-1-57b';
-import { FILL, cleanText, formatValue, general, isDateCode, longNumber } from './xlsx-format.js?v=stage-1-57b';
-import { calculator } from './xlsx-formula.js?v=stage-1-57b';
-import { Book, digitWidth, hasRtl, isExactFont, isRtlLine, lineHeight, loadFonts, measure, readable, face, printWidth, printHeight } from './xlsx-pen.js?v=stage-1-57b';
+import { areas, colName, tinted, hexOf, rgbOf } from './xlsx-open.js?v=stage-1-57c';
+import { FILL, cleanText, formatValue, general, isDateCode, longNumber } from './xlsx-format.js?v=stage-1-57c';
+import { calculator } from './xlsx-formula.js?v=stage-1-57c';
+import { Book, digitWidth, hasRtl, isExactFont, isRtlLine, lineHeight, loadFonts, measure, readable, face, printWidth, printHeight } from './xlsx-pen.js?v=stage-1-57c';
 
 const PX = .75; // Excel counts in pixels of 1/96 inch
 /** Paper sizes in points, by Excel's number. */
@@ -246,7 +246,7 @@ class Sheet {
 /** Cuts rows or columns into page-long pieces. */
 function split(from, to, size, room, breaks, repeat, whole = []) {
   const out = []; let start = from, used = 0;
-  const reserve = i => repeat && i > repeat.to ? repeat.size : 0;
+  const reserve = i => repeat && i > repeat.to && i <= (repeat.until ?? Infinity) ? repeat.size : 0;
   for (let i = from; i <= to; i++) {
     const s = size[i], limit = room - reserve(start);
     if (i > start && !breaks?.has(i - 1) && used + s > limit + .05) { // a picture or chart that fits on the next page is not cut in two
@@ -261,8 +261,42 @@ function split(from, to, size, room, breaks, repeat, whole = []) {
   return out;
 }
 const total = (sums, a, b) => sums[b + 1] - sums[a];
+/** The heading rows of a sheet: from its table, its filter, its frozen rows, or found by their look. { r1, r2, until } */
+function findHeader(s) {
+  if (s.header !== undefined) return s.header;
+  const { sheet } = s, cellsOf = r => [...(sheet.rows.get(r)?.cells || [])].filter(([c, cell]) => s.width[c] > 0 && (cell.f || cell.shared !== undefined || cell.v !== undefined && cell.v !== null && String(cell.v).trim() !== '')), shown = r => s.height[r] > 0, last = s.areas.at(-1)?.r2 || 0;
+  const words = list => list.every(([, cell]) => typeof cell.v === 'string' && !cell.f), strong = (r, list) => list.filter(([c]) => { const look = s.look(r, c); return look.font.bold || look.fill; }).length >= list.length * .6;
+  const nextOf = r => { do r++; while (r <= last && !shown(r)); return r; };
+  /** Merged cells and a second line of headings belong to it as well; it is repeated until its list ends. */
+  const whole = (r1, r2, until) => {
+    for (const m of sheet.merges) if (m.r1 >= r1 && m.r1 <= r2 && m.r2 > r2 && m.r2 - r1 < 6) r2 = m.r2;
+    if (!until) { until = r2; for (let r = r2 + 1, empty = 0; r <= last && empty < 6; r++) if (cellsOf(r).length > 1) { until = r; empty = 0; } else empty++; }
+    return { r1, r2, until };
+  };
+  const table = sheet.tables.filter(t => t.header).sort((a, b) => b.r2 - b.r1 - (a.r2 - a.r1))[0];
+  if (table && table.r2 - table.r1 > 10) return s.header = { r1: table.r1, r2: table.r1 + table.header - 1, until: table.r2 };
+  if (sheet.filter) return s.header = whole(sheet.filter.r1, sheet.filter.r1);
+  if (sheet.frozen > 0 && sheet.frozen < 30) { let from = 1; while (from < sheet.frozen && (total(s.y, from, sheet.frozen) > 150 || !cellsOf(from).length)) from++; if (cellsOf(sheet.frozen).length) return s.header = whole(from, sheet.frozen); }
+  for (let r = 1; r <= Math.min(last, 40); r++) {
+    const list = cellsOf(r); if (!shown(r) || list.length < 2 || !words(list)) continue;
+    const below = []; for (let n = nextOf(r); n <= last && below.length < 6; n = nextOf(n)) below.push([n, cellsOf(n)]);
+    if (below.length < 4 || below.filter(([, x]) => x.length >= Math.max(2, list.length * .5)).length < below.length * .6) continue;
+    const bold = strong(r, list), figures = list.some(([c]) => below.filter(([, x]) => x.some(([k, cell]) => k === c && (typeof cell.v === 'number' || cell.f))).length >= below.length / 2);
+    if (!(bold && !below.slice(2).every(([n, x]) => x.length && strong(n, x)) || figures && list.length > 2)) continue;
+    let to = r; for (const [n, x] of below.slice(0, 2)) { if (bold && x.length > 1 && words(x) && strong(n, x)) to = n; else break; }
+    return s.header = whole(r, to);
+  }
+  return s.header = null;
+}
+/** The rows repeated on every page. settings.titles: 'file', 'auto', 'off', or { sheet number: { r1, r2 } }. */
+export function repeated(s, settings, index) {
+  const { titles = 'file' } = settings;
+  if (titles === 'off') return null;
+  if (typeof titles === 'object') return titles[index] || s.titleRows || findHeader(s);
+  return s.titleRows || (titles === 'auto' && settings.size !== 'excel' ? findHeader(s) : null);
+}
 /** settings: { size: 'width'|'excel'|'sheet', turn: 'auto'|'portrait'|'landscape', paper, margins, grid } */
-function planSheet(s, settings) {
+function planSheet(s, settings, index) {
   const { sheet } = s, own = sheet.setup, excel = settings.size === 'excel';
   const number = settings.paper === 'file' ? PAPERS[own.paper] ? own.paper : settings.fallbackPaper : +settings.paper, sides = PAPERS[number].slice().sort((a, b) => a - b);
   const m = { ...sheet.margins }; if (settings.margins === 'narrow') { m.left = m.right = 18; m.top = Math.max(sheet.hf ? 40 : 22, 0); m.bottom = Math.max(sheet.hf ? 40 : 22, 0); m.header = m.footer = 14; }
@@ -270,11 +304,14 @@ function planSheet(s, settings) {
     const own = settings.margins, least = sheet.hf && !own.exact ? 40 : 0; m.left = own.left; m.right = own.right; m.top = Math.max(own.top, least); m.bottom = Math.max(own.bottom, least);
     m.header = Math.min(m.header, Math.max(6, m.top - 16)); m.footer = Math.min(m.footer, Math.max(6, m.bottom - 16));
   }
+  if (settings.numbers) { const edge = settings.numbers.top ? 'top' : 'bottom', band = settings.numbers.top ? 'header' : 'footer'; m[edge] = Math.max(m[edge], 28); m[band] = Math.max(8, Math.min(m[band], m[edge] - 16)); }
+  const titles = repeated(s, settings, index);
   const heads = sheet.print.headings ? { w: Math.max(24, String(s.areas.at(-1)?.r2 || 1).length * 6 + 8), h: 14 } : { w: 0, h: 0 };
   const box = landscape => { const [w, h] = landscape ? [sides[1], sides[0]] : sides; return { w, h, room: [Math.max(40, w - m.left - m.right - START), Math.max(40, h - m.top - m.bottom - START - .3)] }; };
   const rowBreaks = new Set(sheet.rowBreaks), colBreaks = new Set(sheet.colBreaks);
   const cut = (paper, scale, breaks) => s.areas.map(a => {
-    const tr = s.titleRows && s.titleRows.r1 <= a.r2 ? { from: s.titleRows.r1, to: s.titleRows.r2, size: total(s.y, s.titleRows.r1, s.titleRows.r2) } : null, tc = s.titleCols ? { from: s.titleCols.c1, to: s.titleCols.c2, size: total(s.x, s.titleCols.c1, s.titleCols.c2) } : null;
+    let tr = titles && titles.r1 <= a.r2 ? { from: titles.r1, to: titles.r2, until: titles.until ?? Infinity, size: total(s.y, titles.r1, titles.r2) } : null; if (tr && tr.size > paper.room[1] / scale * .75) tr = null; // no room left for the list itself
+    const tc = s.titleCols ? { from: s.titleCols.c1, to: s.titleCols.c2, size: total(s.x, s.titleCols.c1, s.titleCols.c2) } : null;
     const cols = split(a.c1, a.c2, s.width, paper.room[0] / scale - heads.w, breaks && !settings.oneWide ? colBreaks : null, tc), rows = split(a.r1, a.r2, s.height, paper.room[1] / scale - heads.h, breaks ? rowBreaks : null, tr, excel ? [] : s.whole);
     return { a, cols, rows, tr, tc };
   });
@@ -299,7 +336,7 @@ function planSheet(s, settings) {
   } else { scale = Math.max(.1, Math.min(4, (own.scale || 100) / 100)); plan = cut(paper, scale, true); }
   const pages = [];
   for (const p of plan) {
-    const add = (rows, cols) => pages.push({ s, scale, paper, m, heads, rows, cols, tr: p.tr && rows[0] > p.tr.to ? p.tr : null, tc: p.tc && cols[0] > p.tc.to ? p.tc : null });
+    const add = (rows, cols) => pages.push({ s, scale, paper, m, heads, rows, cols, tr: p.tr && rows[0] > p.tr.to && rows[0] <= p.tr.until ? p.tr : null, tc: p.tc && cols[0] > p.tc.to ? p.tc : null });
     if (own.across && excel) for (const r of p.rows) for (const c of p.cols) add(r, c); else for (const c of p.cols) for (const r of p.rows) add(r, c);
   }
   // Excel leaves out pages with nothing on them.
@@ -431,12 +468,12 @@ async function paintCell(pen, s, r, c, look, show, geo) {
   if (clip) pen.pop();
 }
 /** Header and footer codes: &L&C&R parts, &P page, &N pages, &D date, &T time, &F file, &A sheet, fonts and sizes. */
-async function paintBand(pen, s, page, text, top, info) {
+async function paintBand(pen, s, page, text, top, info, without) {
   const parts = { L: '', C: '', R: '' }; let side = 'C';
   for (let i = 0; i < text.length; i++) { if (text[i] === '&' && /[LCR]/.test(text[i + 1] || '')) { side = text[++i]; continue; } if (text[i] === '&' && text[i + 1] === '"') { const end = text.indexOf('"', i + 2); parts[side] += text.slice(i, end + 1); i = end; continue; } if (text[i] === '&') { parts[side] += text[i] + (text[++i] || ''); continue; } parts[side] += text[i]; }
-  const { m, paper } = page, normal = s.book.styles.normal, left = s.sheet.hf.align ? m.left : 50, right = paper.w - (s.sheet.hf.align ? m.right : 50), now = info.now;
+  const { m, paper } = page, normal = s.book.styles.normal, aligned = s.sheet.hf?.align ?? true, left = aligned ? m.left : 50, right = paper.w - (aligned ? m.right : 50), now = info.now;
   for (const [key, code] of Object.entries(parts)) {
-    if (!code) continue;
+    if (!code || key === without) continue;
     const runs = []; let f = { ...normal, bold: false, italic: false, color: null }, i = 0, held = '';
     const flush = () => { if (held) runs.push({ t: held, font: f }); held = ''; };
     while (i < code.length) {
@@ -463,7 +500,7 @@ async function paintBand(pen, s, page, text, top, info) {
 }
 export async function paintPage(book, page, info) {
   const { s, scale, paper, m, rows, cols, tr, tc, heads } = page, { sheet } = s, pen = book.page(paper.w, paper.h);
-  if (page.chart) { const { drawArt } = await import('./xlsx-drawing.js?v=stage-1-57b'); await drawArt(pen, page.chart.d, m.left, m.top, paper.w - m.left - m.right, paper.h - m.top - m.bottom, s); }
+  if (page.chart) { const { drawArt } = await import('./xlsx-drawing.js?v=stage-1-57c'); await drawArt(pen, page.chart.d, m.left, m.top, paper.w - m.left - m.right, paper.h - m.top - m.bottom, s); }
   // Where every column and row of this page stands, in sheet points.
   const line = (sums, sizes, repeat, [a, b, skip, only], start) => { const out = []; let p = start; if (repeat) for (let i = repeat.from; i <= repeat.to; i++) if (sizes[i] > 0) { out.push({ i, p, n: sizes[i] }); p += sizes[i]; } const head = out.length; if (skip || only) { out.push({ i: a, p: p - skip, n: sizes[a] }); return { out, end: p + (only ?? sizes[a] - skip), head, from: p }; } const from = p; for (let i = a; i <= b; i++) if (sizes[i] > 0) { out.push({ i, p, n: sizes[i] }); p += sizes[i]; } return { out, end: p, head, from }; };
   const X = line(s.x, s.width, tc, cols, heads.w), Y = line(s.y, s.height, tr, rows, heads.h), W = X.end, H = Y.end;
@@ -503,7 +540,7 @@ export async function paintPage(book, page, info) {
       const inside = (c, look, show, g) => paintInside(pen, s, r.i, c, look, show, g);
       for (const c of X.out) {
         const key = at(r.i, c.i); if (s.merged.has(key)) continue;
-        const spark = sparks?.get(key); if (spark) { const { drawSpark } = await import('./xlsx-drawing.js?v=stage-1-57b'); drawSpark(pen, spark, s.calc.list(spark.from, sheet), c.p, r.p, c.n, r.n); }
+        const spark = sparks?.get(key); if (spark) { const { drawSpark } = await import('./xlsx-drawing.js?v=stage-1-57c'); drawSpark(pen, spark, s.calc.list(spark.from, sheet), c.p, r.p, c.n, r.n); }
         if (!row?.cells.has(c.i)) continue;
         const look = lookOf(r.i, c.i), show = s.show(r.i, c.i, look); if (!show && !look.bar && !look.icon) continue;
         const g = { x: c.p, y: r.p, w: c.n, h: r.n };
@@ -524,7 +561,7 @@ export async function paintPage(book, page, info) {
     paintBorders(pen, s, X, Y, lookOf, scale);
     // 5. Pictures, shapes and charts
     if (s.art.length) {
-      const { drawArt } = await import('./xlsx-drawing.js?v=stage-1-57b'), sx = s.x[cols[0]] + (cols[2] || 0), sy = s.y[rows[0]] + (rows[2] || 0), bw = W - X.from, bh = H - Y.from;
+      const { drawArt } = await import('./xlsx-drawing.js?v=stage-1-57c'), sx = s.x[cols[0]] + (cols[2] || 0), sy = s.y[rows[0]] + (rows[2] || 0), bw = W - X.from, bh = H - Y.from;
       pen.clip(X.from - 1, Y.from - 1, bw + 2, bh + 2);
       for (const a of s.art) { if (a.x > sx + bw || a.x + a.w < sx || a.y > sy + bh || a.y + a.h < sy) continue; const x = X.from + a.x - sx; await drawArt(pen, a.d, sheet.rtl ? W + heads.w - x - a.w : x, Y.from + a.y - sy, a.w, a.h, s); }
       pen.pop();
@@ -539,7 +576,8 @@ export async function paintPage(book, page, info) {
     pen.pop(); pen.pop();
   }
   const hf = sheet.hf;
-  if (hf) { const first = hf.first && page.nth === 1, even = hf.even && page.number % 2 === 0, k = first ? 'first' : even ? 'even' : 'odd'; if (hf[k + 'Header']) await paintBand(pen, s, page, hf[k + 'Header'], true, info); if (hf[k + 'Footer']) await paintBand(pen, s, page, hf[k + 'Footer'], false, info); }
+  if (hf) { const first = hf.first && page.nth === 1, even = hf.even && page.number % 2 === 0, k = first ? 'first' : even ? 'even' : 'odd', own = info.numbers; if (hf[k + 'Header']) await paintBand(pen, s, page, hf[k + 'Header'], true, info, own?.top && own.side); if (hf[k + 'Footer']) await paintBand(pen, s, page, hf[k + 'Footer'], false, info, own && !own.top && own.side); }
+  if (info.numbers) await paintBand(pen, s, { ...page, number: page.index }, '&' + info.numbers.side + '&9' + info.numbers.text, info.numbers.top, info);
   return pen.finish();
 }
 async function paintInside(pen, s, r, c, look, show, g) {
@@ -586,11 +624,11 @@ export async function prepare(book, options, { pause = async () => {}, say = () 
 export function plan(ready, chosen, settings) {
   const pages = [], parts = [];
   for (const i of chosen) {
-    const s = ready.sheets[i], own = settings.sizes?.[i] ? { ...settings, size: settings.sizes[i] } : settings, made = planSheet(s, own);
+    const s = ready.sheets[i], own = settings.sizes?.[i] ? { ...settings, size: settings.sizes[i] } : settings, made = planSheet(s, own, i);
     made.pages.forEach((p, k) => { p.nth = k + 1; pages.push(p); });
     parts.push({ index: i, name: s.sheet.name, from: pages.length - made.pages.length, count: made.pages.length, scale: made.scale, paper: made.paper, landscape: made.landscape });
   }
-  let n = 0; for (const p of pages) { if (p.nth === 1 && p.s.sheet.setup.first !== null && p.s.sheet.setup.first !== undefined) n = p.s.sheet.setup.first - 1; p.number = ++n; }
+  let n = 0; for (const [i, p] of pages.entries()) { p.index = i + 1; if (p.nth === 1 && p.s.sheet.setup.first !== null && p.s.sheet.setup.first !== undefined) n = p.s.sheet.setup.first - 1; p.number = ++n; }
   return { pages, parts };
 }
 /** Does the file carry its own print settings for this sheet? */

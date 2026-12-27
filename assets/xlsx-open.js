@@ -1,6 +1,6 @@
 // Excel to PDF: opens an .xlsx/.xlsm file (a ZIP with XML inside) and reads everything that can be seen on paper.
 // Own code, no library: nothing here leaves the browser.
-import { tableStyle } from './xlsx-table-styles.js?v=stage-1-57b';
+import { tableStyle } from './xlsx-table-styles.js?v=stage-1-57c';
 
 /* ---------- ZIP ---------- */
 const MAX_PART = 700e6;
@@ -317,6 +317,7 @@ async function readSheet(zip, part, info, book, pause) {
   const sheet = { ...info, rows: new Map(), shared: new Map(), cols: [], merges: [], links: [], tables: [], cf: [], drawings: [], notes: new Set() };
   const view = kid(root, 'sheetViews/sheetView'), format = kid(root, 'sheetFormatPr');
   sheet.rtl = onAttr(view, 'rightToLeft'); sheet.zeros = onAttr(view, 'showZeros', true); sheet.showFormulas = onAttr(view, 'showFormulas');
+  const pane = kid(view, 'pane'); sheet.frozen = pane && /^frozen/i.test(attr(pane, 'state') || '') ? numAttr(pane, 'ySplit', 0) : 0; sheet.filter = range(attr(kid(root, 'autoFilter'), 'ref'));
   sheet.defaultHeight = numAttr(format, 'defaultRowHeight', null); sheet.defaultCustom = onAttr(format, 'customHeight'); sheet.zeroHeight = onAttr(format, 'zeroHeight');
   sheet.defaultWidth = numAttr(format, 'defaultColWidth', null); sheet.baseWidth = numAttr(format, 'baseColWidth', 8);
   for (const c of kids(kid(root, 'cols'), 'col')) sheet.cols.push({ min: numAttr(c, 'min', 1), max: numAttr(c, 'max', 1), width: numAttr(c, 'width'), hidden: onAttr(c, 'hidden'), style: numAttr(c, 'style') });
@@ -351,7 +352,7 @@ async function readSheet(zip, part, info, book, pause) {
   }
   const art = rels.get(relAttr(kid(root, 'drawing'), 'id'));
   if (art) {
-    const { readDrawing } = await import('./xlsx-drawing.js?v=stage-1-57b');
+    const { readDrawing } = await import('./xlsx-drawing.js?v=stage-1-57c');
     sheet.drawings = await readDrawing(zip, art.target, book, sheet).catch(error => { console.info('Drawings: ' + error.message); sheet.notes.add('drawing'); return []; });
   }
   if (kid(root, 'controls') || kid(root, 'oleObjects')) sheet.notes.add('control');
@@ -424,7 +425,7 @@ export async function openWorkbook(bytes, { pause = async () => {}, say = () => 
     await pause();
     if (info.rel?.type === 'worksheet') book.sheets.push(await readSheet(zip, info.rel.target, { name: info.name, state: info.state, defined: info.defined }, book, pause));
     else if (info.rel?.type === 'chartsheet') {
-      const { readDrawing } = await import('./xlsx-drawing.js?v=stage-1-57b'), page = await zip.xml(info.rel.target), inner = await relations(zip, info.rel.target), art = inner.get(relAttr(kid(page, 'drawing'), 'id'));
+      const { readDrawing } = await import('./xlsx-drawing.js?v=stage-1-57c'), page = await zip.xml(info.rel.target), inner = await relations(zip, info.rel.target), art = inner.get(relAttr(kid(page, 'drawing'), 'id'));
       const setup = kid(page, 'pageSetup');
       const sheet = { name: info.name, state: info.state, chartSheet: true, rows: new Map(), shared: new Map(), cols: [], merges: [], links: [], tables: [], cf: [], notes: new Set(), rowBreaks: [], colBreaks: [], print: {}, zeros: true, cellCount: 0,
         margins: { left: 36, right: 36, top: 36, bottom: 36, header: 20, footer: 20 }, setup: { paper: numAttr(setup, 'paperSize'), landscape: attr(setup, 'orientation') !== 'portrait', orientation: 'landscape', scale: 100, fit: false, wide: 1, tall: 1 } };

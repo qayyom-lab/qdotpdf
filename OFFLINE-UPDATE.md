@@ -7,7 +7,9 @@ To test: double-click Start-QdotPDF.cmd in this folder, then open Excel to PDF f
 - Page fit: Fit to width (all columns on one page), Fit to page (the whole sheet on one page), or As in Excel (print area, page breaks, scaling, title rows, headers and footers from the file).
 - Orientation: Automatic, Portrait or Landscape. Paper: as in the file, A4, A3, A5, US Letter, US Legal, Tabloid. Margins: as in the file, Normal, Moderate, Narrow, Wide, or Custom for each side. Grid lines on or off.
 - Date style: when the look of the dates depends on the computer, choose 31/12/2026, 31-12-2026, 31-12-26 and more.
-- The preview shows the real PDF page, and says how much the sheet was reduced. Small pictures of all pages are below it; click one to go there.
+- The preview shows the real PDF page, and says how much the sheet was reduced. Small pictures of all pages are below it; click one to go there. The preview can be zoomed up to 400% and moved by dragging.
+- Repeat header rows: found by itself for every sheet (table, filter, frozen rows, or by its look), or type the rows. As in Excel repeats only what the file sets.
+- Page numbers: six positions and four styles, such as Page 1 of 9.
 - Kept: colors, borders, fonts, merged cells, number and date formats, conditional formatting, pictures, common charts, sparklines, shapes, links, headers and footers, Arabic and right-to-left sheets.
 - Text in the PDF can be selected and searched. Several sheets get one bookmark each.
 - Files without saved results are calculated here where possible. The finish page says when something was left out.
