@@ -113,3 +113,8 @@ html{scroll-padding-top:84px}
 @media (max-width:1300px){header .qd-tag{display:none}}
 @media (max-width:1175px){.qd-nav .qd-nav-excel{display:none}}
 @media (max-width:1060px){.qd-nav .qd-nav-word{display:none}}
+
+/* Stage 1.57: a picture of the tool in a guide */
+.guide-shot{display:block;width:100%;height:auto;margin:22px 0;border:1px solid var(--line,#d6e3e1);border-radius:12px;background:#fff}
+/* Links in guides were too dark to read on the dark theme */
+[data-theme='dark'] .static-main :is(p,li,td,h1,h2,h3,nav,span) a:not(.btn),[data-theme='dark'] .static-main .guide-list a{color:#5fd3cb}
