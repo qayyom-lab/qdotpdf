@@ -1,11 +1,13 @@
 import { startPrintTool, fileStem } from './booklet-pdf-job.js?v=stage-1-56';
 import { dropUnreferenced } from './pdf-clean.js';
 import { beginStageProgress, checkStageCancel, stageYield } from './stage-progress.js?v=141';
+import { recolorer } from './pdf-recolor.js?v=stage-1-56';
+import * as pdfjs from './vendor/pdf.min.mjs';
 import { OPS, AnnotationMode } from './vendor/pdf.min.mjs';
 
 // Black and white has hard edges instead of soft ones, so its pictures need more dots; at one bit a dot the file stays small.
 const tiers = {
-  gray:{ 1:{ dpi:120, jpeg:.72 }, 2:{ dpi:160, jpeg:.80 }, 3:{ dpi:200, jpeg:.87 } },
+  gray:{ 1:{ dpi:120, jpeg:.72, photo:62 }, 2:{ dpi:160, jpeg:.80, photo:80 }, 3:{ dpi:200, jpeg:.87, photo:92 } },
   bw:{ 1:{ dpi:150 }, 2:{ dpi:200 }, 3:{ dpi:300 } }
 };
 const pixelsOf=canvas=>canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,0,canvas.width,canvas.height);
@@ -104,72 +106,132 @@ function bitPicture(out,light,table,width,height) {
   for(let y=0,i=0;y<height;y++)for(let x=0;x<width;x++,i++)if(table[light[i]])bits[y*row+(x>>3)]|=128>>(x&7);
   return out.context.register(out.context.flateStream(bits,{Type:'XObject',Subtype:'Image',Width:width,Height:height,ColorSpace:'DeviceGray',BitsPerComponent:1}));
 }
+const vendor=new URL('./vendor/',import.meta.url);
+const viewing={isEvalSupported:false,cMapPacked:true,cMapUrl:new URL('cmaps/',vendor).href,standardFontDataUrl:new URL('standard_fonts/',vendor).href};
+const sizeText=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+/** The page becomes one picture: used when its colors can't be changed one by one. Links stay. */
+async function pictureOnPage(out,page,source,{bw,table,dpi,jpeg},stage) {
+  const K=PDFLib.PDFName.of,base=source.getViewport({scale:1,rotation:0}),maxPixels=9e6,maxEdge=5200;
+  const wanted=dpi/72,scale=Math.min(wanted,Math.sqrt(maxPixels/(base.width*base.height)),maxEdge/Math.max(base.width,base.height));
+  const canvas=await rasterize(source,source.getViewport({scale,rotation:0}),stage);
+  try{
+    const [l,b,r,t]=source.view;
+    if(!(r>l&&t>b))throw Error('A page has invalid dimensions.');
+    const image=pixelsOf(canvas),light=lightness(image.data),node=page.node;
+    let picture;
+    if(bw)picture=bitPicture(out,light,table,canvas.width,canvas.height);
+    else{
+      canvas.getContext('2d').putImageData(paintShades(image,light,table),0,0);
+      picture=(await out.embedJpg(new Uint8Array(await(await toJpeg(canvas,jpeg)).arrayBuffer()))).ref;
+    }
+    node.set(K('Resources'),out.context.obj({XObject:{Page:picture}}));
+    node.set(K('Contents'),out.context.register(out.context.flateStream('q '+[r-l,0,0,t-b,l,b].join(' ')+' cm /Page Do Q')));
+    node.delete(K('Group'));node.delete(K('Thumb'));
+    dropNotes(out,node);
+    return scale+1e-6<wanted;
+  }finally{canvas.width=canvas.height=0;}
+}
+/** Comments and form boxes are part of the picture now; the form must not look for boxes that are gone. */
+function dropNotes(out,node) {
+  const {PDFName,PDFArray,PDFDict,PDFRef}=PDFLib,K=PDFName.of,annots=node.lookup(K('Annots')),gone=new Set();
+  if(!(annots instanceof PDFArray))return;
+  for(let i=annots.size()-1;i>=0;i--){
+    const one=annots.lookup(i);
+    if(one instanceof PDFDict&&one.get(K('Subtype'))?.toString()==='/Link')continue;
+    if(annots.get(i) instanceof PDFRef)gone.add(annots.get(i).tag);
+    annots.remove(i);
+  }
+  const prune=(list,depth=0)=>{
+    if(!(list instanceof PDFArray)||depth>12)return;
+    for(let i=list.size()-1;i>=0;i--){
+      const ref=list.get(i),field=list.lookup(i),kids=field instanceof PDFDict&&field.lookup(K('Kids'));
+      if(kids instanceof PDFArray){prune(kids,depth+1);if(!kids.size())list.remove(i);}
+      else if(ref instanceof PDFRef&&gone.has(ref.tag))list.remove(i);
+    }
+  };
+  const form=out.catalog.lookup(K('AcroForm'));
+  if(gone.size&&form instanceof PDFDict)prune(form.lookup(K('Fields')));
+}
+/** Compares a changed page with the original: small areas must be as light as they should be, and no color may be left. */
+async function looksRight(source,changed,table,bw,stage) {
+  const base=source.getViewport({scale:1}),scale=Math.min(3,Math.sqrt((bw?1.6e6:4e5)/(base.width*base.height)));
+  const before=await rasterize(source,source.getViewport({scale}),stage),after=await rasterize(changed,changed.getViewport({scale}),stage);
+  try{
+    if(before.width!==after.width||before.height!==after.height)return false;
+    const now=pixelsOf(after).data;
+    for(let k=0;k<now.length;k+=4)if(Math.max(now[k],now[k+1],now[k+2])-Math.min(now[k],now[k+1],now[k+2])>3)return false;
+    const want=lightness(pixelsOf(before).data),got=lightness(now),width=before.width,height=before.height,block=bw?16:8;
+    let far=0,blocks=0,all=0;
+    for(let y=0;y<height;y+=block)for(let x=0;x<width;x+=block){
+      let sum=0,count=0;
+      for(let v=y;v<Math.min(height,y+block);v++)for(let u=x;u<Math.min(width,x+block);u++){const i=v*width+u;sum+=got[i]-table[want[i]];count++;}
+      const off=Math.abs(sum/count);all+=off;blocks++;if(off>(bw?90:28))far++;
+    }
+    return all/blocks<=(bw?14:5)&&far<=Math.max(2,blocks*(bw?.02:.006));
+  }finally{before.width=before.height=after.width=after.height=0;}
+}
 async function convert(job,setup,progress,stage) {
   const bw=setup.tone==='bw',level=tiers[bw?'bw':'gray'][setup.quality],table=shades(setup);
   if(!level)throw Error('Choose a picture quality.');
-  const {dpi,jpeg}=level,out=await PDFLib.PDFDocument.create(),originals=job.doc.getPages();
-  const maxPixels=9e6,maxEdge=5200;
-  let limited=0,rasterized=0;
-  const neutral=[];
-  for(let n=1;n<=job.pdf.numPages;n++){
-    const label='Checking page '+n+' of '+job.pdf.numPages+'…';
-    progress(label);stage.set(label,n-1,job.pdf.numPages);
+  const originals=job.doc.getPages(),total=job.pdf.numPages,bytes=new Uint8Array(await job.file.arrayBuffer());
+  const out=await PDFLib.PDFDocument.load(bytes,{updateMetadata:false}),pages=out.getPages();
+  const look={table,bw,same:table.every((value,i)=>value===i),jpeg:level.photo||82,viewer:{pdfjs,settings:viewing}},recolor=recolorer(PDFLib,out,look);
+  const say=(text,n)=>{progress(text);stage.set(text,n,total);};
+  const changed=[],pictures=[];
+  for(let n=1;n<=total;n++){
+    say('Changing page '+n+' of '+total+'…',(n-1)*.8);
     await stageYield();checkStageCancel(stage);
-    const source=await job.pdf.getPage(n),sourcePage=originals[n-1];
-    const kind=await plainKind(source,sourcePage);checkStageCancel(stage);
-    if(staysAsItIs(kind,setup.tone)){neutral.push(n-1);continue;}
-    const base=source.getViewport({scale:1,rotation:0});
-    const wanted=dpi/72,scale=Math.min(wanted,Math.sqrt(maxPixels/(base.width*base.height)),maxEdge/Math.max(base.width,base.height));
-    const canvas=await rasterize(source,source.getViewport({scale,rotation:0}),stage);
-    try{
-      const image=pixelsOf(canvas);
-      if(!bw&&!hasColor(image.data)){
-        neutral.push(n-1);continue;
-      }
-      const light=lightness(image.data);
-      rasterized++;
-      if(scale+1e-6<wanted)limited++;
-      const media=sourcePage.getMediaBox(),crop=sourcePage.getCropBox(),[l,b,r,t]=source.view;
-      if(!(r>l&&t>b&&media.width>0&&media.height>0))throw Error('Page '+n+' has invalid dimensions.');
-      const page=out.addPage([media.width,media.height]);
-      page.setMediaBox(media.x,media.y,media.width,media.height);
-      page.setCropBox(crop.x,crop.y,crop.width,crop.height);
-      page.setRotation(PDFLib.degrees(source.rotate));
-      const units=source.userUnit;
-      if(Number.isFinite(units)&&units>0&&units!==1)page.node.set(PDFLib.PDFName.of('UserUnit'),PDFLib.PDFNumber.of(units));
-      if(bw){
-        const {pushGraphicsState,concatTransformationMatrix,drawObject,popGraphicsState}=PDFLib;
-        const name=page.node.newXObject('Page',bitPicture(out,light,table,canvas.width,canvas.height));
-        page.pushOperators(pushGraphicsState(),concatTransformationMatrix(r-l,0,0,t-b,l,b),drawObject(name),popGraphicsState());
-      }else{
-        canvas.getContext('2d').putImageData(paintShades(image,light,table),0,0);
-        const picture=await out.embedJpg(new Uint8Array(await(await toJpeg(canvas,jpeg)).arrayBuffer()));
-        page.drawImage(picture,{x:l,y:b,width:r-l,height:t-b});
-      }
-    }finally{canvas.width=canvas.height=0;}
+    const source=await job.pdf.getPage(n);
+    if(staysAsItIs(await plainKind(source,originals[n-1]),setup.tone))continue;
+    if(!bw){
+      const base=source.getViewport({scale:1}),canvas=await rasterize(source,source.getViewport({scale:Math.min(1.5,Math.sqrt(1.5e6/(base.width*base.height)))}),stage);
+      const color=hasColor(pixelsOf(canvas).data);canvas.width=canvas.height=0;
+      if(!color)continue;
+    }
+    try{await recolor.page(pages[n-1]);changed.push(n);}
+    catch(error){checkStageCancel(stage);console.info('Page '+n+' becomes a picture: '+error.message);pictures.push(n);}
     checkStageCancel(stage);
   }
-  checkStageCancel(stage);
-  const pages=job.pdf.numPages;
-  if(!rasterized)return {
-    bytes:new Uint8Array(await job.file.arrayBuffer()),pages,rasterized,name:job.file.name,original:true,
+  const count=changed.length+pictures.length;
+  if(!count)return {
+    bytes,pages:total,changed:0,name:job.file.name,original:true,
     resultTitle:bw?'No change needed':'No grayscale conversion needed',
-    note:bw?'Every page is already black and white. The original was kept unchanged.':'No visible color was found at the selected resolution. The original was kept unchanged.'
+    note:bw?'Every page is already black and white, so your file was kept as it was.':'No page has color, so your file was kept as it was.'
   };
-  stage.set('Saving your PDF…');await stageYield();checkStageCancel(stage);
-  if(neutral.length){
-    const copies=await out.copyPages(job.doc,neutral);
-    copies.forEach((page,i)=>out.insertPage(neutral[i],page));
+  const save=()=>{dropUnreferenced(PDFLib,out);return out.save({useObjectStreams:true});};
+  let result;
+  if(changed.length){
+    result=await save();checkStageCancel(stage);
+    const task=pdfjs.getDocument({data:result.slice(),...viewing});
+    try{
+      const fresh=await task.promise;
+      for(const [i,n] of changed.entries()){
+        say('Comparing page '+n+' with your original…',total*(.8+.2*i/changed.length));
+        await stageYield();checkStageCancel(stage);
+        let right=false;
+        try{right=await looksRight(await job.pdf.getPage(n),await fresh.getPage(n),table,bw,stage);}catch{checkStageCancel(stage);}
+        if(!right){console.info('Page '+n+' becomes a picture: it did not look like the original.');pictures.push(n);}
+      }
+    }finally{void task.destroy();}
   }
-  dropUnreferenced(PDFLib,out);
-  const bytes=await out.save({useObjectStreams:true}),notes=[];
+  let limited=0;
+  if(pictures.length){
+    for(const n of pictures){
+      say('Drawing page '+n+'…',total);await stageYield();checkStageCancel(stage);
+      if(await pictureOnPage(out,pages[n-1],await job.pdf.getPage(n),{bw,table,...level},stage))limited++;
+    }
+    result=await save();
+  }
   checkStageCancel(stage);
-  if(bytes.length>job.file.size){
-    const size=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
-    notes.push('The new PDF is larger than your original ('+size(bytes.length)+', was '+size(job.file.size)+'), because the changed pages are now pictures.'+(setup.quality==='1'?'':' For a smaller file, go back and choose Small file.'));
+  const notes=[];
+  if(pictures.length){
+    pictures.sort((a,b)=>a-b);
+    const list=pictures.length>12?pictures.length+' pages':(pictures.length===1?'Page ':'Pages ')+pictures.join(', ').replace(/, (\d+)$/,' and $1');
+    notes.push(list+(pictures.length===1?' is':' are')+' now a picture, because the colors there could not be changed one by one. Text there can’t be selected.');
   }
-  if(limited)notes.push(limited+(limited===1?' large page was':' large pages were')+' rendered below '+dpi+' DPI to fit browser memory.');
-  return {bytes,pages,rasterized,bw,name:(bw?'black-and-white_':'grayscale_')+fileStem(job.file)+'.pdf',note:notes.join(' ')};
+  if(result.length>job.file.size*1.05)notes.push('The new PDF is larger than your original ('+sizeText(result.length)+', was '+sizeText(job.file.size)+').'+(setup.quality==='1'?'':' For a smaller file, go back and choose Small file.'));
+  if(limited)notes.push(limited+(limited===1?' large page was':' large pages were')+' drawn below '+level.dpi+' DPI to fit browser memory.');
+  return {bytes:result,pages:total,changed:count,bw,name:(bw?'black-and-white_':'grayscale_')+fileStem(job.file)+'.pdf',note:notes.join(' ')};
 }
 let building=false;
 async function build(job,setup,progress) {
@@ -220,15 +282,14 @@ function words() {
   const {tone,quality}=settings(),bw=tone==='bw',by=Number(darkness.value);
   for(const [group,value] of [['gs-tone',tone],['gs-level',quality]])for(const radio of form.querySelectorAll('[name='+group+']')){
     radio.checked=radio.value===value;radio.closest('label').classList.toggle('on',radio.checked);
-    if(group==='gs-level')radio.closest('label').querySelector('.oc-sub').textContent=tiers[bw?'bw':'gray'][radio.value].dpi+' DPI';
+    if(group==='gs-level')radio.closest('label').querySelector('.oc-sub').textContent=bw?tiers.bw[radio.value].dpi+' DPI':['','lighter photos','good for most','for printing'][radio.value];
   }
   darkness.style.setProperty('--fill',(by+50)+'%');
   const amount=by?(by<0?'Lighter ':'Darker ')+Math.abs(by)*2+'%':'Normal';
   $('gs-dark-now').textContent=amount;darkness.setAttribute('aria-valuetext',amount);
   $('gs-dark-hint').textContent=bw?'Go darker if thin or pale text disappears.':'Go lighter to use less ink, darker if pale text is hard to read.';
-  $('gs-quality-hint').textContent=bw?'Only pages that change use this.':'Only pages with color use this.';
-  $('gs-note').textContent=(bw?'Pages that change':'Pages with color')+' become pictures: their text can’t be selected or searched, and links and form boxes on them stop working. '
-    +(bw?'Pages with only black text':'Pages without color')+' stay exactly as they are. Your original file is not changed.';
+  $('gs-quality-hint').textContent=bw?'Only for a page that has to become a picture.':'For photos. Text and lines stay sharp.';
+  $('gs-note').textContent='Text stays real text: you can still select and search it, and links and form boxes keep working. A page whose colors can’t be changed one by one becomes a picture; you are told when that happens. Your original file is not changed.';
   $('print-run').textContent=bw?'Create Black and White PDF':'Create Grayscale PDF';
   const pages=open?.pages||[],total=pages.length,known=pages.filter(page=>page.known).length;
   const count=pages.filter(page=>page.known&&changes(page,tone)).length,one=total===1;
@@ -365,6 +426,6 @@ startPrintTool({
   view,build,countPreview:job=>job.pdf.numPages,resultLabel:'Page',
   filename:file=>'grayscale_'+fileStem(file)+'.pdf',
   countResultLabel:out=>out.original ? out.pages+(out.pages===1?' unchanged page':' unchanged pages')
-    : out.rasterized+' of '+out.pages+(out.pages===1?' page ':' pages ')+(out.bw?'changed to black and white':'turned gray')+(out.rasterized<out.pages?' · the others stay as they were':''),
+    : out.changed+' of '+out.pages+(out.pages===1?' page ':' pages ')+(out.bw?'changed to black and white':'turned gray')+(out.changed<out.pages?' · the others stay as they were':''),
   describe:(_job,_setup,index,total)=>({label:'Page '+index+' of '+total})
 });

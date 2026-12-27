@@ -6,7 +6,10 @@ To test: double-click Start-QdotPDF.cmd in this folder.
 - What do you need (new): Shades of gray as before, or Black and white with no gray at all, for text, forms and scans.
 - How dark (new): a slider from lighter to darker. The page changes while you move it.
 - The small pages below show which ones change and which stay as they are. Click one to see it large.
-- Pages with only black text stay real text, also when they have links.
+- Color pages keep their real text now. The colors inside the PDF are changed, so text can still be selected and searched, lines stay sharp, and links and form boxes keep working. Before, every color page became a picture.
+- Files stay small: most are about the size of the original.
+- Every changed page is compared with your original before you get the file. A page that does not match becomes a picture, as before, and the finish page names it.
+- Small file, Standard and High quality are about photos now. Text is sharp at every level.
 - When the new PDF is larger than the original, the finish page says so. That note was hidden before.
 - Black and white files are saved as "black-and-white_name.pdf".
 - Booklet PDF shares some code with this page and works as before.
