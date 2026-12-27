@@ -56,8 +56,16 @@
 #finish .xl-sides[hidden]{display:none}
 #finish .xl-sides label{display:grid;gap:4px;margin:0;min-width:0;font-size:12.5px;font-weight:600;color:var(--ink-2)}
 #finish .xl-sides input{width:100%;min-width:0;height:36px;min-height:0;margin:0;padding:0 4px 0 9px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13.5px;font-weight:400}
-#finish .xl-rows{grid-template-columns:repeat(2,minmax(0,1fr))}
-#finish .xl-style{margin-top:10px}
+/* One row for each option: the choice on the left, what belongs to it on the right */
+.xl-each{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 9px;align-items:start}
+.xl-each+.xl-each{margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}
+#finish .xl-each>label{display:grid;gap:4px;margin:0;min-width:0;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+#finish .xl-each>label[hidden]{display:none}
+#finish .xl-each select{width:100%;min-width:0;height:38px;min-height:0;margin:0;padding:0 9px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13.5px;font-weight:400}
+.xl-each .xl-hint{margin:22px 0 0;overflow-wrap:anywhere}
+.xl-each .xl-under{grid-column:1/-1;margin-top:3px}
+#finish .xl-rows{grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
+#finish .xl-rows input{height:38px}
 .xl-hint:empty{display:none}
 .xl-unit{grid-column:1/-1;font-size:12px;color:var(--ink-2)}
 .xl-stage.above-strip{width:min(100% - 2px,clamp(440px,100vh - 400px,900px) * var(--shape))}
@@ -88,7 +96,7 @@
   .xl-layout .oc-cards{flex-wrap:nowrap}
   #finish .xl-sheets .oc-row{padding-block:9px}
   #finish .xl-fields select{height:44px;font-size:16px}
-  #finish .xl-sides input{height:44px;font-size:16px}
+  #finish .xl-sides input,#finish .xl-each select{height:44px;font-size:16px}
   .xl-stage.above-strip{width:min(100% - 2px,150vh * var(--shape))}
   #finish .xl-check{padding:6px 0}
 }

@@ -95,13 +95,14 @@ function refresh() {
 }
 /** Which rows are repeated on the sheet in the preview, in words and in the two boxes. */
 function showTitles(part) {
-  $('xl-rows').hidden = titles.value !== 'rows' || !part; const hint = $('xl-titles-hint'); if (!part || titles.value === 'off') { hint.textContent = ''; return; }
+  $('xl-rows').hidden = titles.value !== 'rows' || !part; const hint = $('xl-titles-hint'); hint.classList.toggle('xl-under', titles.value === 'rows'); if (!part || titles.value === 'off') { hint.textContent = ''; return; }
   const s = job.ready.sheets[part.index], found = job.kit.repeated(s, settings(), part.index), many = job.made.parts.filter(p => p.count).length > 1, rows = found && (found.r1 === found.r2 ? 'row ' + found.r1 : 'rows ' + found.r1 + ' to ' + found.r2);
   if (document.activeElement !== rowFrom) rowFrom.value = found?.r1 ?? ''; if (document.activeElement !== rowTo) rowTo.value = found?.r2 ?? '';
+  const guess = !found && job.kit.repeated(s, { titles: 'auto', size: 'width' }, part.index);
   const words = []; if (found) for (let c = 1; c <= 60 && words.length < 4; c++) { const look = s.look(found.r2, c), text = s.show(found.r2, c, look)?.text?.trim(); if (text) words.push(text.replace(/\s+/g, ' ')); }
   const on = many ? 'On “' + part.name + '”: ' : '';
   hint.textContent = found ? on + rows + (words.length ? ' (' + words.slice(0, 3).join(', ').slice(0, 60) + (words.length > 3 ? '…' : '') + ')' : '') + (part.count < 2 ? '. This sheet has only one page.' : '')
-    : titles.value === 'rows' ? on + 'type the rows to repeat, for example 1 to 1.' : on + (radio('xl-size') === 'excel' ? 'no title rows are set in the file. Use “Choose rows” to add them.' : 'no header row was found. Use “Choose rows” to set it.');
+    : titles.value === 'rows' ? on + 'type the rows to repeat, for example 1 to 1.' : on + (radio('xl-size') === 'excel' ? 'not set in your Excel file. “Choose rows” ' + (guess ? 'suggests ' + (guess.r1 === guess.r2 ? 'row ' + guess.r1 : 'rows ' + guess.r1 + ' to ' + guess.r2) + '.' : 'lets you add them.') : 'no header row was found. Use “Choose rows” to set it.');
   hint.textContent = hint.textContent.replace(/^./, c => c.toUpperCase());
 }
 function rowsChanged(target) {
