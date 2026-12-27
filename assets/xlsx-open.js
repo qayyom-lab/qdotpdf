@@ -479,7 +479,7 @@ export function parseCsv(text) {
   while (rows.length && rows[rows.length - 1].every(c => c.trim() === '')) rows.pop();
   return rows;
 }
-const NUMBER = /^\s*[-+(]?\s*(?:[A-Z]{3}|[$€£¥])?\s*[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*(?:%|[A-Z]{3}|[$€£¥])?\s*\)?\s*$/;
+const NUMBER = /^\s*[-+(]?\s*(?:[A-Z]{3}|[$€£¥])?\s*[-+]?(?:\d{1,3}(?:\.\d{3})+,\d+|\d+,\d{1,2}|(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(?:%|[A-Z]{3}|[$€£¥])?\s*\)?\s*$/;
 export function csvWorkbook(text, name) {
   const rows = parseCsv(text);
   if (!rows.length) throw Error('This file is empty.');

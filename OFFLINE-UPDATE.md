@@ -1,3 +1,22 @@
+# QdotPDF Stage 1.57 (27 Dec 2026): Excel to PDF, local test copy, not live
+
+To test: double-click Start-QdotPDF.cmd in this folder, then open Excel to PDF from All tools, or drop an Excel file on the homepage.
+
+- New tool: Excel to PDF for .xlsx, .xlsm and .csv files. Nothing is uploaded.
+- Sheets: choose which sheets go in. Hidden sheets are listed but start unticked.
+- Page fit: Fit to width (all columns on one page), As in Excel (print area, page breaks, scaling, title rows, headers and footers from the file), or One page.
+- Orientation: Automatic, Portrait or Landscape. Paper: as in the file, A4, A3, A5, US Letter, US Legal, Tabloid. Margins: as in the file or narrow. Grid lines on or off.
+- Short dates: when the file uses the computer's own date style, choose day first or month first.
+- The preview shows the real PDF page, and says how much the sheet was reduced.
+- Kept: colors, borders, fonts, merged cells, number and date formats, conditional formatting, pictures, common charts, sparklines, shapes, links, headers and footers, Arabic and right-to-left sheets.
+- Text in the PDF can be selected and searched. Several sheets get one bookmark each.
+- Files without saved results are calculated here where possible. The finish page says when something was left out.
+- Not possible: .xls and .xlsb (save as .xlsx first), files with a password, SmartArt, form buttons and the newest chart types. 3D charts are drawn flat.
+- Homepage: Excel to PDF in All tools, 38 tools, found by the search box, and offered when an Excel or CSV file is dropped.
+- About, the no-limits page, the homepage questions and the sitemap say that Excel to PDF exists.
+
+New files: excel-to-pdf.html, assets/excel-to-pdf.js, assets/excel-to-pdf.css and assets/xlsx-*.js. No new outside library.
+
 # QdotPDF Stage 1.56 (27 Dec 2026): Grayscale PDF and Booklet PDF
 
 To test: double-click Start-QdotPDF.cmd in this folder.
