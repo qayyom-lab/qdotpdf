@@ -13,7 +13,7 @@ const at = (r, c) => r * 16384 + c;
 const sideWeight = { hair: 1, dotted: 2, dashDotDot: 3, dashDot: 4, dashed: 5, thin: 6, mediumDashDotDot: 7, slantDashDot: 8, mediumDashDot: 9, mediumDashed: 10, medium: 11, double: 12, thick: 13 };
 // Line widths, column and row sizes and line spacing as measured on PDFs that Excel itself made.
 const LINES = { hair: [.12], dotted: [.96, [.96, .96]], dashed: [.96, [2.9, 1]], dashDot: [.96, [8.6, 2.9, 2.9, 2.9]], dashDotDot: [.96, [8.6, 2.9, 2.9, 2.9, 2.9, 2.9]], thin: [.96], medium: [1.92], mediumDashed: [1.92, [6, 3]], mediumDashDot: [1.92, [6, 3, 2, 3]], mediumDashDotDot: [1.92, [6, 3, 2, 3, 2, 3]], slantDashDot: [1.92, [6, 3, 2, 3]], thick: [2.88], double: [.96] };
-const LEADING = 1.5, WRAP = 6.3; // WRAP: what Excel keeps free beside wrapped text
+const LEADING = 1.5, WRAP = 3.5, START = .5; // WRAP: what Excel keeps free beside wrapped text. START: where its cells begin after the margin
 
 /* ---------- Conditional formatting ---------- */
 function conditions(sheet, calc) {
@@ -267,7 +267,7 @@ function planSheet(s, settings) {
   const number = settings.paper === 'file' ? PAPERS[own.paper] ? own.paper : settings.fallbackPaper : +settings.paper, sides = PAPERS[number].slice().sort((a, b) => a - b);
   const m = { ...sheet.margins }; if (settings.margins === 'narrow') { m.left = m.right = 18; m.top = Math.max(sheet.hf ? 40 : 22, 0); m.bottom = Math.max(sheet.hf ? 40 : 22, 0); m.header = m.footer = 14; }
   const heads = sheet.print.headings ? { w: Math.max(24, String(s.areas.at(-1)?.r2 || 1).length * 6 + 8), h: 14 } : { w: 0, h: 0 };
-  const box = landscape => { const [w, h] = landscape ? [sides[1], sides[0]] : sides; return { w, h, room: [Math.max(40, w - m.left - m.right), Math.max(40, h - m.top - m.bottom)] }; };
+  const box = landscape => { const [w, h] = landscape ? [sides[1], sides[0]] : sides; return { w, h, room: [Math.max(40, w - m.left - m.right - START), Math.max(40, h - m.top - m.bottom - START - .3)] }; };
   const rowBreaks = new Set(sheet.rowBreaks), colBreaks = new Set(sheet.colBreaks);
   const cut = (paper, scale, breaks) => s.areas.map(a => {
     const tr = s.titleRows && s.titleRows.r1 <= a.r2 ? { from: s.titleRows.r1, to: s.titleRows.r2, size: total(s.y, s.titleRows.r1, s.titleRows.r2) } : null, tc = s.titleCols ? { from: s.titleCols.c1, to: s.titleCols.c2, size: total(s.x, s.titleCols.c1, s.titleCols.c2) } : null;
@@ -464,7 +464,7 @@ export async function paintPage(book, page, info) {
   const line = (sums, sizes, repeat, [a, b, skip, only], start) => { const out = []; let p = start; if (repeat) for (let i = repeat.from; i <= repeat.to; i++) if (sizes[i] > 0) { out.push({ i, p, n: sizes[i] }); p += sizes[i]; } const head = out.length; if (skip || only) { out.push({ i: a, p: p - skip, n: sizes[a] }); return { out, end: p + (only ?? sizes[a] - skip), head, from: p }; } const from = p; for (let i = a; i <= b; i++) if (sizes[i] > 0) { out.push({ i, p, n: sizes[i] }); p += sizes[i]; } return { out, end: p, head, from }; };
   const X = line(s.x, s.width, tc, cols, heads.w), Y = line(s.y, s.height, tr, rows, heads.h), W = X.end, H = Y.end;
   if (sheet.rtl) for (const c of X.out) c.p = W + heads.w - c.p - c.n;
-  const ox = m.left + (sheet.print.centerX ? Math.max(0, (paper.w - m.left - m.right - W * scale) / 2) : sheet.rtl ? Math.max(0, paper.w - m.left - m.right - W * scale) : 0), oy = m.top + (sheet.print.centerY ? Math.max(0, (paper.h - m.top - m.bottom - H * scale) / 2) : 0);
+  const ox = m.left + (sheet.print.centerX ? Math.max(0, (paper.w - m.left - m.right - W * scale) / 2) : sheet.rtl ? Math.max(0, paper.w - m.left - m.right - START - W * scale) : START), oy = m.top + (sheet.print.centerY ? Math.max(0, (paper.h - m.top - m.bottom - H * scale) / 2) : START);
   if (!page.chart && X.out.length && Y.out.length) {
     pen.push(scale, ox, oy); pen.clip(-1.2, -1.2, W + 2.4, H + 2.4);
     const colAt = new Map(X.out.map(c => [c.i, c])), rowAt = new Map(Y.out.map(r => [r.i, r])), looks = new Map(), lookOf = (r, c) => { const k = at(r, c); if (!looks.has(k)) looks.set(k, s.look(r, c)); return looks.get(k); };
@@ -539,7 +539,7 @@ export async function paintPage(book, page, info) {
   return pen.finish();
 }
 async function paintInside(pen, s, r, c, look, show, g) {
-  if (look.bar) { const b = look.bar, x = g.x + 2, w = g.w - 4, from = Math.min(b.zero, b.size), len = Math.abs(b.size - b.zero); if (len > .002) { const bx = x + from * w, list = box(bx, g.y + 1.5, len * w, g.h - 3); if (b.v < 0 && b.zero) pen.path(list, { fill: b.negative }); else pen.gradient(list, bx, g.y, len * w, g.h, [[0, b.color], [1, b.solid ? b.color : mix(b.color, 'FFFFFF', .94)]], 0); } }
+  if (look.bar) { const b = look.bar, x = g.x + 2, w = g.w - 4, from = Math.min(b.zero, b.size), len = Math.abs(b.size - b.zero); if (len > .002) { const bx = x + from * w, list = box(bx, g.y + 1.9, len * w, Math.max(1, g.h - 3.8)); if (b.v < 0 && b.zero) pen.path(list, { fill: b.negative }); else pen.gradient(list, bx, g.y, len * w, g.h, [[0, b.color], [1, b.solid ? b.color : mix(b.color, 'FFFFFF', .94)]], 0); } if (b.zero > 0 && b.zero < 1) pen.path([['M', x + b.zero * w, g.y], ['L', x + b.zero * w, g.y + g.h]], { stroke: '000000', width: .5, dash: [2, 1.5] }); }
   if (look.icon) { const size = Math.min(g.h - 2, look.font.size * 1.08), left = look.blank && look.align.h === 'center' ? g.x + (g.w - size) / 2 : g.x + 1.8; paintIcon(pen, look.icon, left, look.align.v === 'top' ? g.y + 1 : look.align.v === 'center' ? g.y + (g.h - size) / 2 : g.y + g.h - size - 1.5, size); }
   if (show) await paintCell(pen, s, r, c, look, show, g);
 }
