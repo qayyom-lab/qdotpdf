@@ -7,7 +7,7 @@ import * as pdfjs from './vendor/pdf.min.mjs';
 import { icon } from './icons.js?v=stage-1-48';
 import { FONT_FAMILIES, fontNameFor, embedPdfFont, previewFontFamily } from './font-catalog.js?v=stage-1-51b';
 import { drawPiece, hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
-import { protectDocument, unlockDocument, isEncrypted } from './pdf-crypto.js';
+import { protectDocument, unlockDocument, isEncrypted } from './pdf-crypto.js?v=stage-1-55q';
 import { protectForm, showTick } from './protect-form.js?v=stage-1-55';
 
 const vendor = new URL('./vendor/', import.meta.url);

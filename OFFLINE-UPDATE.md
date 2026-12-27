@@ -38,6 +38,7 @@ All tools, the buttons on top:
 - All tools, the finish page: click or double-click any page to open it large, with arrows to the other pages, zoom and "Download this page". The small arrow button on a page downloads only that page. It works the same in every tool. Before, some tools opened a page and others did not.
 - A page from a PDF comes as its own PDF: "merged_doc-page-2.pdf". A page from PDF to JPG, PNG or WebP comes as the full-size picture. A page from Protect PDF keeps the same password and limits. Word, Excel and CSV pages open large, but the file is one document, so they have no download of their own. PDF to Text has no pages.
 - The finish page: sharper words in the small pages and in the large view. Redact PDF now shows its finished pages too. On phones three pages stand in a row (they were too small to recognise).
+- Safari: landscape pages keep their full width on the finish page. They were small inside an upright frame.
 - Safari: the numbered headings of the setting boxes stand inside the box, as in Chrome, and no longer across its top edge.
 
 # QdotPDF Stage 1.54 (26 Dec 2026): Watermark, Page numbers, Crop, Resize and OCR

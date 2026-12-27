@@ -283,3 +283,5 @@ body.f141-busy .stage-progress{display:none!important}
 .f141 .f141-preview .fp-under{display:none!important}
 /* phones: three tiles in a row, so a page can be recognised */
 @media (max-width:600px){.f141 :is(.merge-result-strip,.preview-strip,.finish-preview-strip){--f141-cols:3!important}}
+.f141 .merge-result-page[style*="--wide"]{width:calc(var(--h) * var(--wide))!important}
+.fp-view .fp-stage[data-quiet]:focus-visible{outline:none}

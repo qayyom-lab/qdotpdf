@@ -228,6 +228,7 @@ function buildViewer() {
   }, true);
   dialog.addEventListener('click', event => { if (event.target === dialog || event.target === v.stage) dialog.close(); });
   dialog.addEventListener('keydown', event => {
+    if (event.key === 'Tab') delete v.stage.dataset.quiet;
     if (event.key === 'ArrowLeft') show(v.index - 1);
     else if (event.key === 'ArrowRight') show(v.index + 1);
     else if (event.key === '+' || event.key === '=') zoomTo(v.zoom + 1);
@@ -256,6 +257,7 @@ function openViewer(source, index) {
   if (!viewer.dialog.isConnected) document.body.append(viewer.dialog);
   if (!viewer.dialog.open) viewer.dialog.showModal();
   show(index);
+  viewer.stage.dataset.quiet = ''; // no focus frame around the page just because it opened
   viewer.stage.focus({ preventScroll: true });
 }
 function show(index) {
@@ -424,6 +426,13 @@ export function prepare(done, preview) {
   for (const [figure, tile] of tiles) if (!figure.isConnected) { near.unobserve(figure); tiles.delete(figure); }
   if (wired.has(preview)) return;
   wired.add(preview);
+  // Safari does not work out a tile's width from its height and shape, so a landscape page stood small in a portrait tile.
+  const widen = () => { for (const tile of preview.querySelectorAll('.merge-result-page')) {
+    const [wide, high] = tile.style.aspectRatio.split('/').map(Number), ratio = wide && high ? (wide / high).toFixed(4) : '';
+    if (ratio && tile.style.getPropertyValue('--wide') !== ratio) tile.style.setProperty('--wide', ratio);
+  } };
+  new MutationObserver(widen).observe(preview, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+  widen();
   // Before the tile's own click, so every tool opens the same large view.
   preview.addEventListener('click', event => {
     const figure = event.target.closest('figure[data-fp]');
