@@ -28,9 +28,13 @@ async function aesEncryptData(raw, data) {
   return concat(iv, new Uint8Array(await subtle.encrypt({ name: 'AES-CBC', iv }, key, data)));
 }
 async function aesDecryptData(raw, data) {
-  if (data.length < 32) return new Uint8Array(0);
+  const over = data.length % 16, whole = data.length - over;
+  if (over > 2) return data; // Encrypted data comes in blocks of 16 (plus a stray line break at most): this was never encrypted.
+  if (whole < 32) return new Uint8Array(0);
+  const iv = data.slice(0, 16), body = data.slice(16, whole);
   const key = await aesKey(raw, ['decrypt']);
-  return new Uint8Array(await subtle.decrypt({ name: 'AES-CBC', iv: data.slice(0, 16) }, key, data.slice(16)));
+  try { return new Uint8Array(await subtle.decrypt({ name: 'AES-CBC', iv }, key, body)); }
+  catch { return aesNoPad(raw, iv, body, false); } // Some programs write the closing padding wrongly.
 }
 // ISO 32000-2 algorithm 2.B (revision 6 hash).
 async function hash2B(password, salt, extra = new Uint8Array(0)) {
@@ -89,33 +93,30 @@ function rc4(key, data) {
   return out;
 }
 const PAD = Uint8Array.from([0x28,0xBF,0x4E,0x5E,0x4E,0x75,0x8A,0x41,0x64,0x00,0x4E,0x56,0xFF,0xFA,0x01,0x08,0x2E,0x2E,0x00,0xB6,0xD0,0x68,0x3E,0x80,0x2F,0x0C,0xA9,0xFE,0x64,0x53,0x69,0x7A]);
-const padPassword = password => concat(passwordBytes(password), PAD).slice(0, 32);
 
 // ---------- walking every string and stream of a document ----------
-function walk(PDFLib, value, onString) {
-  const { PDFDict, PDFArray, PDFString, PDFHexString, PDFStream } = PDFLib;
-  const dict = value instanceof PDFStream ? value.dict : value;
-  const pending = [];
-  const visit = (holder, key, child) => {
-    if (child instanceof PDFString || child instanceof PDFHexString) pending.push([holder, key, child]);
-    else if (child instanceof PDFDict || child instanceof PDFArray) walk(PDFLib, child, onString);
-  };
-  if (dict instanceof PDFDict) for (const [key, child] of dict.entries()) visit(dict, key, child);
-  else if (dict instanceof PDFArray) for (let i = 0; i < dict.size(); i++) visit(dict, i, dict.get(i));
-  return pending;
-}
 async function mapStrings(PDFLib, value, transform) {
   const { PDFDict, PDFArray, PDFString, PDFHexString, PDFStream, PDFName, PDFRef } = PDFLib;
   const holder = value instanceof PDFStream ? value.dict : value;
   const entries = holder instanceof PDFDict ? [...holder.entries()] : holder instanceof PDFArray ? Array.from({ length: holder.size() }, (_, i) => [i, holder.get(i)]) : [];
+  const signed = holder instanceof PDFDict && holder.has(PDFName.of('ByteRange'));
   for (const [key, child] of entries) {
+    if (signed && key === PDFName.of('Contents')) continue; // A digital signature is never encrypted.
     if (child instanceof PDFString || child instanceof PDFHexString) {
       const next = PDFHexString.of(toHex(await transform(child.asBytes())));
       if (holder instanceof PDFDict) holder.set(typeof key === 'string' ? PDFName.of(key) : key, next); else holder.set(key, next);
     } else if (child instanceof PDFDict || child instanceof PDFArray) await mapStrings(PDFLib, child, transform);
   }
 }
-const nameOf = (PDFLib, dict, key) => dict.get(PDFLib.PDFName.of(key))?.decodeText?.() ?? dict.get(PDFLib.PDFName.of(key))?.asString?.();
+// Some programs store a text, such as the title, as an object of its own.
+async function mapObject(PDFLib, context, ref, object, transform) {
+  if (object instanceof PDFLib.PDFString || object instanceof PDFLib.PDFHexString) context.assign(ref, PDFLib.PDFHexString.of(toHex(await transform(object.asBytes()))));
+  else await mapStrings(PDFLib, object, transform);
+}
+const nameOf = (PDFLib, dict, key) => {
+  const value = dict?.lookup(PDFLib.PDFName.of(key));
+  return value?.decodeText?.() ?? value?.asString?.();
+};
 function rawStreamFrom(PDFLib, stream, bytes) {
   stream.dict.set(PDFLib.PDFName.of('Length'), PDFLib.PDFNumber.of(bytes.length));
   return PDFLib.PDFRawStream.of(stream.dict, bytes);
@@ -148,7 +149,7 @@ export async function protectDocument(PDFLib, doc, { userPassword = '', ownerPas
   const Perms = await aesNoPad(fileKey, new Uint8Array(16), permBlock, true);
 
   for (const [ref, object] of [...context.enumerateIndirectObjects()]) {
-    await mapStrings(PDFLib, object, bytes => aesEncryptData(fileKey, bytes));
+    await mapObject(PDFLib, context, ref, object, bytes => aesEncryptData(fileKey, bytes));
     if (object instanceof PDFStream) {
       if (object.dict.get(PDFName.of('Type')) === PDFName.of('XRef')) continue;
       if (object.updateDict) object.updateDict();
@@ -168,8 +169,8 @@ export async function protectDocument(PDFLib, doc, { userPassword = '', ownerPas
 
 // ---------- unlock ----------
 export async function isEncrypted(PDFLib, bytes) {
-  try { await PDFLib.PDFDocument.load(bytes, { updateMetadata: false }); return false; }
-  catch (error) { if (/encrypt/i.test(error.message || '') || error instanceof PDFLib.EncryptedPDFError) return true; throw error; }
+  const { context } = await readLocked(PDFLib, bytes);
+  return !!context.lookup(context.trailerInfo.Encrypt);
 }
 export async function unlockDocument(PDFLib, bytes, password = '') {
   try { return await unlockInner(PDFLib, bytes, password); }
@@ -178,89 +179,190 @@ export async function unlockDocument(PDFLib, bytes, password = '') {
     throw Error('This kind of protected file cannot be unlocked in the browser yet.');
   }
 }
+// Most programs pack the objects of a PDF in compressed "object streams". In a locked file those are encrypted
+// as well, so pdf-lib cannot read them while it opens the file. This reader sets them aside until the key is known.
+async function readLocked(PDFLib, bytes) {
+  const { PDFParser, PDFName, PDFNumber, PDFRawStream, ParseSpeeds } = PDFLib;
+  const packed = [], order = new Map(), openLengths = [];
+  let step = 0;
+  class LockedParser extends PDFParser {
+    async parseIndirectObject() {
+      const ref = this.parseIndirectObjectHeader();
+      this.skipWhitespaceAndComments();
+      const object = this.parseObject();
+      this.skipWhitespaceAndComments();
+      this.matchKeyword([...text.encode('endobj')]);
+      const type = object instanceof PDFRawStream ? nameOf(PDFLib, object.dict, 'Type') : '';
+      if (type === 'XRef') {
+        // A file made for fast web view has two of these, and only one of them has to name the protection.
+        const before = this.context.trailerInfo;
+        PDFLib.PDFXRefStreamParser.forStream(object).parseIntoContext();
+        const now = this.context.trailerInfo;
+        for (const key of ['Root', 'Encrypt', 'Info', 'ID']) now[key] ||= before[key];
+      }
+      else if (type === 'ObjStm') packed.push({ ref, object, step: ++step });
+      else { this.context.assign(ref, object); order.set(ref.tag, ++step); }
+      return ref;
+    }
+    parseDictOrStream() {
+      const object = super.parseDictOrStream();
+      // When the length is stored elsewhere, pdf-lib looks for the end itself and can drop a last byte that looks like a line break.
+      if (object instanceof PDFRawStream && !(object.dict.get(PDFName.of('Length')) instanceof PDFNumber)) {
+        let end = this.bytes.offset() - 'endstream'.length;
+        if (bytes[end - 1] === 10) end -= bytes[end - 2] === 13 ? 2 : 1;
+        else if (bytes[end - 1] === 13) end--;
+        openLengths.push({ object, start: end - object.contents.length, found: object.contents.length });
+      }
+      return object;
+    }
+    maybeRecoverRoot() {} // Done below: the root may be inside a packed stream.
+  }
+  const parser = new LockedParser(bytes, ParseSpeeds.Fast);
+  const context = await parser.parseDocument();
+  const fixLength = ({ object, start, found }) => {
+    const length = object.dict.lookup(PDFName.of('Length'));
+    const extra = length instanceof PDFNumber ? length.asNumber() - found : 0;
+    if (extra === 1 || extra === 2) object.contents = bytes.slice(start, start + found + extra);
+  };
+  // Opens the packed streams. Returns the objects that came out of them: their text is not encrypted a second time.
+  const unpack = async decrypt => {
+    const free = new Set(), packs = new Set(packed.map(({ object }) => object));
+    openLengths.filter(({ object }) => packs.has(object)).forEach(fixLength);
+    for (const { ref, object, step: at } of packed) {
+      const plain = rawStreamFrom(PDFLib, object, await decrypt(ref, object));
+      const assign = context.assign;
+      // A later change of the same object in the file wins, wherever it was saved.
+      context.assign = (inner, value) => {
+        if ((order.get(inner.tag) ?? 0) > at) return;
+        assign.call(context, inner, value); order.set(inner.tag, at); free.add(inner.tag);
+      };
+      try { await PDFLib.PDFObjectStreamParser.forStream(plain).parseIntoContext(); }
+      finally { delete context.assign; }
+    }
+    openLengths.filter(({ object }) => !packs.has(object)).forEach(fixLength);
+    PDFParser.prototype.maybeRecoverRoot.call(parser);
+    return free;
+  };
+  return { context, unpack, packed: packed.length > 0 };
+}
+// The same password can be stored in more than one way when it has letters such as é or ü.
+function passwordForms(password, revision) {
+  const typed = password || '', forms = [];
+  if (revision >= 5) forms.push(passwordBytes(typed.normalize('NFKC')));
+  else if ([...typed].every(letter => letter.codePointAt(0) < 256)) forms.push(Uint8Array.from(typed, letter => letter.charCodeAt(0)));
+  forms.push(passwordBytes(typed));
+  return forms.filter((form, i) => forms.findIndex(other => toHex(other) === toHex(form)) === i);
+}
 async function unlockInner(PDFLib, bytes, password) {
-  const { PDFName, PDFStream, PDFRawStream } = PDFLib;
-  let doc;
-  try { doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false }); }
+  const { PDFName, PDFArray, PDFDict, PDFStream, PDFRawStream } = PDFLib;
+  let locked;
+  try { locked = await readLocked(PDFLib, bytes); }
   catch { throw Error('This kind of protected file cannot be unlocked in the browser yet.'); }
-  const context = doc.context;
+  const { context } = locked;
   const encryptRef = context.trailerInfo.Encrypt;
   const encryption = encryptRef && context.lookup(encryptRef);
   if (!encryption) throw Error('This PDF is not password protected.');
-  const num = key => encryption.get(PDFName.of(key))?.asNumber?.();
-  const str = key => encryption.get(PDFName.of(key))?.asBytes?.();
+  const num = key => encryption.lookup(PDFName.of(key))?.asNumber?.();
+  const str = key => encryption.lookup(PDFName.of(key))?.asBytes?.();
   if (nameOf(PDFLib, encryption, 'Filter') !== 'Standard') throw Error('This PDF uses a protection type that cannot be unlocked here.');
   const V = num('V') ?? 0, R = num('R') ?? 2, P = num('P') | 0;
   const O = str('O'), U = str('U');
-  const metadata = encryption.get(PDFName.of('EncryptMetadata'))?.asBoolean?.() !== false;
-  const id0 = context.trailerInfo.ID?.lookup?.(0)?.asBytes?.() ?? new Uint8Array(0);
-  let fileKey;
-  const pw = passwordBytes(password);
-  if (R >= 5) {
-    const OE = str('OE'), UE = str('UE');
+  const metadata = encryption.lookup(PDFName.of('EncryptMetadata'))?.asBoolean?.() !== false;
+  const ids = context.lookup(context.trailerInfo.ID);
+  const id0 = ids?.lookup?.(0)?.asBytes?.() ?? new Uint8Array(0);
+  const none = new Uint8Array(0);
+  const newKey = async pw => {
     const hashFor = (salt, extra) => (R === 5 ? sha('SHA-256', concat(pw, salt, extra)) : hash2B(pw, salt, extra));
-    if (toHex(await hashFor(U.slice(32, 40), new Uint8Array(0))) === toHex(U.slice(0, 32))) {
-      fileKey = await aesNoPad(await hashFor(U.slice(40, 48), new Uint8Array(0)), new Uint8Array(16), UE, false);
-    } else if (toHex(await hashFor(O.slice(32, 40), U.slice(0, 48))) === toHex(O.slice(0, 32))) {
-      fileKey = await aesNoPad(await hashFor(O.slice(40, 48), U.slice(0, 48)), new Uint8Array(16), OE, false);
-    } else throw Error('Incorrect password.');
-  } else {
-    const keyLength = R === 2 ? 5 : Math.max(5, (num('Length') ?? 40) / 8);
-    const keyFrom = async userPad => {
+    if (toHex(await hashFor(U.slice(32, 40), none)) === toHex(U.slice(0, 32))) return aesNoPad(await hashFor(U.slice(40, 48), none), new Uint8Array(16), str('UE').slice(0, 32), false);
+    const user = U.slice(0, 48);
+    if (toHex(await hashFor(O.slice(32, 40), user)) === toHex(O.slice(0, 32))) return aesNoPad(await hashFor(O.slice(40, 48), user), new Uint8Array(16), str('OE').slice(0, 32), false);
+  };
+  const oldKey = (pw, keyLength, ownerPart) => {
+    const pad = concat(pw, PAD).slice(0, 32), ownerEntry = O.slice(0, 32);
+    const keyFrom = userPad => {
       const pBytes = new Uint8Array(4); new DataView(pBytes.buffer).setInt32(0, P, true);
-      let digest = md5(concat(userPad, O, pBytes, id0, R >= 4 && !metadata ? new Uint8Array(4).fill(255) : new Uint8Array(0)));
+      let digest = md5(concat(userPad, ownerEntry, pBytes, id0, R >= 4 && !metadata ? new Uint8Array(4).fill(255) : none));
       if (R >= 3) for (let i = 0; i < 50; i++) digest = md5(digest.slice(0, keyLength));
       return digest.slice(0, keyLength);
     };
-    const userMatches = async key => {
+    const userMatches = key => {
       if (R === 2) return toHex(rc4(key, PAD)) === toHex(U.slice(0, 32));
       let check = md5(concat(PAD, id0));
       for (let i = 0; i < 20; i++) check = rc4(key.map(byte => byte ^ i), check);
       return toHex(check) === toHex(U.slice(0, 16));
     };
-    fileKey = await keyFrom(padPassword(password));
-    if (!await userMatches(fileKey)) {
-      let ownerKey = md5(padPassword(password));
-      if (R >= 3) for (let i = 0; i < 50; i++) ownerKey = md5(ownerKey);
-      ownerKey = ownerKey.slice(0, keyLength);
-      let userPad = O.slice(0, 32);
-      if (R === 2) userPad = rc4(ownerKey, userPad);
-      else for (let i = 19; i >= 0; i--) userPad = rc4(ownerKey.map(byte => byte ^ i), userPad);
-      fileKey = await keyFrom(userPad);
-      if (!await userMatches(fileKey)) throw Error('Incorrect password.');
-    }
-  }
-  const method = kind => {
-    if (V < 4) return 'RC4';
-    const filter = nameOf(PDFLib, encryption, kind) || 'Identity';
-    if (filter === 'Identity') return 'None';
-    const cf = encryption.get(PDFName.of('CF'))?.lookup?.(PDFName.of(filter));
-    return nameOf(PDFLib, cf, 'CFM') || 'None';
+    const asUser = keyFrom(pad);
+    if (userMatches(asUser)) return asUser;
+    let ownerKey = md5(pad);
+    if (R >= 3) for (let i = 0; i < 50; i++) ownerKey = md5(ownerKey.slice(0, ownerPart));
+    ownerKey = ownerKey.slice(0, keyLength);
+    let userPad = ownerEntry;
+    if (R === 2) userPad = rc4(ownerKey, userPad);
+    else for (let i = 19; i >= 0; i--) userPad = rc4(ownerKey.map(byte => byte ^ i), userPad);
+    const asOwner = keyFrom(userPad);
+    if (userMatches(asOwner)) return asOwner;
   };
+  // The key length is normally given in bits. Some programs give bytes, and some leave it out for AES-128.
+  const stated = num('Length'), keyLengths = new Set();
+  if (R === 2) keyLengths.add(5);
+  else {
+    if (stated) keyLengths.add(Math.min(16, Math.max(5, stated < 40 ? stated : stated >> 3)));
+    keyLengths.add(V >= 4 ? 16 : 5);
+  }
+  let fileKey;
+  for (const pw of passwordForms(password, R)) {
+    if (R >= 5) fileKey ||= await newKey(pw);
+    else for (const keyLength of keyLengths) fileKey ||= oldKey(pw, keyLength, 16) || oldKey(pw, keyLength, keyLength); // Programs differ in the owner password of short keys.
+  }
+  if (!fileKey) throw Error('Incorrect password.');
+
+  const filters = encryption.lookup(PDFName.of('CF'));
+  const methodNamed = name => {
+    if (!name || name === 'Identity') return 'None';
+    const how = nameOf(PDFLib, filters?.lookup?.(PDFName.of(name)), 'CFM') || 'None';
+    if (!['None', 'V2', 'AESV2', 'AESV3'].includes(how)) throw Error('This PDF uses a protection type that cannot be unlocked here.');
+    return how;
+  };
+  const method = kind => (V < 4 ? 'V2' : methodNamed(nameOf(PDFLib, encryption, kind)));
   const decryptWith = async (how, ref, data) => {
     if (how === 'None') return data;
     if (how === 'AESV3') return aesDecryptData(fileKey, data);
     const tail = new Uint8Array([ref.objectNumber & 255, (ref.objectNumber >> 8) & 255, (ref.objectNumber >> 16) & 255, ref.generationNumber & 255, (ref.generationNumber >> 8) & 255]);
     const aes = how === 'AESV2';
-    const objectKey = md5(concat(fileKey, tail, aes ? text.encode('sAlT') : new Uint8Array(0))).slice(0, Math.min(fileKey.length + 5, 16));
+    const objectKey = md5(concat(fileKey, tail, aes ? text.encode('sAlT') : none)).slice(0, Math.min(fileKey.length + 5, 16));
     return aes ? aesDecryptData(objectKey, data) : rc4(objectKey, data);
   };
   const stringMethod = method('StrF'), streamMethod = method('StmF');
-  for (const [ref, object] of [...context.enumerateIndirectObjects()]) {
-    if (ref === encryptRef || ref.tag === encryptRef.tag) continue;
-    await mapStrings(PDFLib, object, data => decryptWith(stringMethod, ref, data));
-    if (object instanceof PDFStream) {
-      const type = nameOf(PDFLib, object.dict, 'Type');
-      if (type === 'XRef') continue;
-      if (type === 'ObjStm') throw Error('This kind of protected file cannot be unlocked in the browser yet.');
-      if (type === 'Metadata' && !metadata) continue;
-      const filters = object.dict.get(PDFName.of('Filter'));
-      if (filters && String(filters).includes('Crypt')) continue;
-      const plain = await decryptWith(streamMethod, ref, object instanceof PDFRawStream ? object.contents : object.getContents());
-      context.assign(ref, rawStreamFrom(PDFLib, object, plain));
+  const fileMethod = V >= 4 && encryption.has(PDFName.of('EFF')) ? method('EFF') : streamMethod;
+  // A stream can name its own protection with a "Crypt" filter. Returns that name and takes the filter out, as it has no meaning in an open file.
+  const takeCryptFilter = dict => {
+    const filterKey = PDFName.of('Filter'), parmsKey = PDFName.of('DecodeParms');
+    const filter = dict.lookup(filterKey), parms = dict.lookup(parmsKey);
+    const list = filter instanceof PDFArray ? filter.asArray().map(item => context.lookup(item)) : filter ? [filter] : [];
+    const at = list.indexOf(PDFName.of('Crypt'));
+    if (at < 0) return undefined;
+    const own = parms instanceof PDFArray ? (at < parms.size() ? parms.lookup(at) : undefined) : parms;
+    if (list.length === 1) { dict.delete(filterKey); dict.delete(parmsKey); }
+    else {
+      dict.set(filterKey, context.obj(list.filter((_, i) => i !== at)));
+      if (parms instanceof PDFArray) dict.set(parmsKey, context.obj(parms.asArray().filter((_, i) => i !== at)));
     }
+    return (own instanceof PDFDict && nameOf(PDFLib, own, 'Name')) || 'Identity';
+  };
+  const openStream = (ref, object) => {
+    const type = nameOf(PDFLib, object.dict, 'Type');
+    const named = takeCryptFilter(object.dict);
+    const how = named !== undefined ? methodNamed(named) : type === 'Metadata' && !metadata ? 'None' : type === 'EmbeddedFile' ? fileMethod : streamMethod;
+    return decryptWith(how, ref, object instanceof PDFRawStream ? object.contents : object.getContents());
+  };
+  const free = await locked.unpack(openStream);
+  for (const [ref, object] of [...context.enumerateIndirectObjects()]) {
+    if (ref.tag === encryptRef.tag || free.has(ref.tag)) continue;
+    await mapObject(PDFLib, context, ref, object, data => decryptWith(stringMethod, ref, data));
+    if (object instanceof PDFStream) context.assign(ref, rawStreamFrom(PDFLib, object, await openStream(ref, object)));
   }
   context.delete(encryptRef);
   delete context.trailerInfo.Encrypt;
-  return doc.save({ useObjectStreams: false });
+  const doc = new PDFLib.PDFDocument(context, false, false);
+  return doc.save({ useObjectStreams: locked.packed });
 }

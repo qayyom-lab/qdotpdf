@@ -40,6 +40,7 @@ All tools, the buttons on top:
 - The finish page: sharper words in the small pages and in the large view. Redact PDF now shows its finished pages too. On phones three pages stand in a row (they were too small to recognise).
 - Safari: landscape pages keep their full width on the finish page. They were small inside an upright frame.
 - Safari: the numbered headings of the setting boxes stand inside the box, as in Chrome, and no longer across its top edge.
+- Unlock PDF: files locked by other programs now open with the right password. Before, most of them were refused. Passwords with letters such as é or ü work too.
 
 # QdotPDF Stage 1.54 (26 Dec 2026): Watermark, Page numbers, Crop, Resize and OCR
 
