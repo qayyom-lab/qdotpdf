@@ -188,7 +188,7 @@
     render();
   }
 
-  // ---------- Quality cards (PDF to JPG/PNG/WebP, Grayscale, Redact) ----------
+  // ---------- Quality cards (PDF to JPG/PNG/WebP, Redact) ----------
   function quality(control, opts, title) {
     restore(control);
     const g = group(1, title, 'oc-quality');
@@ -871,10 +871,6 @@
     if (['jpg', 'png', 'webp'].includes(kind)) {
       if (!document.getElementById('f-scale')) return false;
       pdfToImages(); return true;
-    }
-    if (kind === 'grayscale-pdf') {
-      selectQuality(document.querySelector('#print-form select[name=quality]'), [['Low', 'smaller file'], ['Standard', 'good for most'], ['High', 'for printing']], 'Image quality');
-      return true;
     }
     if (['textpdf', 'resize', 'crop'].includes(kind)) {
       const form = document.querySelector('#finish form.finish-form');

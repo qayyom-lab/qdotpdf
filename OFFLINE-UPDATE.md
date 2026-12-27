@@ -1,3 +1,16 @@
+# QdotPDF Stage 1.56 (27 Dec 2026): Grayscale PDF
+
+To test: double-click Start-QdotPDF.cmd in this folder.
+
+- Grayscale PDF: new layout. The settings stand on the left, one large page on the right. Drag the line on the page to compare it before and after.
+- What do you need (new): Shades of gray as before, or Black and white with no gray at all, for text, forms and scans.
+- How dark (new): a slider from lighter to darker. The page changes while you move it.
+- The small pages below show which ones change and which stay as they are. Click one to see it large.
+- Pages with only black text stay real text, also when they have links.
+- When the new PDF is larger than the original, the finish page says so. That note was hidden before.
+- Black and white files are saved as "black-and-white_name.pdf".
+- Booklet PDF shares some code with this page and works as before.
+
 # QdotPDF Stage 1.55 (27 Dec 2026): Crop, Protect, Unlock, Metadata, Multiple Pages per Sheet, buttons on top and the finish page
 
 To test: double-click Start-QdotPDF.cmd in this folder.

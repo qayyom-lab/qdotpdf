@@ -44,14 +44,16 @@ function mountThumbs(container, doc, label, browse) {
   for (const {card} of entries) observer.observe(card);
   return () => { active=false; observer.disconnect(); };
 }
-export function startPrintTool({ build, preview, countPreview, countResultLabel, resultLabel, filename, describe }) {
+// `view` (Grayscale): the tool draws its own page view and list of pages instead of the shared preview and source pages.
+export function startPrintTool({ build, preview, countPreview, countResultLabel, resultLabel, filename, describe, view }) {
   const pick=e('pick'), drop=e('drop'), status=e('finish-status'), filebar=e('print-filebar'), work=e('print-workspace'),
     form=e('print-form'), result=e('finish-done'), run=e('print-run'), out=e('print-download'), strip=e('print-output'),
     source=e('print-sources'), live=e('print-preview'), number=e('print-preview-number'),
     previous=e('print-prev'), next=e('print-next');
-  const sourceZoom=thumbnailZoom(source,{initial:112,min:90,max:210});
+  const sourceZoom=view?null:thumbnailZoom(source,{initial:112,min:90,max:210});
   const resultZoom=resultThumbnailZoom(strip,{initial:150,min:90,max:230});
-  e('print-source-head').append(sourceZoom); strip.before(resultZoom);
+  if(sourceZoom)e('print-source-head').append(sourceZoom);
+  strip.before(resultZoom);
   const defaults = [...form.querySelectorAll('select,input')].map(input=>({input,value:input.value,checked:input.checked}));
   let active, outputDoc, url, stopSource, stopOutput, loading=false, running=false;
   let previewTimer, previewVersion=0, loadVersion=0, resultVersion=0, viewNumber=1;
@@ -73,8 +75,9 @@ export function startPrintTool({ build, preview, countPreview, countResultLabel,
     const index=viewNumber;
     const update=describe(job,setup,index,total);
     number.textContent=update.label;
-    e('print-preview-note').textContent=update.note || '';
     previous.disabled=index<=1;next.disabled=index>=total;
+    if(view){view.show(index,setup);return;}
+    e('print-preview-note').textContent=update.note || '';
     delete live.dataset.ready;
     previewTimer=setTimeout(async()=>{
       try{
@@ -88,15 +91,17 @@ export function startPrintTool({ build, preview, countPreview, countResultLabel,
   const reset=()=>{
     if(running||loading)return;
     for(const {input,value,checked}of defaults){input.value=value;if(input.type==='checkbox')input.checked=checked;}
-    source.style.removeProperty('--qdot-thumb-size');
-    sourceZoom.querySelector('input').value=sourceZoom.querySelector('input').defaultValue;
+    if(sourceZoom){
+      source.style.removeProperty('--qdot-thumb-size');
+      sourceZoom.querySelector('input').value=sourceZoom.querySelector('input').defaultValue;
+    }
     viewNumber=1;
     if(active){setStatus('Settings reset. Your PDF is still loaded.');renderPreview();}
   };
   const clearJob=()=>{
     if(running||loading||!confirm('Clear this job and start over? Download any results you want to keep first.'))return;
     ++loadVersion;++previewVersion;clearTimeout(previewTimer);stopSource?.();stopSource=undefined;
-    dispose(active?.pdf);active=undefined;clearResult();reset();source.replaceChildren();
+    dispose(active?.pdf);active=undefined;clearResult();reset();source?.replaceChildren();
     closeJobResult(result);document.body.classList.remove('has-files');e('finish').classList.remove('has-job-file');
     work.hidden=filebar.hidden=true;drop.hidden=false;live.width=live.height=0;setStatus();pick.focus();
   };
@@ -116,7 +121,7 @@ export function startPrintTool({ build, preview, countPreview, countResultLabel,
       e('print-file-info').textContent=file.name+' · '+pdf.numPages+(pdf.numPages===1?' page':' pages');
       closeJobResult(result); document.body.classList.add('has-files'); e('finish').classList.add('has-job-file');
       drop.hidden=true;filebar.hidden=work.hidden=false;
-      stopSource=mountThumbs(source,pdf,'Page',true);setStatus();renderPreview();
+      stopSource=view?view.open(active,number=>{viewNumber=number;renderPreview();}):mountThumbs(source,pdf,'Page',true);setStatus();renderPreview();
     }catch(error){dispose(pdf);if(version===loadVersion)setStatus('Could not open this PDF. If it is password protected, unlock it first. '+error.message,true);}
     finally{if(version===loadVersion){loading=false;lock(false);}}
   };
@@ -130,6 +135,8 @@ export function startPrintTool({ build, preview, countPreview, countResultLabel,
         result.querySelector('h2').textContent=output.resultTitle || 'PDF ready!';
         out.textContent=output.original ? 'Download Original PDF' : 'Download PDF';
       }
+      const caution=e('print-result-note'); // seen on the finish page, above the pages
+      if(caution){caution.textContent=output.note||'';caution.hidden=!output.note;}
       e('print-result-info').textContent=countResultLabel(output)+' · '+out.download+(output.note?' · '+output.note:'');
       setStatus();openJobResult(result);
       const version=resultVersion;
@@ -146,7 +153,7 @@ export function startPrintTool({ build, preview, countPreview, countResultLabel,
   e('print-reset').onclick=reset;e('print-start').onclick=e('print-result-start').onclick=clearJob;
   e('print-back').onclick=()=>{closeJobResult(result,form.querySelector('select,input'));renderPreview();};
   previous.onclick=()=>{viewNumber--;renderPreview();};next.onclick=()=>{viewNumber++;renderPreview();};
-  form.onchange=()=>{viewNumber=1;renderPreview();};
+  form.onchange=()=>{if(!view)viewNumber=1;renderPreview();};
   window.addEventListener('resize',()=>{if(result.hidden)renderPreview();});
   const dropLabel=drop.querySelector('.qdot-drop-title');
   function clearDrop(){drop.classList.remove('pdf-print-drop-active');dropLabel.textContent='Drop your PDF here';}
