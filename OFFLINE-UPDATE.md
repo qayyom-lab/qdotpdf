@@ -1,4 +1,4 @@
-# QdotPDF Stage 1.57 (27 Dec 2026): Excel to PDF, local test copy, not live
+# QdotPDF Stage 1.57 (27 Dec 2026): Excel to PDF
 
 To test: double-click Start-QdotPDF.cmd in this folder, then open Excel to PDF from All tools, or drop an Excel file on the homepage.
 
