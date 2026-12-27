@@ -57,3 +57,5 @@
   #finish .xl-check{padding:6px 0}
 }
 #print-heading-icon img{display:block;width:100%;height:100%}
+/* The settings stand on the left here, so the cookie notice moves to the right and leaves the Convert button free. */
+@media (min-width:901px){body.has-files .qd-consent{left:auto;right:16px;bottom:84px}}

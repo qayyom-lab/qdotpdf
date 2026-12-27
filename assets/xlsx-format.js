@@ -2,6 +2,7 @@
 // Two kinds of hidden marks are put in the text for the page drawing: a gap as wide as a character ("_)"), and the
 // place where a character is repeated until the cell is full ("* ").
 export const GAP = 0xee00, FILL = '\uedff';
+const FIXED = '\uedfe'; // a "/" that the file wants as it is, also where dates use another sign
 export const gapChar = code => code >= GAP && code < GAP + 256 ? String.fromCharCode(code - GAP) : '';
 /** The text without the hidden marks. */
 export const cleanText = text => text.replace(/\uedff[\s\S]/g, ' ').replace(/[\uee00-\ueeff]/g, ' ');
@@ -19,8 +20,8 @@ function tokens(text) {
   while (i < text.length) {
     const c = text[i], rest = text.slice(i);
     let m;
-    if (c === '"') { const end = text.indexOf('"', i + 1); lit(text.slice(i + 1, end < 0 ? undefined : end)); i = end < 0 ? text.length : end + 1; }
-    else if (c === '\\' || c === '!') { lit(text[i + 1] || ''); i += 2; }
+    if (c === '"') { const end = text.indexOf('"', i + 1); lit(text.slice(i + 1, end < 0 ? undefined : end).replaceAll('/', FIXED)); i = end < 0 ? text.length : end + 1; }
+    else if (c === '\\' || c === '!') { lit(text[i + 1] === '/' ? FIXED : text[i + 1] || ''); i += 2; }
     else if (c === '_') { const w = text.charCodeAt(i + 1) || 32; lit(String.fromCharCode(GAP + (w < 256 ? w : 32))); i += 2; }
     else if (c === '*') { out.push({ fill: text[i + 1] || ' ' }); i += 2; }
     else if (c === '[') {
@@ -41,6 +42,7 @@ function tokens(text) {
     else if (c === '.' || c === ',' || c === '%' || c === '/' || c === '@') { out.push({ sign: c }); i++; }
     else { lit(c); i++; }
   }
+  if (!out.some(t => t.date || t.short)) for (const t of out) if (t.lit) t.lit = t.lit.replaceAll(FIXED, '/');
   return { list: out, color, test };
 }
 const cache = new Map();
@@ -101,7 +103,7 @@ function dateText(list, serial, { date1904, dayFirst, date }) {
   const short = () => look.replace(/[a-z]+/g, k => k[0] === 'y' ? pad(p.y % 10 ** k.length, k.length) : pad(k[0] === 'd' ? p.d : p.m, k.length));
   let out = '';
   list.forEach((t, i) => {
-    if (t.lit !== undefined) out += t.lit.replaceAll('/', gap);
+    if (t.lit !== undefined) out += t.lit.replaceAll('/', gap).replaceAll(FIXED, '/');
     else if (t.fill) out += FILL + t.fill;
     else if (t.short) out += short();
     else if (t.long) { /* the rest of the format gives the same look */ }
@@ -169,7 +171,7 @@ function numberText(list, value) {
   const shown = part.replace(/0+$/, '').length;
   let out = '', nth = 0;
   list.forEach((t, i) => {
-    if (exp >= 0 && i > exp) { if (t.digit) { if (!list.slice(exp + 1, i).some(u => u.digit)) out += pad(Math.abs(power), list.slice(exp).filter(u => u.digit).length); } else if (t.lit !== undefined) out += t.lit.replaceAll('/', gap); return; }
+    if (exp >= 0 && i > exp) { if (t.digit) { if (!list.slice(exp + 1, i).some(u => u.digit)) out += pad(Math.abs(power), list.slice(exp).filter(u => u.digit).length); } else if (t.lit !== undefined) out += t.lit.replaceAll('/', gap).replaceAll(FIXED, '/'); return; }
     if (t.exp) out += 'E' + (power < 0 ? '-' : t.exp === '+' ? '+' : '');
     else if (give.has(i)) out += give.get(i);
     else if (t.digit) { out += nth < shown || t.digit === '0' ? part[nth] : t.digit === '?' ? String.fromCharCode(GAP + 48) : ''; nth++; }

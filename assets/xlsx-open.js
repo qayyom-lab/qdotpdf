@@ -317,7 +317,7 @@ async function readSheet(zip, part, info, book, pause) {
   const sheet = { ...info, rows: new Map(), shared: new Map(), cols: [], merges: [], links: [], tables: [], cf: [], drawings: [], notes: new Set() };
   const view = kid(root, 'sheetViews/sheetView'), format = kid(root, 'sheetFormatPr');
   sheet.rtl = onAttr(view, 'rightToLeft'); sheet.zeros = onAttr(view, 'showZeros', true); sheet.showFormulas = onAttr(view, 'showFormulas');
-  sheet.defaultHeight = numAttr(format, 'defaultRowHeight', null); sheet.zeroHeight = onAttr(format, 'zeroHeight');
+  sheet.defaultHeight = numAttr(format, 'defaultRowHeight', null); sheet.defaultCustom = onAttr(format, 'customHeight'); sheet.zeroHeight = onAttr(format, 'zeroHeight');
   sheet.defaultWidth = numAttr(format, 'defaultColWidth', null); sheet.baseWidth = numAttr(format, 'baseColWidth', 8);
   for (const c of kids(kid(root, 'cols'), 'col')) sheet.cols.push({ min: numAttr(c, 'min', 1), max: numAttr(c, 'max', 1), width: numAttr(c, 'width'), hidden: onAttr(c, 'hidden'), style: numAttr(c, 'style') });
   sheet.cellCount = data ? await readRows(data, book.strings, book.styles, sheet, pause) : 0;
@@ -365,8 +365,9 @@ function readRule(node, at, book) {
   const marks = parent => kids(parent, 'cfvo').map(n => ({ type: attr(n, 'type'), val: attr(n, 'val') ?? kid(n, 'f')?.textContent ?? null, gte: onAttr(n, 'gte', true) }));
   if (type === 'colorScale') { const n = kid(node, 'colorScale'); rule.marks = marks(n); rule.colors = kids(n, 'color').map(c => book.styles.color(c) || 'FFFFFF'); }
   if (type === 'dataBar') { const n = kid(node, 'dataBar'); rule.marks = marks(n); rule.color = book.styles.color(kid(n, 'color')) || '638EC6'; rule.value = onAttr(n, 'showValue', true); rule.least = numAttr(n, 'minLength', 10); rule.most = numAttr(n, 'maxLength', 90);
-    const id = [...node.getElementsByTagName('*')].find(x => x.localName === 'id' && /\{/.test(x.textContent))?.textContent.trim(); // "Solid fill" stands in a second rule at the end of the sheet
-    if (id) rule.solid = [...node.ownerDocument.documentElement.getElementsByTagName('*')].some(x => x.localName === 'cfRule' && attr(x, 'id') === id && [...x.children].some(b => b.localName === 'dataBar' && attr(b, 'gradient') === '0')); }
+    const id = [...node.getElementsByTagName('*')].find(x => x.localName === 'id' && /\{/.test(x.textContent))?.textContent.trim(); // newer settings stand in a second rule at the end of the sheet
+    const more = id && [...node.ownerDocument.documentElement.getElementsByTagName('*')].find(x => x.localName === 'cfRule' && attr(x, 'id') === id), bar = more && [...more.children].find(x => x.localName === 'dataBar');
+    if (bar) { rule.solid = attr(bar, 'gradient') === '0'; rule.axis = attr(bar, 'axisPosition') !== 'none'; rule.least = numAttr(bar, 'minLength', 10); rule.most = numAttr(bar, 'maxLength', 90); rule.negative = onAttr(bar, 'negativeBarColorSameAsPositive') ? rule.color : book.styles.color([...bar.children].find(x => x.localName === 'negativeFillColor')) || 'FF0000'; } }
   if (type === 'iconSet') { const n = kid(node, 'iconSet'); rule.marks = marks(n); rule.set = attr(n, 'iconSet') || '3TrafficLights1'; rule.value = onAttr(n, 'showValue', true); rule.reverse = onAttr(n, 'reverse'); }
   if (type === 'top10') { rule.rank = numAttr(node, 'rank', 10); rule.percent = onAttr(node, 'percent'); rule.bottom = onAttr(node, 'bottom'); }
   if (type === 'aboveAverage') { rule.above = onAttr(node, 'aboveAverage', true); rule.equal = onAttr(node, 'equalAverage'); rule.dev = numAttr(node, 'stdDev', 0); }

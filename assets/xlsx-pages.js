@@ -3,7 +3,7 @@
 import { areas, colName, tinted, hexOf, rgbOf } from './xlsx-open.js?v=stage-1-57';
 import { FILL, cleanText, formatValue, general, isDateCode, longNumber } from './xlsx-format.js?v=stage-1-57';
 import { calculator } from './xlsx-formula.js?v=stage-1-57';
-import { Book, digitWidth, hasRtl, isExactFont, isRtlLine, lineHeight, loadFonts, measure, readable, face, printWidth } from './xlsx-pen.js?v=stage-1-57';
+import { Book, digitWidth, hasRtl, isExactFont, isRtlLine, lineHeight, loadFonts, measure, readable, face, printWidth, printHeight } from './xlsx-pen.js?v=stage-1-57';
 
 const PX = .75; // Excel counts in pixels of 1/96 inch
 /** Paper sizes in points, by Excel's number. */
@@ -12,8 +12,8 @@ export const PAPER_NAMES = { 1: 'Letter', 3: 'Tabloid', 5: 'Legal', 7: 'Executiv
 const at = (r, c) => r * 16384 + c;
 const sideWeight = { hair: 1, dotted: 2, dashDotDot: 3, dashDot: 4, dashed: 5, thin: 6, mediumDashDotDot: 7, slantDashDot: 8, mediumDashDot: 9, mediumDashed: 10, medium: 11, double: 12, thick: 13 };
 // Line widths, column and row sizes and line spacing as measured on PDFs that Excel itself made.
-const LINES = { hair: [.12], dotted: [.96, [1, 1.4]], dashed: [.96, [3, 2]], dashDot: [.96, [5, 2, 1.5, 2]], dashDotDot: [.96, [5, 2, 1.5, 2, 1.5, 2]], thin: [.96], medium: [1.92], mediumDashed: [1.92, [6, 3]], mediumDashDot: [1.92, [6, 3, 2, 3]], mediumDashDotDot: [1.92, [6, 3, 2, 3, 2, 3]], slantDashDot: [1.92, [6, 3, 2, 3]], thick: [2.88], double: [.72] };
-const PRINT_HEIGHT = .968, LEADING = 1.5;
+const LINES = { hair: [.12], dotted: [.96, [.96, .96]], dashed: [.96, [2.9, 1]], dashDot: [.96, [8.6, 2.9, 2.9, 2.9]], dashDotDot: [.96, [8.6, 2.9, 2.9, 2.9, 2.9, 2.9]], thin: [.96], medium: [1.92], mediumDashed: [1.92, [6, 3]], mediumDashDot: [1.92, [6, 3, 2, 3]], mediumDashDotDot: [1.92, [6, 3, 2, 3, 2, 3]], slantDashDot: [1.92, [6, 3, 2, 3]], thick: [2.88], double: [.96] };
+const LEADING = 1.5, WRAP = 6.3; // WRAP: what Excel keeps free beside wrapped text
 
 /* ---------- Conditional formatting ---------- */
 function conditions(sheet, calc) {
@@ -67,7 +67,7 @@ function conditions(sheet, calc) {
             let i = 0; while (i < m.length - 2 && v > m[i + 1]) i++;
             const k = m[i + 1] === m[i] ? 0 : Math.max(0, Math.min(1, (v - m[i]) / (m[i + 1] - m[i]))), a = rgbOf(rule.colors[i]), b = rgbOf(rule.colors[i + 1]);
             out.fill = { color: hexOf(a.map((x, j) => x + (b[j] - x) * k)) };
-          } else if (rule.type === 'dataBar') { const low = Math.min(m[0], m[1]), high = Math.max(m[0], m[1]); out.bar = { low, high, v, color: rule.color, solid: rule.solid, zero: low < 0 && high > 0 ? -low / (high - low) : low < 0 ? 1 : 0, size: high === low ? 0 : Math.max(0, Math.min(1, (v - low) / (high - low))) }; if (!rule.value) out.blank = true; }
+          } else if (rule.type === 'dataBar') { const low = Math.min(m[0], m[1]), high = Math.max(m[0], m[1]); out.bar = { low, high, v, color: rule.color, solid: rule.solid, negative: rule.negative, zero: 0, size: 0 }; const t = high === low ? 0 : Math.max(0, Math.min(1, (v - low) / (high - low))); if (rule.axis && low < 0) { out.bar.zero = high > 0 ? -low / (high - low) : 1; out.bar.size = t; } else out.bar.size = (rule.least + (rule.most - rule.least) * t) / 100; if (!rule.value) out.blank = true; }
           else { let i = 0; for (let k = 1; k < m.length; k++) if (rule.marks[k].gte ? v >= m[k] : v > m[k]) i = k; out.icon = { set: rule.set, i: rule.reverse ? m.length - 1 - i : i, of: m.length }; if (!rule.value) out.blank = true; }
         } else if (hit(rule, r, c)) {
           out ||= {}; const l = rule.look;
@@ -86,7 +86,7 @@ function conditions(sheet, calc) {
 class Sheet {
   constructor(book, sheet, calc, options) {
     Object.assign(this, { book, sheet, calc, options });
-    this.unit = digitWidth(book.styles.normal); this.wide = sheet.csv ? 1 : printWidth(book.styles.normal); this.high = sheet.csv ? 1 : PRINT_HEIGHT;
+    this.unit = digitWidth(book.styles.normal); this.wide = sheet.csv ? 1 : printWidth(book.styles.normal);
     this.condition = conditions(sheet, calc);
     this.merged = new Map(); this.corner = new Map();
     for (const m of sheet.merges) { this.corner.set(at(m.r1, m.c1), m); if ((m.r2 - m.r1) * (m.c2 - m.c1) < 2e5) for (let r = m.r1; r <= m.r2; r++) for (let c = m.c1; c <= m.c2; c++) this.merged.set(at(r, c), m); }
@@ -169,6 +169,7 @@ class Sheet {
     for (let i = 1; i < this.width.length; i++) this.width[i] *= this.wide;
     // Rows; heights that the file does not give are worked out from the text, as Excel does when it opens the file.
     const natural = Math.max(sheet.defaultHeight ?? 0, sheet.defaultHeight === null || sheet.defaultHeight === undefined ? Math.ceil(lineHeight(this.book.styles.normal) / PX + 2) * PX : 0);
+    this.high = sheet.csv ? 1 : printHeight(this.book.styles.normal, sheet.defaultCustom || !(sheet.defaultHeight > 0) ? Math.ceil(lineHeight(this.book.styles.normal) / PX + 1.5) * PX : sheet.defaultHeight);
     this.height = new Float64Array(maxR + 2).fill(sheet.zeroHeight ? 0 : natural); this.height[0] = 0;
     let done = 0, reach = c2;
     for (const [r, row] of sheet.rows) {
@@ -183,7 +184,7 @@ class Sheet {
         const xf = this.book.styles.xfs[cell.s] || this.book.styles.xfs[0], size = cell.runs ? Math.max(xf.font.size, ...cell.runs.map(x => x.font?.size || 0)) : xf.font.size;
         if (xf.align.wrap || size > this.book.styles.normal.size + .4 || xf.align.turn) {
           const look = this.look(r, c), show = this.show(r, c, look); if (!show) continue;
-          const lines = xf.align.wrap && !xf.align.turn ? this.lines(show, look, this.width[c] - 3.5 - look.align.indent * 6.75).length : 1;
+          const lines = xf.align.wrap && !xf.align.turn ? this.lines(show, look, this.width[c] - WRAP - look.align.indent * 6.75).length : 1;
           const h = xf.align.turn && xf.align.turn !== 255 ? Math.abs(Math.sin((xf.align.turn > 90 ? xf.align.turn - 90 : xf.align.turn) * Math.PI / 180)) * measure(show.text, look.font) + lineHeight(look.font) * .6 : (lineHeight({ ...look.font, size }) + LEADING) * lines;
           need = Math.max(need, Math.min(409, h));
         }
@@ -413,7 +414,7 @@ async function paintCell(pen, s, r, c, look, show, geo) {
     if (a.shrink && lines[0].w > room) shrink = Math.max(.1, room / lines[0].w);
     if (text.includes(FILL)) { hAlign = 'left'; }
   } else {
-    lines = s.lines(show, look, a.wrap || hAlign === 'justify' || hAlign === 'distributed' ? room - icon : Infinity);
+    lines = s.lines(show, look, a.wrap || hAlign === 'justify' || hAlign === 'distributed' ? Math.max(4, room + pad * 2 - WRAP - icon) : Infinity);
     if (wantFill && lines[0].w > 0 && lines[0].w * 2 < room) { const n = Math.floor(room / lines[0].w); lines = s.lines({ text: show.text.repeat(n) }, look, Infinity); }
     if (a.shrink && !a.wrap && lines[0].w > room) shrink = Math.max(.1, room / lines[0].w);
   }
@@ -538,7 +539,7 @@ export async function paintPage(book, page, info) {
   return pen.finish();
 }
 async function paintInside(pen, s, r, c, look, show, g) {
-  if (look.bar) { const b = look.bar, x = g.x + 2, w = g.w - 4, from = Math.min(b.zero, b.size), len = Math.abs(b.size - b.zero); if (len > .002) { const bx = x + from * w, list = box(bx, g.y + 1.5, len * w, g.h - 3); if (b.v < 0 && b.zero) pen.path(list, { fill: 'FF5555' }); else pen.gradient(list, bx, g.y, len * w, g.h, [[0, b.color], [1, b.solid ? b.color : mix(b.color, 'FFFFFF', .94)]], 0); } }
+  if (look.bar) { const b = look.bar, x = g.x + 2, w = g.w - 4, from = Math.min(b.zero, b.size), len = Math.abs(b.size - b.zero); if (len > .002) { const bx = x + from * w, list = box(bx, g.y + 1.5, len * w, g.h - 3); if (b.v < 0 && b.zero) pen.path(list, { fill: b.negative }); else pen.gradient(list, bx, g.y, len * w, g.h, [[0, b.color], [1, b.solid ? b.color : mix(b.color, 'FFFFFF', .94)]], 0); } }
   if (look.icon) { const size = Math.min(g.h - 2, look.font.size * 1.08), left = look.blank && look.align.h === 'center' ? g.x + (g.w - size) / 2 : g.x + 1.8; paintIcon(pen, look.icon, left, look.align.v === 'top' ? g.y + 1 : look.align.v === 'center' ? g.y + (g.h - size) / 2 : g.y + g.h - size - 1.5, size); }
   if (show) await paintCell(pen, s, r, c, look, show, g);
 }
@@ -559,7 +560,7 @@ function paintBorders(pen, s, X, Y, lookOf, scale) {
   for (let k = 0; k <= cols.length; k++) { const a = cols[k - 1], b = cols[k], x = b ? b.p : a.p + a.n; for (const r of Y.out) { const line = pick(a ? edge(r.i, a.i, R) || (b ? null : edge(r.i, a.i + (flip ? -1 : 1), L)) : null, b ? edge(r.i, b.i, L) || (a ? null : edge(r.i, b.i + (flip ? 1 : -1), R)) : null); if (line) add(line, x, r.p, x, r.p + r.n); } }
   for (const r of Y.out) for (const c of cols) { const b = lookOf(r.i, c.i).border; if (b.diagonal && !s.merged.has(at(r.i, c.i))) { if (b.down) add(b.diagonal, c.p, r.p, c.p + c.n, r.p + r.n); if (b.up) add(b.diagonal, c.p, r.p + r.n, c.p + c.n, r.p); } }
   for (const { b, list } of [...runs.values()].sort((p, q) => (sideWeight[p.b.style] || 0) - (sideWeight[q.b.style] || 0))) {
-    const [w, dash] = LINES[b.style] || LINES.thin, width = Math.max(w, (b.style === 'hair' ? .12 : .3) / scale), off = b.style === 'double' ? 1.08 : 0, path = [];
+    const [w, dash] = LINES[b.style] || LINES.thin, width = Math.max(w, (b.style === 'hair' ? .12 : .3) / scale), off = b.style === 'double' ? 1.44 : 0, path = [];
     for (const [x1, y1, x2, y2] of list) for (const d of off ? [-off, off] : [0]) { const flat = y1 === y2; path.push(['M', x1 + (flat ? 0 : d), y1 + (flat ? d : 0)], ['L', x2 + (flat ? 0 : d), y2 + (flat ? d : 0)]); }
     pen.path(path, { stroke: b.color, width, dash, cap: dash ? 0 : 2 });
   }
@@ -591,5 +592,5 @@ export function plan(ready, chosen, settings) {
 /** Does the file carry its own print settings for this sheet? */
 export const hasPrintSetup = sheet => !!(sheet.setup.fit || sheet.colBreaks.length || sheet.defined?.area);
 /** Dates whose look depends on the computer: Excel's own short date, and every "/" in a date format. */
-export function usesLocalDates(book) { return book.styles.xfs.some(x => /SHORTDATE/.test(x.code) || x.code.includes('/') && isDateCode(x.code)); }
+export function usesLocalDates(book) { return book.styles.xfs.some(x => /SHORTDATE/.test(x.code) || x.code.replace(/\\./g, '').includes('/') && isDateCode(x.code)); }
 export { Book, cleanText, isDateCode, longNumber };

@@ -90,7 +90,13 @@ export function measure(text, f, size = f.size) {
 }
 export const lineHeight = f => { const v = face(f); return (v.main.up + v.main.down) * f.size; };
 /** How much wider a column is on Excel's paper than on its screen: the printer's digit is not rounded to screen pixels. */
-export const printWidth = f => { const v = face(f); let w = 0; for (const d of '0123456789') w = Math.max(w, advance(v.main, d)); return Math.ceil(w * v.stretch * f.size * 600 / 72 - .01) * 72 / 600 / (digitWidth(f) * .75); };
+export const printWidth = f => { const v = face(f); let w = 0; for (const d of '0123456789') w = Math.max(w, advance(v.main, d)); return Math.round(w * v.stretch * Math.round(f.size * 600 / 72)) * 72 / 600 / (digitWidth(f) * .75); };
+/** The same for rows. `screen` is the height of a normal row in the file. */
+export const printHeight = (f, screen) => {
+  const { up, down, real } = face(f).main, size = Math.round(f.size * 600 / 72), aptos = /^aptos/i.test(f.name || ''), gap = real.hhea ? Math.max(0, real.hhea.lineGap / real.unitsPerEm - (up + down - (real.hhea.ascent - real.hhea.descent) / real.unitsPerEm)) : 0;
+  const paper = (aptos ? Math.round(1.293 * size) : Math.round(up * size) + Math.round(down * size) + Math.floor(gap * size)) + 8, k = paper * 72 / 600 / screen;
+  return k > .93 && k < 1.07 ? k : .98;
+};
 export const digitWidth = f => { const v = face(f); let w = 0; for (const d of '0123456789') w = Math.max(w, advance(v.main, d)); return Math.max(4, Math.round(w * v.stretch * f.size * 96 / 72)); };
 
 /* ---------- Drawing ---------- */

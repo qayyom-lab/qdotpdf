@@ -59,11 +59,11 @@ function refresh() {
     row.classList.toggle('on', input.checked);
     row.querySelector('.oc-sub').textContent = part ? part.count ? plural(part.count, 'page') : 'empty' : sheet.state === 'visible' ? '' : 'hidden in Excel';
   }
-  const all = $('xl-all'); if (all) { const boxes = list.querySelectorAll('input:not(#xl-all)'); all.checked = sheets.length === boxes.length; all.indeterminate = sheets.length > 0 && !all.checked; }
+  const all = $('xl-all'); if (all) { all.checked = job.book.sheets.every((sheet, i) => sheet.state !== 'visible' || sheets.includes(i)); all.indeterminate = sheets.length > 0 && !all.checked; }
   const used = made.parts.filter(p => p.count), sizes = new Set(used.map(p => job.kit.PAPER_NAMES[p.paper])), turns = new Set(used.map(p => p.landscape));
   run.disabled = !total;
   $('xl-summary').textContent = !sheets.length ? 'Choose at least one sheet' : !total ? 'Nothing to print on ' + (sheets.length === 1 ? 'this sheet' : 'these sheets')
-    : [used.length > 1 && plural(used.length, 'sheet'), plural(total, 'page'), sizes.size === 1 ? [...sizes][0] : 'mixed sizes', turns.size === 1 ? used[0].landscape ? 'Landscape' : 'Portrait' : 'mixed'].filter(Boolean).join(' · ');
+    : [used.length > 1 && plural(used.length, 'sheet'), plural(total, 'page'), sizes.size === 1 ? [...sizes][0] : 'different paper sizes', turns.size === 1 ? used[0].landscape ? 'Landscape' : 'Portrait' : 'Portrait and Landscape'].filter(Boolean).join(' · ');
   tabs.hidden = used.length < 2;
   tabs.replaceChildren(...used.map(p => { const b = document.createElement('button'); b.type = 'button'; b.className = 'xl-tab'; b.textContent = p.name; b.dataset.from = p.from; b.onclick = () => { job.page = p.from; showPage(); }; return b; }));
   showPage();
