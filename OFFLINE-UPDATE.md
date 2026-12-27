@@ -28,6 +28,10 @@ All tools, the buttons on top:
 - Compress, Protect, OCR and Metadata: the settings and the main button now stand above the pages, not below them.
 - Compress: the file name is no longer shown a second time above the button. The chosen level stands there instead.
 - Multiple Pages per Sheet: all settings on the left in one view (How many, Paper beside Orientation, Order beside Direction & borders, then Create PDF), the sheet on the right. "More options" is gone, the preview arrows are smaller and the sheet has more room.
+- Protect PDF: new layout. First choose Lock the file, Limit actions or Both. Only the boxes for that choice show. Your pages stand on the right, with arrows.
+- Protect PDF: a Show password tick under each password box, and Generate password with Copy, New one, length and symbols. The dashes are part of the password.
+- Protect PDF: Print, Edit, Copy and Comment in one row under "After opening, people can:". A note shows when both passwords are the same or the owner password is missing, and the button waits until that is put right. Before, a file without an owner password could be made with limits that did nothing.
+- Unlock PDF: a Show password tick under the password box.
 - Safari: the numbered headings of the setting boxes stand inside the box, as in Chrome, and no longer across its top edge.
 
 # QdotPDF Stage 1.54 (26 Dec 2026): Watermark, Page numbers, Crop, Resize and OCR
