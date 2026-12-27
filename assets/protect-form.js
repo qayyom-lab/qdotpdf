@@ -44,6 +44,33 @@ async function copyText(box) {
   catch { box.focus(); box.select(); try { return document.execCommand('copy'); } catch { return false; } }
 }
 
+/** The finish page: what the new file lets people do. With an open password no page is shown, because the file is locked;
+    with limits only the list stands beside the pages, which anyone can open. */
+export function protectResult({ h, values, pages }) {
+  const lock = Boolean(values.userPassword), both = Boolean(lock && values.ownerPassword), one = pages === 1;
+  const icon = name => { const node = h('span', { class: 'pr-icon' }); node.innerHTML = svg(ICONS[name]); return node; };
+  const line = (name, text, state, cls) => h('li', {}, icon(name), h('span', { text }), h('b', { class: cls, text: state }));
+  const list = h('ul', { class: 'pr-list' }, line('open', 'Open the file', lock ? 'Password needed' : 'Anyone', lock ? 'pr-key' : 'pr-yes'),
+    ACTIONS.map(([id, label]) => line(id, id === 'annotate' ? 'Comment and fill forms' : label, values.allow[id] ? 'Allowed' : 'Blocked', values.allow[id] ? 'pr-yes' : 'pr-no')));
+  if (!lock) return {
+    title: 'Your PDF has limits', copy: 'Your new copy', noContinue: true,
+    lead: 'Made on your device. Anyone can open it, but only you can change the limits.', short: 'Anyone can open it. Only you can change the limits.',
+    node: h('div', { class: 'pr-side' }, h('h3', { text: 'What people can do' }), h('p', { text: 'The pages show here because anyone can open this file.' }), list,
+      h('p', { text: 'Most PDF programs follow these limits, but not all.' }))
+  };
+  const art = h('span', { class: 'pr-art' });
+  art.innerHTML = '<svg viewBox="0 0 150 158" aria-hidden="true"><rect class="pr-back" x="34" y="6" width="96" height="130" rx="8" transform="rotate(7 82 70)"/><rect class="pr-sheet" x="22" y="10" width="100" height="136" rx="8"/>'
+    + '<path class="pr-text" d="M38 32h50M38 50h68M38 114h68M38 130h42"/><circle cx="72" cy="82" r="35" fill="#0c8584"/><path d="M61 80v-8a11 11 0 0 1 22 0v8" fill="none" stroke="#fff" stroke-width="5"/>'
+    + '<rect x="55" y="79" width="34" height="25" rx="5" fill="#fff"/><circle cx="72" cy="91" r="4.500" fill="#ff9100"/></svg>';
+  return {
+    title: 'Your PDF is locked', copy: 'Your locked copy', noContinue: true, locked: true,
+    lead: 'Made on your device. Open the downloaded copy once to test your password.', short: 'Test your password on the downloaded copy.',
+    node: h('div', { class: 'pr-stage' }, art, h('h3', { text: one ? 'The page is hidden' : 'All ' + pages + ' pages are hidden' }),
+      h('p', { text: 'Nobody can see ' + (one ? 'it' : 'them') + ' without the password, so ' + (one ? 'it is' : 'they are') + ' not shown here either.' }), list,
+      h('p', { class: 'pr-keep' }, h('b', { text: 'Keep your password' + (both ? 's' : '') + ' safe.' }), ' Nobody can recover ' + (both ? 'them' : 'it') + ', not even QdotPDF.'))
+  };
+}
+
 export function protectForm({ h, fields, input, select }) {
   const icon = (name, cls = 'oc-icon') => { const node = h('span', { class: cls }); node.innerHTML = svg(ICONS[name]); return node; };
   const button = (name, text, onclick) => h('button', { type: 'button', class: 'pp-small', onclick }, icon(name, 'pp-small-icon'), h('span', { text }));
