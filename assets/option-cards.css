@@ -330,6 +330,7 @@ body #finish .cc-title>.cc-pages:is(:focus,:focus-visible){outline:2px solid var
 .cc-line{fill:none;stroke:var(--ink-2);stroke-width:1.6}.cc-push{fill:none;stroke:#102b3d;stroke-width:1.5}
 .cc-handle{fill:#fff;stroke:#d9861a;stroke-width:1.3}.cc-mouse{fill:#fff;stroke:#102b3d;stroke-width:1.4}
 .cc-card text{font:700 12.5px Inter,Arial,sans-serif;fill:#102b3d;text-anchor:middle}.cc-card text.cc-rest-no{fill:#7b8b93}
+@media (max-width:1365px){.cc-title{column-gap:5px}.cc-title .os-seg{padding:0 4px}}
 @media (max-width:1240px){.cc-title{flex-wrap:wrap}}
 @media (max-width:980px){.cc-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .crop-check{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px;min-height:26px;margin-top:4px;font-size:12.5px;color:var(--ink-2)}

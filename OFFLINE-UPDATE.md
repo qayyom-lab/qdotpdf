@@ -1,3 +1,15 @@
+# QdotPDF Stage 1.58 test copy: how-to videos on nine tool pages
+
+To test: double-click Start-QdotPDF.cmd in this folder, open a tool below and press "Watch how it works".
+
+- New "Watch how it works" video on eight pages: PDF to Word, PDF to Excel, Protect PDF, Unlock PDF, Watermark, Page numbers, Organize PDF and Crop PDF.
+- Compress PDF has a new video that shows its present page.
+- A video loads only when it is opened, so the pages stay fast.
+- "Watch on YouTube" is there for PDF to Word, Unlock, Watermark and Compress. The other five get it when their YouTube videos are up. The links work for visitors only when the videos are Public on YouTube.
+- Crop PDF: the "Each page" button no longer sticks out of its card on smaller laptop screens.
+
+New files: assets/video/ (a video, a still picture and a small picture for each tool). No new outside library.
+
 # QdotPDF Stage 1.57 (27 Dec 2026): Excel to PDF
 
 To test: double-click Start-QdotPDF.cmd in this folder, then open Excel to PDF from All tools, or drop an Excel file on the homepage.
