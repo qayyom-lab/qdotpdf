@@ -245,13 +245,14 @@ async function readChart(zip, part, book, sheet, font) {
   return groups.some(g => g.series.length) ? out : (sheet.notes.add('chart'), null);
 }
 /** Round steps for an axis, as Excel picks them. */
-function scaleOf(low, high, room, axis, bars, space = 17) {
+function scaleOf(low, high, room, axis, bars, space = 17, exact = false) {
   if (axis?.log) { const a = Math.floor(Math.log10(Math.max(1e-9, low))), b = Math.ceil(Math.log10(Math.max(1e-9, high))); return { low: 10 ** a, high: 10 ** Math.max(b, a + 1), ticks: Array.from({ length: Math.max(b, a + 1) - a + 1 }, (_, i) => 10 ** (a + i)), log: true }; }
   if (low === high) { if (!low) high = 1; else if (low > 0) low = 0; else high = 0; }
   let a = axis?.min ?? (low >= 0 && (bars || low < high * 5 / 6) ? 0 : low < 0 ? low - (high - low) * .05 : low - (high - low) / 2), b = axis?.max ?? (high <= 0 && (bars || high > low * 5 / 6) ? 0 : high + (high - (a > 0 ? a : Math.min(a, 0))) * .05);
   if (b <= a) b = a + 1;
-  const raw = (b - a) / Math.max(2, Math.min(10, Math.floor(room / space))), p = 10 ** Math.floor(Math.log10(raw)), step = axis?.step || [1, 2, 5, 10].map(m => m * p).find(v => v >= raw * .999);
-  if (axis?.min === null || axis?.min === undefined) a = Math.floor(a / step + 1e-9) * step; if (axis?.max === null || axis?.max === undefined) b = Math.ceil(b / step - 1e-9) * step;
+  // The smallest round step that leaves enough room between two lines
+  const floats = v => v === null || v === undefined, ends = q => [floats(axis?.min) ? Math.floor(a / q + 1e-9) * q : a, floats(axis?.max) ? Math.ceil(b / q - 1e-9) * q : b], most = Math.max(2, Math.min(10, Math.floor(room / space + 1e-9))), p = 10 ** Math.floor(Math.log10((b - a) / 10));
+  const step = axis?.step || [1, 2, 5, 10, 20, 50, 100].map(m => m * p).find(q => { const [from, to] = ends(q); return (exact ? to - from : b - a) / q <= most * 1.001; }) || 100 * p; [a, b] = ends(step);
   const ticks = []; for (let v = a, i = 0; v <= b + step * 1e-6 && i < 60; i++, v = a + i * step) ticks.push(+v.toPrecision(12)); return { low: a, high: b, ticks };
 }
 async function drawChart(pen, c, X, Y, W, H, s) {
@@ -287,9 +288,9 @@ async function drawChart(pen, c, X, Y, W, H, s) {
     const pos = Array(n).fill(0), neg = Array(n).fill(0), sum = Array(n).fill(0); g.series.forEach(q => q.v.forEach((v, i) => { sum[i] += Math.abs(v || 0); }));
     g.stacked = /stacked/i.test(g.stack); g.series.forEach(q => { q.top = q.v.map((v, i) => { if (!g.stacked) return v; const t = (v || 0) / (g.stack === 'percentStacked' ? sum[i] || 1 : 1), keep = t < 0 && g.kind === 'bar' ? neg : pos; q.from ||= []; q.from[i] = keep[i]; keep[i] += t; return keep[i]; }); });
   }
-  y += 3; h -= 9; // Excel leaves more room around a plot with axes than around a pie
+  y += 2; h -= c.legend?.side === 'b' ? 5 : 3; // Excel leaves more room around a plot with axes than around a pie
   const f0 = catAxis?.font || c.small, scales = new Map(), titleOf = a => a && !a.off && a.title?.text;
-  for (const a of valueAxes) { const gs = c.groups.filter(g => axisOf(g, true) === a), vs = gs.flatMap(g => g.series.flatMap(q => [...q.top, ...(q.from || [])])).filter(v => v !== null && v !== undefined); const hundred = gs.some(g => g.stack === 'percentStacked'); const sc = scaleOf(Math.min(...vs, vs.length ? Infinity : 0), Math.max(...vs, vs.length ? -Infinity : 1), flat ? w * .55 : h * .8, hundred ? { ...a, max: a?.max ?? 1, min: a?.min ?? (Math.min(...vs) < 0 ? null : 0) } : a, gs.some(g => g.kind !== 'line' && g.kind !== 'xy'), flat ? Math.max(22, measure(fmt(Math.max(...vs, 0) / (a?.unit || 1), a?.code || gs[0].series[0].vals?.code || a?.linked), a?.font || c.small) * 1.15 + 14) : 17); sc.code = a?.code || (hundred ? '0%' : gs[0].series[0].vals?.code || a?.linked); scales.set(a, sc); }
+  for (const a of valueAxes) { const gs = c.groups.filter(g => axisOf(g, true) === a), vs = gs.flatMap(g => g.series.flatMap(q => [...q.top, ...(q.from || [])])).filter(v => v !== null && v !== undefined); const hundred = gs.some(g => g.stack === 'percentStacked'); const sc = scaleOf(Math.min(...vs, vs.length ? Infinity : 0), Math.max(...vs, vs.length ? -Infinity : 1), flat ? w * .55 : h - 4 - (catAxis?.off || catAxis?.labels === false ? 0 : lineHeight(f0) + 4) - (titleOf(catAxis) ? lineHeight(catAxis.title.font) + 2 : 0), hundred ? { ...a, max: a?.max ?? 1, min: a?.min ?? (Math.min(...vs) < 0 ? null : 0) } : a, gs.some(g => g.kind !== 'line' && g.kind !== 'xy'), flat ? Math.max(22, measure(fmt(Math.max(...vs, 0) / (a?.unit || 1), a?.code || gs[0].series[0].vals?.code || a?.linked), a?.font || c.small) * 1.15 + 14) : (a?.font || c.small).size * 1.33, !flat); sc.code = a?.code || (hundred ? '0%' : gs[0].series[0].vals?.code || a?.linked); scales.set(a, sc); }
   let xs = null; if (xy) { const vs = all.flatMap(q => { q.x = live(q.cats); if (!q.x.some(v => v !== null)) q.x = q.v.map((_, i) => i + 1); return q.x; }).filter(v => v !== null); xs = scaleOf(Math.min(...vs), Math.max(...vs), w * .6, catAxis); xs.code = catAxis?.code || catAxis?.linked; }
   // Room for labels and axis titles
   const vLabel = (sc, v, a) => fmt(v / (a?.unit || 1), sc.code), wideOf = (sc, a) => a?.off || a?.labels === false ? 0 : Math.max(...sc.ticks.map(v => measure(vLabel(sc, v, a), a?.font || c.small))) + 6;
