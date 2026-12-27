@@ -64,6 +64,16 @@
     location.assign(target + '?from=home');
   };
 
+  /* Stage 1.55: open any page large and download it on its own (finish-pages.js), the same in every tool. */
+  let pagesKit = null;
+  const pageTools = (v, link) => {
+    const plain = link && page === 'redact-pdf.html' && !v.preview.querySelector('figure') && v.drawn !== link.href; // Redact draws no preview of its own
+    if (!plain && !v.preview.querySelector('figure:not([data-fp])')) return;
+    if (plain) v.drawn = link.href;
+    pagesKit ||= import('./finish-pages.js?v=stage-1-55q');
+    pagesKit.then((kit) => { kit.prepare(v.done, v.preview); if (plain) return kit.drawPages(v.done, v.preview); }).catch(() => {});
+  };
+
   /* ---------- one finish screen ---------- */
   const views = new WeakMap();
   const mine = (n) => n.classList && (n.classList.contains('f141-card') || n.classList.contains('f141-hold') || n.classList.contains('f141-gone'));
@@ -345,7 +355,7 @@
     const strip = list || v.preview.querySelector('.merge-result-strip, .preview-strip, .finish-preview-strip');
     const n = list && parts > 1 ? parts : isPdf ? (pagesFromInfo || figures) : figures;
     const what = list && parts > 1 ? 'PDF' : isPdf || strip?.classList.contains('office-strip') ? 'page' : 'preview';
-    const gh = strip ? (String(n) === '1' ? '<b>1 ' + what + '</b> · check it before you download' : n ? '<b>All ' + n + ' ' + what + 's</b> · scroll to check every one' : '<b>Your result</b>') : '';
+    const gh = strip ? (String(n) === '1' ? '<b>1 ' + what + '</b> · open it to see it large' : n ? '<b>All ' + n + ' ' + what + 's</b> · ' + (list && parts > 1 ? 'open or download any page' : strip.classList.contains('office-strip') ? 'open any page to see it large' : 'open any one large, or download only that one') : '<b>Your result</b>') : '';
     if (v.gridText.dataset.v !== gh) { v.gridText.dataset.v = gh; v.gridText.innerHTML = gh; }
     if (strip && strip.getAttribute('aria-label') !== 'Preview of the result. Scroll to check every page.') strip.setAttribute('aria-label', 'Preview of the result. Scroll to check every page.');
     // text results: show the start of the text so it can be checked before download
@@ -374,6 +384,7 @@
     setHidden(v.cont, !isPdf && !source);
     v.right.classList.toggle('f141-nogrid', !strip && !hasTxt);
     setHidden(v.row, !v.row.children.length);
+    pageTools(v, isPdf ? links[0] : null);
     headerShare(v);
   };
 
@@ -491,7 +502,7 @@
       if (!done) return;
       watchBusy(done);
       if (!done.hidden) refresh(done);
-      else if (shareWrap) setHidden(shareWrap, true);
+      else { if (shareWrap) setHidden(shareWrap, true); pagesKit?.then((kit) => { if (done.hidden) kit.forget(); }).catch(() => {}); }
     });
   };
   new MutationObserver(later).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'value', 'max', 'href', 'class'] });

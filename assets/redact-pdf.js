@@ -360,7 +360,9 @@ confirmReview.onchange = () => { exportButton.disabled = !confirmReview.checked;
 exportButton.onclick = save;
 $('redact-cancel-export').onclick = () => { if (job) { job.canceled = true; currentTask?.cancel(); } };
 $('redact-back').onclick = () => { releaseOutput(); closeJobResult(done, $('redact-review')); };
-$('redact-change').onclick = () => { if (!loading && !job && shouldDiscard()) pick.click(); };
+$('redact-change').onclick = () => { if (!loading && !job) window.qdotChangeFile(() => pick.click()); };
+// Exit and Change file (exit-button.js) ask first when there are marks to lose.
+addEventListener('qdot-exit', event => { if (count() || job) event.preventDefault(); });
 pick.onchange = () => { const selected = pick.files[0]; pick.value = ''; load(selected); };
 function dragFiles(event) { return event.dataTransfer?.types.includes('Files'); }
 for (const name of ['dragenter', 'dragover']) document.addEventListener(name, event => {

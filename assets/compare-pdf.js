@@ -61,6 +61,7 @@ function waitingForFiles() {
 async function chooseFile(side, file) {
   if (!file) return;
   const version = ++side.version;
+  document.body.dataset.job = '';
   waitingForFiles();
   destroyLoading(side.loader);
   side.loader = null;
@@ -125,6 +126,23 @@ for (const side of sides) {
     void chooseFile(side, event.dataTransfer.files[0]);
   });
 }
+
+// Start Over (the button stands in the title line, see exit-button.js): both files go, the choices below stay.
+const firstLabels = sides.map(side => side.label.textContent), firstFiles = sides.map(side => side.file.textContent);
+addEventListener('qdot-start-over', () => {
+  waitingForFiles();
+  sides.forEach((side, i) => {
+    ++side.version;
+    destroyLoading(side.loader);
+    side.loader = side.doc = null;
+    side.file.dataset.state = '';
+    side.file.textContent = firstFiles[i];
+    side.label.textContent = firstLabels[i];
+  });
+  position = 1;
+  delete document.body.dataset.job;
+  sides[0].input.focus({ preventScroll: true });
+});
 
 function pageSize(page) {
   const v = page.getViewport({ scale: 1 });

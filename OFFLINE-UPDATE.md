@@ -1,3 +1,47 @@
+# QdotPDF Stage 1.55 (27 Dec 2026): Crop, Protect, Unlock, Metadata, Multiple Pages per Sheet, buttons on top and the finish page
+
+To test: double-click Start-QdotPDF.cmd in this folder.
+
+- Four picture cards on top, in the look of Split PDF:
+  - Same crop on all pages: draw one box and every page gets it. This card is chosen at the start, and for every new file.
+  - Auto-fit content: cuts the empty margins and leaves 3 mm of room. "Same size" uses one box that fits every page, "Each page" fits every page on its own.
+  - Page by page: a different crop on each page.
+  - Selected pages (new): type the pages, for example 1, 3-4. Only these are cropped. The other pages stay as they are and are pale in the list.
+- All pages together: now a button in the row with the settings. The other pages show in a light shade behind the page on show.
+- A note names the pages where the crop cuts something. Click a number to go to that page.
+- Margins can be typed: top, bottom, left and right, in mm or inches.
+- Outside part: "Hide, keep text" (new, the normal choice) keeps the text sharp and selectable and the file small. "Remove for good" works as before: the pages become pictures.
+- The part outside the crop box is shown darker.
+- Crop, Watermark, Page numbers and Resize: the list of pages ends level with the page preview and scrolls inside.
+- All tools: no tick on chosen cards and buttons any more, also in Split PDF. The outline and the colour show the choice, both a little stronger.
+- All tools: number boxes show their small up and down arrows all the time, as the font size box does. In Crop one press is 1 mm or 0.05 inch.
+
+All tools, the buttons on top:
+- Change file | Reset, Start Over, Exit: the same words, look and order everywhere. "Change PDF", "Change File" and "+ Change file" are now all "Change file".
+- New "Change file" in Organize, Rotate, Delete, Extract, Add blank pages, Edit, Sign, Fill and Flatten.
+- Edit, Sign, Fill and Flatten: the four buttons stand together at the end of the top bar.
+- Merge keeps "Add Files". Exit stands beside Reset and Start Over.
+- Images, JPG, PNG and WebP to PDF: "Change images" and "+ Add images".
+- Redact: "Clear All Marks" is now "Reset". OCR has a Reset for the size of the page previews, its only setting.
+- Compare and Text to PDF: Start Over beside Exit, once there is something to clear.
+- Change file asks first when unsaved work would be lost. Exit now does the same in Crop, Redact and the image tools.
+- Compress, Protect, OCR and Metadata: the settings and the main button now stand above the pages, not below them.
+- Compress: the file name is no longer shown a second time above the button. The chosen level stands there instead.
+- Multiple Pages per Sheet: all settings on the left in one view (How many, Paper beside Orientation, Order beside Direction & borders, then Create PDF), the sheet on the right. "More options" is gone, the preview arrows are smaller and the sheet has more room.
+- Protect PDF: new layout. First choose Lock the file, Limit actions or Both. Only the boxes for that choice show. Your pages stand on the right, with arrows.
+- Protect PDF: a Show password tick under each password box, and Generate password with Copy, New one, length and symbols. The dashes are part of the password.
+- Protect PDF: Print, Edit, Copy and Comment in one row under "After opening, people can:". A note shows when both passwords are the same or the owner password is missing, and the button waits until that is put right. Before, a file without an owner password could be made with limits that did nothing.
+- Unlock PDF: a Show password tick under the password box.
+- PDF Metadata: new layout. First choose Edit details, Remove some or Remove all. Only the boxes for that choice show. On the right, "What people will see" lists every detail now and in the new PDF, with the changes in colour. Small pages stand below it.
+- PDF Metadata: Remove some (new) takes out the author, programs and dates, and keeps the title. You can tick others. It also finds extra details, such as Company and Manager.
+- PDF Metadata: the hidden second copy of the details, which many PDFs have, is now removed from the start when you save, so the old author no longer stays behind. Files marked PDF/A or PDF/UA keep it unless you tick the box, because it carries that mark.
+- All tools, the finish page: click or double-click any page to open it large, with arrows to the other pages, zoom and "Download this page". The small arrow button on a page downloads only that page. It works the same in every tool. Before, some tools opened a page and others did not.
+- A page from a PDF comes as its own PDF: "merged_doc-page-2.pdf". A page from PDF to JPG, PNG or WebP comes as the full-size picture. A page from Protect PDF keeps the same password and limits. Word, Excel and CSV pages open large, but the file is one document, so they have no download of their own. PDF to Text has no pages.
+- The finish page: sharper words in the small pages and in the large view. Redact PDF now shows its finished pages too. On phones three pages stand in a row (they were too small to recognise).
+- Safari: landscape pages keep their full width on the finish page. They were small inside an upright frame.
+- Safari: the numbered headings of the setting boxes stand inside the box, as in Chrome, and no longer across its top edge.
+- Unlock PDF: files locked by other programs now open with the right password. Before, most of them were refused. Passwords with letters such as é or ü work too.
+
 # QdotPDF Stage 1.54 (26 Dec 2026): Watermark, Page numbers, Crop, Resize and OCR
 
 To test: double-click Start-QdotPDF.cmd in this folder.

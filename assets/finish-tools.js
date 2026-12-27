@@ -7,7 +7,8 @@ import * as pdfjs from './vendor/pdf.min.mjs';
 import { icon } from './icons.js?v=stage-1-48';
 import { FONT_FAMILIES, fontNameFor, embedPdfFont, previewFontFamily } from './font-catalog.js?v=stage-1-51b';
 import { drawPiece, hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
-import { protectDocument, unlockDocument, isEncrypted, PERMISSIONS } from './pdf-crypto.js';
+import { protectDocument, unlockDocument, isEncrypted } from './pdf-crypto.js?v=stage-1-55q';
+import { protectForm, showTick } from './protect-form.js?v=stage-1-55';
 
 const vendor = new URL('./vendor/', import.meta.url);
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
@@ -55,6 +56,7 @@ const colour = (id, value) => (fields[id] = h('input', { type: 'color', id: 'f-'
 const check = (id, label, checked = true) => h('label', { class: 'fcheck' }, (fields[id] = h('input', { type: 'checkbox', id: 'f-' + id, checked })), ' ' + label);
 const row = (...items) => h('div', { class: 'frow' }, items);
 
+let protect, unlockTick;
 const FONTS = FONT_FAMILIES.map(font => [font, font]);
 
 // ----- used by both the saved PDF and the live preview, so the two always agree -----
@@ -287,28 +289,28 @@ const config = {
   },
   protect: {
     action: 'Protect PDF', ready: 'PDF protected',
-    form: () => [
-      row(pf('Password to open the file', input('user', { type: 'password', autocomplete: 'new-password' }), 'Leave empty if the file should open without a password.'),
-        pf('Owner password (for the limits below)', input('owner', { type: 'password', autocomplete: 'new-password' }), 'Needed to lift the limits later.')),
-      h('fieldset', { class: 'fperm' }, h('legend', { text: 'Allow people to' }), PERMISSIONS.map(([id, label]) => check('allow-' + id, label))),
-      h('p', { class: 'fnote', text: 'Uses AES-256 encryption. Keep the password safe: it cannot be recovered. The limits are enforced by PDF programs that respect them.' })
-    ],
+    sidePreview: true,
+    form: () => { protect = protectForm({ h, fields, input, select }); return protect.nodes; },
+    missing: () => protect.missing(), sync: () => protect.sync(), forget: () => protect.forget(),
     async run(PDFLib, bytes) {
       let doc;
       try { doc = await PDFLib.PDFDocument.load(bytes, { updateMetadata: false }); }
       catch (error) { throw Error(/encrypt/i.test(error.message) ? 'This PDF is already protected. Unlock it first.' : error.message); }
-      const allow = Object.fromEntries(PERMISSIONS.map(([id]) => [id, fields['allow-' + id].checked]));
-      const out = await protectDocument(PDFLib, doc, { userPassword: fields.user.value, ownerPassword: fields.owner.value, allow });
-      state.openPassword = fields.user.value;
+      const values = protect.values();
+      const out = await protectDocument(PDFLib, doc, values);
+      state.openPassword = values.userPassword;
+      state.lock = page => protectDocument(PDFLib, page, values); // a page downloaded on its own gets the same passwords and limits
       return out;
     }
   },
   unlock: {
     action: 'Unlock PDF', ready: 'PDF unlocked',
     form: () => [
-      row(pf('Password', input('password', { type: 'password', autocomplete: 'off' }), 'Leave empty if the file only has editing or printing limits.')),
+      row(pf('Password', input('password', { type: 'password', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off' }), 'Leave empty if the file only has editing or printing limits.')),
+      (unlockTick = showTick(h, fields.password)).node,
       h('p', { class: 'fnote', text: 'Only use this on files you are allowed to open. The password is checked on your device and never sent anywhere.' })
     ],
+    forget() { fields.password.value = ''; unlockTick.show(false); },
     async run(PDFLib, bytes) { return unlockDocument(PDFLib, bytes, fields.password.value); }
   }
 }[kind];
@@ -355,7 +357,7 @@ function build() {
       thumbnailZoom(sourceStrip, { initial: matchMedia('(max-width: 760px)').matches ? 86 : 104 })),
     sourceStatus, sourceStrip);
   const controls = h('div', { class: 'finish-job-toolbar', hidden: true, 'aria-label': 'File and settings actions' });
-  const changeFile = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => pick.click(), text: '+ Change PDF' });
+  const changeFile = h('button', { type: 'button', class: 'btn btn-secondary', onclick: () => window.qdotChangeFile(() => pick.click()), text: 'Change file' });
   const reset = h('button', { type: 'button', class: 'btn btn-secondary', 'data-job-reset': '', onclick: resetSettings, text: 'Reset' });
   const restart = h('button', { type: 'button', class: 'btn btn-secondary', 'data-job-start-over': '', onclick: startOver, text: 'Start Over' });
   controls.append(changeFile, h('div', { class: 'job-reset-group' }, reset, restart));
@@ -378,12 +380,37 @@ function build() {
   const liveScroll = config.livePreview ? h('div', { class: 'live-preview-scroll' }, liveStage) : null;
   const livePanel = config.livePreview ? h('section', { class: 'live-preview-panel', 'aria-label': 'Live preview' },
     h('div', { class: 'live-preview-nav' }, h('span', { class: 'live-pages' }, livePrevious, livePageLabel, liveNext), h('span', { class: 'live-zoom' }, zoomOut, zoomLabel, zoomIn)), liveScroll, liveStatus) : null;
-  const workspace = h('div', { class: config.livePreview ? 'finish-workspace mark-workspace' : 'finish-workspace' }, options, config.livePreview ? sourcePanel : null, livePanel);
+  // Protect PDF: the settings on the left, the page on the right.
+  const side = config.sidePreview ? { canvas: h('canvas', { class: 'live-preview-canvas', role: 'img', 'aria-label': 'Page preview' }), label: h('span', { class: 'live-page-label', 'aria-live': 'polite' }),
+    previous: h('button', { type: 'button', class: 'live-step', 'aria-label': 'Previous page', title: 'Previous page', html: '<path d="M15 5l-7 7 7 7"/>' }),
+    next: h('button', { type: 'button', class: 'live-step', 'aria-label': 'Next page', title: 'Next page', html: '<path d="M9 5l7 7-7 7"/>' }), note: h('p', { class: 'live-preview-status', role: 'status' }), page: 1, token: 0 } : null;
+  const sidePanel = side ? h('section', { class: 'live-preview-panel pp-pages', 'aria-label': 'Your pages' }, h('h2', { text: 'Your pages' }),
+    h('div', { class: 'live-preview-nav' }, side.previous, side.label, side.next), side.canvas, side.note) : null;
+  async function showSide(number) {
+    const pdf = sourcePdf, token = ++side.token;
+    if (!pdf) return;
+    side.page = number;
+    side.label.textContent = 'Page ' + number + ' of ' + pdf.numPages;
+    side.previous.disabled = number <= 1; side.next.disabled = number >= pdf.numPages;
+    try {
+      const page = await pdf.getPage(number), unit = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: Math.min(1600 / Math.max(unit.width, unit.height), 3) });
+      const sheet = document.createElement('canvas');
+      sheet.width = Math.ceil(viewport.width); sheet.height = Math.ceil(viewport.height);
+      await page.render({ canvasContext: sheet.getContext('2d'), viewport }).promise;
+      if (token !== side.token || pdf !== sourcePdf) return;
+      side.canvas.width = sheet.width; side.canvas.height = sheet.height;
+      side.canvas.getContext('2d').drawImage(sheet, 0, 0);
+      side.canvas.hidden = false; side.note.textContent = '';
+    } catch { if (token === side.token) { side.canvas.hidden = true; side.note.textContent = 'This page has no preview. You can still protect the PDF.'; } }
+  }
+  if (side) { side.previous.onclick = () => showSide(side.page - 1); side.next.onclick = () => showSide(side.page + 1); }
+  const workspace = h('div', { class: side ? 'finish-workspace with-live-preview pp-workspace' : config.livePreview ? 'finish-workspace mark-workspace' : 'finish-workspace' }, options, config.livePreview ? sourcePanel : null, livePanel || sidePanel);
   workspace.hidden = true;
-  options.append(h('div', { class: 'bar' }, run));
+  (options.querySelector('.oc-summary') || options).append(h('div', { class: 'bar' }, run));
   // Stage 1.44: the page HTML already shows a matching drop box so nothing jumps while scripts load; swap it for the live one.
   { const stale = document.getElementById('drop'); const cap = stale?.querySelector('.tool-cap'); if (cap) drop.append(cap); stale?.remove(); }
-  root.append(...[drop, info, controls, config.livePreview ? null : sourcePanel, workspace, status, done].filter(Boolean));
+  root.append(...[drop, info, controls, workspace, status, config.livePreview || side ? null : sourcePanel, done].filter(Boolean));
   config.wire?.();
   const setStatus = text => { status.textContent = text || ''; status.classList.remove('error'); };
   const fail = text => { status.textContent = text; status.classList.add('error'); };
@@ -391,6 +418,8 @@ function build() {
   let donePdf, sourcePdf, sourceGallery, resultGallery;
   let loadToken = 0, pageToken = 0, loading = false;
   let outputAccessed = false;
+  // Exit and Change file (exit-button.js) ask first when a finished PDF was not downloaded yet.
+  addEventListener('qdot-exit', event => { if (resultUrl && !outputAccessed) event.preventDefault(); });
   const defaults = new Map(Object.values(fields).map(control => [control,
     control.type === 'checkbox' ? control.checked : control.value]));
   const settingsDirty = () => [...defaults].some(([control, value]) =>
@@ -403,6 +432,7 @@ function build() {
     }
     // Reapply the text/image watermark field visibility and repaint the existing preview.
     fields.type?.dispatchEvent(new Event('change'));
+    config.forget?.(); config.sync?.();
     if (state.bytes && config.livePreview) { navigateLive(1); drawMarks(); }
   }
   const safelyDestroy = doc => { if (doc) Promise.resolve(doc.destroy()).catch(() => {}); };
@@ -413,6 +443,7 @@ function build() {
     sourcePdf = undefined;
     sourcePanel.hidden = true;
     sourceStatus.textContent = '';
+    if (side) { side.token++; side.canvas.hidden = true; side.label.textContent = side.note.textContent = ''; side.previous.disabled = side.next.disabled = true; }
   }
   function closeResult() {
     resultGallery?.destroy();
@@ -646,14 +677,21 @@ function build() {
       closeJobResult(done);
       pageToken++; marksToken++; livePdf = shownPage = undefined;
       if (liveCanvas) { liveCanvas.width = liveCanvas.height = marksCanvas.width = marksCanvas.height = 1; watermarkOverlay && (watermarkOverlay.hidden = true); }
-      for (const control of Object.values(fields)) if (control.type === 'password') control.value = '';
+      config.forget?.();
       Object.assign(state, { file, bytes, pages: pageCount, openPassword: '' });
       info.replaceChildren(h('strong', { text: file.name }), h('span', { text: ' · ' + (state.pages ? state.pages + (state.pages === 1 ? ' page · ' : ' pages · ') : '') + sizeText(bytes.length) }));
       info.hidden = options.hidden = controls.hidden = run.hidden = workspace.hidden = false;
       drop.hidden = true;
       root.classList.add('has-job-file'); document.body.classList.add('has-files'); setStatus('');
       if (config.livePreview) { livePage = 1; setZoom(100); liveStatus.textContent = 'Opening the preview…'; }
-      if (kind !== 'unlock') {
+      if (side) {
+        side.note.textContent = 'Opening the preview…';
+        view(bytes).then(doc => {
+          if (loadToken !== token || state.file !== file) { safelyDestroy(doc); return; }
+          sourcePdf = doc;
+          showSide(1);
+        }).catch(() => { if (loadToken === token) side.note.textContent = 'Preview unavailable. You can still protect the PDF.'; });
+      } else if (kind !== 'unlock') {
         sourcePanel.hidden = false;
         sourceStatus.textContent = config.livePreview ? '' : 'Loading original pages…';
         view(bytes).then(doc => {
@@ -696,7 +734,7 @@ function build() {
   });
   options.onsubmit = async event => {
     event.preventDefault();
-    if (loading || run.disabled || !state.bytes) return;
+    if (loading || run.disabled || !state.bytes || config.missing?.()) return;
     run.disabled = true; done.hidden = true;
     workspace.inert = controls.inert = true;
     const job = kind === 'compress' ? null : beginStageProgress('Preparing your PDF…', {
@@ -719,6 +757,7 @@ function build() {
   async function showResult(out) {
     closeResult();
     resultUrl = URL.createObjectURL(new Blob([out], { type: 'application/pdf' }));
+    done.qdotPages = kind === 'protect' ? { href: resultUrl, bytes: state.bytes, finish: state.lock } : null;
     const base = state.file.name.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
     const prefix = { numbers: 'numbered', watermark: 'watermarked', compress: 'compressed', protect: 'protected', unlock: 'unlocked' }[kind];
     const toolName = { numbers: 'Add Page Numbers to PDF', watermark: 'Watermark PDF', compress: 'Compress PDF', protect: 'Protect PDF', unlock: 'Unlock PDF' }[kind];

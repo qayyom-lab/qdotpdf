@@ -311,7 +311,7 @@ pick.addEventListener('change',() => {
   const file = pick.files[0]; pick.value = '';
   void loadFile(file);
 });
-$('sheet-change-file').addEventListener('click',() => pick.click());
+$('sheet-change-file').addEventListener('click',() => window.qdotChangeFile(() => pick.click()));
 $('sheet-reset').addEventListener('click',resetSettings);
 $('sheet-start-over').addEventListener('click',clearJob);
 $('sheet-result-start-over').addEventListener('click',clearJob);

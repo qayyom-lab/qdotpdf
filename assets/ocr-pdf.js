@@ -128,7 +128,8 @@ function checkPdf(doc) {
 async function load(file) {
   if (!file || active || loading || (!result.hidden && job)) return;
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { say('Choose a PDF file.', true); return; }
-  if (output && !output.downloaded && !confirm('Change files and discard the undownloaded PDF?')) return;
+  if (output && !output.downloaded && !changeAgreed && !confirm('Change the file and discard the undownloaded PDF?')) return;
+  changeAgreed = false;
   loading = true; say(file.size > WARN_BYTES ? 'Opening a large PDF. This may take a while…' : 'Opening PDF…');
   let view;
   try {
@@ -368,7 +369,19 @@ $('ocr-cancel').onclick = () => {
   progressLabel.textContent = 'Canceling OCR…';
   active.abort(abortError());
 };
-$('ocr-change').onclick = () => { if (!active && !loading) pick.click(); };
+let changeAgreed = false;
+$('ocr-change').onclick = () => { if (!active && !loading) window.qdotChangeFile(() => { changeAgreed = true; pick.click(); }); };
+pick.addEventListener('cancel', () => { changeAgreed = false; });
+// Reset puts the page previews back to their normal size: this tool has no other setting.
+const zoomSlider = sourceZoom.querySelector('input'), resetView = $('ocr-reset-view');
+const syncReset = () => { resetView.disabled = zoomSlider.value === zoomSlider.defaultValue; };
+zoomSlider.addEventListener('input', syncReset);
+resetView.onclick = () => {
+  if (active || loading) return;
+  zoomSlider.value = zoomSlider.defaultValue;
+  zoomSlider.dispatchEvent(new Event('input')); zoomSlider.dispatchEvent(new Event('change'));
+};
+syncReset();
 $('ocr-back').onclick = () => closeJobResult(result, $('ocr-run'));
 $('ocr-reset').onclick = $('ocr-result-reset').onclick = startOver;
 $('ocr-download').onclick = () => { if (output) output.downloaded = true; };

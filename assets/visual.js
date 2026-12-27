@@ -337,6 +337,9 @@ async function loadFiles(files, firstSource = sourceCount) {
 }
 async function add(files, after) {
   const { incoming, name } = await loadFiles(files);
+  await place(incoming, name, after);
+}
+async function place(incoming, name, after) {
   const next = pages.slice();
   const anchor = pages.findIndex(page => page.id === after);
   const index = anchor < 0 ? pages.length : anchor + 1;
@@ -1950,6 +1953,7 @@ if (document.body.hasAttribute('data-visual-toolbar')) {
   }
   start.before(resetGroup);
   resetGroup.append(start);
+  if (initialMode === 'merge') $('merge-views').after(resetGroup); // Merge: after Files view / Pages view
   const editStart = button('Start Over', startOverJob);
   editStart.id = 'editor-start-over';
   editStart.setAttribute('data-job-start-over', '');
@@ -1957,17 +1961,35 @@ if (document.body.hasAttribute('data-visual-toolbar')) {
   editResetGroup.className = 'job-reset-group';
   editResetGroup.append(editStart);
   if (refined) {
-    const divider = document.createElement('span');
-    divider.className = 'edit-history-divider';
-    divider.setAttribute('aria-hidden', 'true');
-    editResetGroup.prepend(divider);
     editStart.innerHTML = icon('start-over', 16) + '<span>Start Over</span>';
     editStart.title = 'Start over with a new file';
-    document.querySelector('.edit-history').append(editResetGroup);
+    document.querySelector('.edit-title-actions').append(editResetGroup);
   } else document.querySelector('.edit-title-actions').append(editResetGroup);
   $('reset').setAttribute('data-job-reset', '');
   start.setAttribute('data-job-start-over', '');
   $('merge-start-over-result').setAttribute('data-job-start-over', '');
+}
+// Stage 1.55: "Change file", as on the other tools. Merge takes many files and has Add Files instead.
+let changeButton;
+if (resetGroup && initialMode !== 'merge') {
+  const input = document.createElement('input');
+  input.type = 'file'; input.id = 'change-pick'; input.accept = '.pdf,application/pdf'; input.hidden = true;
+  input.setAttribute('aria-label', 'Change file');
+  changeButton = button('Change file', async () => {
+    if (busy || !await agreeToLose({ title: 'Change the file?', confirm: 'Change file' }) || busy) return;
+    input.click();
+  });
+  changeButton.id = 'change-file';
+  changeButton.classList.add('btn');
+  changeButton.title = 'Change file';
+  changeButton.setAttribute('aria-label', 'Change file');
+  input.onchange = () => {
+    const file = input.files[0];
+    input.value = '';
+    if (file) task(() => changeFile(file));
+  };
+  resetGroup.prepend(changeButton);
+  document.body.append(input);
 }
 function syncWorkLayout() {
   const kind = pages.length && !$('work').hidden
@@ -1982,10 +2004,13 @@ function syncWorkLayout() {
   const editor = kind === 'editor';
   const group = editor ? editResetGroup : resetGroup;
   if ($('reset').parentElement !== group) {
-    const divider = group.querySelector('.edit-history-divider');
-    if (divider) divider.after($('reset')); else group.prepend($('reset'));
+    group.prepend($('reset'));
   }
-  if (editor && group.parentElement.lastElementChild !== group) group.parentElement.append(group);
+  if (changeButton) {
+    if (!editor) group.prepend(changeButton);
+    else if (changeButton.nextElementSibling !== group) group.before(changeButton);
+    changeButton.hidden = !pages.length;
+  }
   resetGroup.hidden = editor || !pages.length;
   editResetGroup.hidden = !editor;
 }
@@ -4929,6 +4954,13 @@ function showWork() {
   fitToolbar();
 }
 $('back').onclick = () => { showWork(); status('Returned to the current job.'); };
+// Change file asks only when there is work to lose. This window is our own, because the file window
+// must open right after a click.
+async function agreeToLose({ title, confirm: label }) {
+  const untouched = !dirty() || onlyOpened() || (mode === 'workspace' && !restored && formRevision === formSaved && alreadyAtStart());
+  if (untouched && !(results.length && !mergeOutputDownloaded)) return true;
+  return askToConfirm({ title, message: 'This closes the current PDF and discards any edits you have not saved.', confirm: label });
+}
 async function startOverJob() {
   if (!toolRefinements() || busy) return;
   if (dirty() || (results.length && !mergeOutputDownloaded)) {
@@ -4939,31 +4971,50 @@ async function startOverJob() {
     if (!agreed || busy) return;
   }
   task(async () => {
-    const retained = [pages, startingPages?.pages ?? [], ...past.map(state => state.pages), ...future.map(state => state.pages)];
-    const sources = new Set(retained.flatMap(list => list.map(page => page.source?.pdf).filter(Boolean)));
-    pages = []; selection = new Set(); past = []; future = [];
-    active = firstName = startingPages = insertAfter = selectionAnchor = undefined;
-    results = []; downloads.forEach(url => URL.revokeObjectURL(url)); downloads = [];
-    const clearPreview = releasePreview();
-    $('result-preview').replaceChildren();
-    $('downloads').replaceChildren(); next.replaceChildren();
-    $('overflow').open = false;
-    $('pick').value = '';
-    sourceCount = 0;
-    persisted = 0; restored = false; revision = saved = ++nextRevision; clearSession();
-    $('work').previousElementSibling?.matches('.restore-banner') && $('work').previousElementSibling.remove();
-    setMode(initialMode);
-    listView = false;
-    $('page-zoom').value = 'fit';
-    $('zoom').value = $('zoom').defaultValue;
-    $('zoom').oninput({ target: $('zoom') });
+    const closeOld = clearWork();
     showWork();
     await render();
     status('');
     window.scrollTo(0, 0);
     focusAfterTask = $('pick');
-    await Promise.allSettled([clearPreview, ...[...sources].map(pdf => pdf.destroy())]);
+    await closeOld();
   });
+}
+// The new PDF is opened first, so a file that can't be opened leaves the current work as it is.
+async function changeFile(file) {
+  const { incoming, name } = await loadFiles([file], 0);
+  const closeOld = clearWork();
+  sourceCount = 1;
+  resetDocText();
+  fillStarted = false;
+  showWork();
+  await place(incoming, name);
+  window.scrollTo(0, 0);
+  focusAfterTask = changeButton;
+  await closeOld();
+}
+// Forget the current job. The returned function closes its PDFs, once the page no longer shows them.
+function clearWork() {
+  const retained = [pages, startingPages?.pages ?? [], ...past.map(state => state.pages), ...future.map(state => state.pages)];
+  const sources = new Set(retained.flatMap(list => list.map(page => page.source?.pdf).filter(Boolean)));
+  pages = []; selection = new Set(); past = []; future = [];
+  active = firstName = startingPages = insertAfter = selectionAnchor = undefined;
+  results = []; downloads.forEach(url => URL.revokeObjectURL(url)); downloads = [];
+  const clearPreview = releasePreview();
+  $('result-preview').replaceChildren();
+  $('downloads').replaceChildren(); next.replaceChildren();
+  $('overflow').open = false;
+  $('pick').value = '';
+  sourceCount = 0;
+  persisted = 0; restored = false; revision = saved = ++nextRevision; clearSession();
+  formState = null; formSaved = formRevision;
+  $('work').previousElementSibling?.matches('.restore-banner') && $('work').previousElementSibling.remove();
+  setMode(initialMode);
+  listView = false;
+  $('page-zoom').value = 'fit';
+  $('zoom').value = $('zoom').defaultValue;
+  $('zoom').oninput({ target: $('zoom') });
+  return () => Promise.allSettled([clearPreview, ...[...sources].map(pdf => pdf.destroy())]);
 }
 if (toolRefinements()) {
   $('merge-start-over').onclick = startOverJob;
