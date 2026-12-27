@@ -229,7 +229,7 @@ async function convert(job,setup,progress,stage) {
     const list=pictures.length>12?pictures.length+' pages':(pictures.length===1?'Page ':'Pages ')+pictures.join(', ').replace(/, (\d+)$/,' and $1');
     notes.push(list+(pictures.length===1?' is':' are')+' now a picture, because the colors there could not be changed one by one. Text there can’t be selected.');
   }
-  if(result.length>job.file.size*1.05)notes.push('The new PDF is larger than your original ('+sizeText(result.length)+', was '+sizeText(job.file.size)+').'+(setup.quality==='1'?'':' For a smaller file, go back and choose Small file.'));
+  if(result.length>job.file.size*1.05)notes.push('The new PDF is larger than your original ('+sizeText(result.length)+', was '+sizeText(job.file.size)+').'+(setup.quality==='1'||!pictures.length?'':' For a smaller file, go back and choose Small file.'));
   if(limited)notes.push(limited+(limited===1?' large page was':' large pages were')+' drawn below '+level.dpi+' DPI to fit browser memory.');
   return {bytes:result,pages:total,changed:count,bw,name:(bw?'black-and-white_':'grayscale_')+fileStem(job.file)+'.pdf',note:notes.join(' ')};
 }

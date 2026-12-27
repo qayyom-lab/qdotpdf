@@ -267,7 +267,7 @@ export function recolorer(PDFLib, doc, look) {
   }
   const ids = new Map(); // drawings without resources use those of the page they stand on
 
-  const tint = values => context.obj([shade(({ 1: spaceIn()(K('DeviceGray')), 3: spaceIn()(K('DeviceRGB')), 4: spaceIn()(K('DeviceCMYK')) }[values.length] ?? stop('An unusual color.')).light(values))]);
+  const tint = values => { const v = shade(({ 1: spaceIn()(K('DeviceGray')), 3: spaceIn()(K('DeviceRGB')), 4: spaceIn()(K('DeviceCMYK')) }[values.length] ?? stop('An unusual color.')).light(values)); return context.obj([v, v, v]); }; // three equal parts: some PDF programs only know this form
   async function note(annot) { // links, comments and form boxes
     const looks = read.get(annot, 'AP');
     if (looks instanceof PDFDict) {
