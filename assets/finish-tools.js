@@ -299,6 +299,7 @@ const config = {
       const values = protect.values();
       const out = await protectDocument(PDFLib, doc, values);
       state.openPassword = values.userPassword;
+      state.lock = page => protectDocument(PDFLib, page, values); // a page downloaded on its own gets the same passwords and limits
       return out;
     }
   },
@@ -756,6 +757,7 @@ function build() {
   async function showResult(out) {
     closeResult();
     resultUrl = URL.createObjectURL(new Blob([out], { type: 'application/pdf' }));
+    done.qdotPages = kind === 'protect' ? { href: resultUrl, bytes: state.bytes, finish: state.lock } : null;
     const base = state.file.name.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_');
     const prefix = { numbers: 'numbered', watermark: 'watermarked', compress: 'compressed', protect: 'protected', unlock: 'unlocked' }[kind];
     const toolName = { numbers: 'Add Page Numbers to PDF', watermark: 'Watermark PDF', compress: 'Compress PDF', protect: 'Protect PDF', unlock: 'Unlock PDF' }[kind];
