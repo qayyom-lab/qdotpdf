@@ -1,0 +1,59 @@
+/* Stage 1.57: Excel to PDF, settings on the left, the real page on the right. */
+#finish #print-workspace>.finish-form{grid-template-columns:minmax(0,1fr)}
+#finish .xl-layout{display:flex;flex-direction:column;gap:10px;min-width:0}
+.xl-layout .oc-group{padding:9px 11px 11px}
+.xl-layout .oc-group[hidden],.xl-layout [hidden]{display:none}
+.xl-layout .oc-head{margin-bottom:7px}
+.xl-layout .oc-card{flex:1 1 0;padding:8px 5px 9px;justify-content:flex-start}
+.xl-layout .oc-sub{line-height:1.3}
+.xl-pic{display:block;overflow:visible}
+.xl-paper{fill:var(--surface);stroke:currentColor;stroke-width:1.6}
+.xl-lines{fill:none;stroke:currentColor;stroke-width:.9;opacity:.6}
+.xl-mark{fill:none;stroke:#ff9100;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.xl-layout .oc-card.on .oc-icon{color:var(--accent)}
+.xl-sheets{max-height:212px;overflow:auto}
+#finish .xl-sheets .oc-row{min-height:0;margin:0;font-weight:400}
+#finish .xl-sheets .oc-row+.oc-row{margin-top:1px}
+#finish .xl-sheets input,#finish .xl-check input{flex:none;width:17px;height:17px;min-height:0;margin:0;accent-color:var(--accent)}
+.xl-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.xl-all .xl-name{font-weight:700}
+.xl-hint{margin:7px 0 0;font-size:12.5px;line-height:1.45;color:var(--ink-2)}
+.xl-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px}
+#finish .xl-fields label{display:grid;gap:4px;margin:0;min-width:0;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+#finish .xl-fields select{width:100%;min-width:0;height:38px;min-height:0;margin:0;padding:0 9px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13.5px;font-weight:400}
+#finish .xl-check{display:flex;align-items:center;gap:9px;width:max-content;max-width:100%;margin:11px 0 0;font-size:13.5px;font-weight:400;color:var(--ink);cursor:pointer}
+.xl-layout .oc-summary{padding:10px 12px 12px}
+.xl-layout .oc-summary-line{margin-bottom:6px}
+.xl-layout .fnote{margin:0}
+
+.xl-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:10px}
+.xl-view .xl-head h2{margin:0}
+.xl-head .live-preview-nav{margin-inline-start:auto}
+#print-prev,#print-next{display:grid;place-items:center;width:36px;height:34px;min-width:0;min-height:0;padding:0}
+.xl-tabs{display:flex;gap:6px;margin:0 0 11px;padding:2px 2px 5px;overflow-x:auto;scrollbar-width:thin}
+.xl-tabs[hidden]{display:none}
+#finish .xl-tab{flex:none;max-width:190px;min-height:0;padding:5px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1.5px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink-2);font:inherit;font-size:12.5px;font-weight:600;line-height:1.4;box-shadow:none;cursor:pointer}
+#finish .xl-tab:hover{border-color:var(--accent)}
+#finish .xl-tab[aria-current]{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
+.xl-tab:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.xl-stage{--shape:.707;position:relative;box-sizing:content-box;width:min(100% - 2px,clamp(460px,100vh - 290px,900px) * var(--shape));aspect-ratio:var(--shape);margin:0 auto;border:1px solid var(--line);border-radius:4px;background:#fff;box-shadow:0 5px 18px #0002;overflow:hidden}
+#finish .xl-stage canvas{display:block;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0}
+#finish .xl-stage canvas[hidden]{display:none}
+.xl-stage.waiting canvas{opacity:.4;transition:opacity .15s .15s}
+.xl-empty{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:20px;text-align:center;color:#51636f}
+.xl-empty[hidden]{display:none}
+.xl-scale{min-height:1.45em;margin-top:11px;text-align:center}
+@media (min-width:901px){
+  #finish #print-workspace{grid-template-columns:minmax(330px,.72fr) minmax(0,1.28fr)}
+  #finish #print-workspace>.finish-form{padding:12px}
+}
+@media (max-width:900px){#finish #print-workspace{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){
+  #print-prev,#print-next{width:44px;height:40px}
+  .xl-stage{width:min(100% - 2px,150vh * var(--shape))}
+  .xl-layout .oc-cards{flex-wrap:nowrap}
+  #finish .xl-sheets .oc-row{padding-block:9px}
+  #finish .xl-fields select{height:44px;font-size:16px}
+  #finish .xl-check{padding:6px 0}
+}
+#print-heading-icon img{display:block;width:100%;height:100%}

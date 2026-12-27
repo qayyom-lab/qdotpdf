@@ -87,7 +87,7 @@
 
   // The file line of the tools that work on one file: our file icon, then the name, then the buttons.
   // PDF to Word and PDF to Excel make their own (option-cards.js).
-  const IMAGES = { 'jpg-to-pdf': 'JPG', 'png-to-pdf': 'PNG', 'webp-to-pdf': 'WEBP', 'images-to-pdf': 'IMG' };
+  const IMAGES = { 'jpg-to-pdf': 'JPG', 'png-to-pdf': 'PNG', 'webp-to-pdf': 'WEBP', 'images-to-pdf': 'IMG', 'excel-to-pdf': 'XLSX' };
   const page = location.pathname.split('/').pop().replace('.html', '');
   function fileLine() {
     if (/^(word|excel)$/.test(document.body.dataset.finish)) return;
