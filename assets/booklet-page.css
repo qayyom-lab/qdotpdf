@@ -1,0 +1,78 @@
+/* Stage 1.56: Booklet PDF, settings on the left; on the right the folded booklet, or the sheets to print. */
+#finish #print-workspace>.finish-form{grid-template-columns:minmax(0,1fr)}
+#finish .bk-layout{display:flex;flex-direction:column;gap:10px;min-width:0}
+.bk-layout .oc-group{padding:9px 11px 11px}
+.bk-layout .oc-group[hidden]{display:none}
+.bk-layout .oc-head{margin-bottom:7px}
+.bk-layout .oc-card{flex:1 1 0;padding:9px 5px 8px}
+.bk-layout .oc-icon{height:40px;margin-bottom:3px;color:var(--accent)}
+.bk-layout .oc-card.on .oc-icon{color:var(--accent)}
+.bk-layout .oc-icon svg{width:auto;height:38px;overflow:visible}
+.bk-layout .oc-sub{line-height:1.3}
+.bk-a{fill:var(--surface)}.bk-b{fill:var(--accent-soft)}.bk-o{stroke:#e58b1e}
+.bk-hint{margin:6px 0 0;font-size:12px;line-height:1.4;color:var(--ink-2)}
+.bk-layout .oc-summary{padding:10px 12px 12px}
+.bk-layout .oc-summary-line{margin-bottom:6px}
+.bk-layout .fnote{margin:0}
+
+.bk-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.bk-head .live-preview-nav{margin:0;margin-inline-start:auto}
+#print-prev,#print-next{display:grid;place-items:center;width:36px;height:34px;min-width:0;min-height:0;padding:0}
+.bk-switch{display:inline-flex;gap:3px;padding:3px;border:1.4px solid var(--line);border-radius:10px;background:var(--surface-2,#f3f8f7)}
+#finish .bk-switch button{min-height:34px;padding:6px 14px;border:0;border-radius:7px;background:none;box-shadow:none;color:var(--ink-2);font-family:inherit;font-size:13.5px;font-weight:600;line-height:1.3;cursor:pointer}
+#finish .bk-switch button:hover{color:var(--ink)}
+#finish .bk-switch button[aria-pressed=true]{background:var(--accent);color:var(--on-accent,#fff)}
+.bk-switch button:focus-visible,.bk-item:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.bk-sub{min-height:1.45em;margin:8px 0 12px;font-size:13.5px;line-height:1.45;color:var(--ink-2)}
+.bk-stage{--shape:1.414;--tall:clamp(300px,100vh - 330px,560px)}
+.bk-side{width:min(100%,var(--tall) * var(--shape));margin:0 auto}
+.bk-side[hidden]{display:none}
+.bk-name{margin:0 0 6px;font-size:13.5px;font-weight:700;color:var(--ink)}
+.bk-paper{position:relative;box-sizing:border-box;width:100%;aspect-ratio:var(--shape);border-radius:3px;background:#fff;box-shadow:0 0 0 1px var(--line),0 5px 18px #0002;overflow:hidden}
+#finish .bk-paper canvas{display:block;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;box-shadow:none}
+.bk-paper::after{content:"";position:absolute;top:0;bottom:0;left:50%;border-left:1.5px dashed #90a2ac;pointer-events:none}
+.bk-stage.waiting canvas{opacity:.45}
+.bk-tag{position:absolute;bottom:8px;padding:3px 10px;border-radius:99px;background:#102b3dd9;color:#fff;font-size:11.5px;font-weight:700;pointer-events:none}
+.bk-tag[hidden]{display:none}
+.bk-tag:empty{display:none}
+.bk-tag-l{left:9px}.bk-tag-r{right:9px}
+.bk-tag.blank{background:#62727d}
+.bk-turn{display:flex;align-items:center;justify-content:center;gap:8px;margin:11px 0 8px;font-size:12.5px;font-weight:600;color:var(--accent-ink)}
+.bk-view[data-mode=sheets] .bk-stage{--tall:clamp(260px,70vh - 200px,360px)}
+.bk-view[data-mode=read] :is(.bk-name,.bk-turn,#bk-back){display:none}
+.bk-view[data-mode=read] .bk-paper::after{width:12%;margin-left:-6%;border:0;background:linear-gradient(to right,transparent,#0002 47%,#0004 50%,#0002 53%,transparent)}
+/* Cover and back: only half of the open booklet is there. */
+.bk-view[data-mode=read] .bk-paper[data-half]{width:50%;aspect-ratio:calc(var(--shape) / 2);margin:0 auto}
+#finish .bk-view[data-mode=read] .bk-paper[data-half] canvas{width:200%}
+#finish .bk-view[data-mode=read] .bk-paper[data-half=right] canvas{margin-left:-100%}
+.bk-view[data-mode=read] .bk-paper[data-half]::after{width:6%;margin:0;left:0;background:linear-gradient(to right,#0003,transparent)}
+.bk-view[data-mode=read] .bk-paper[data-half=left]::after{left:auto;right:0;transform:scaleX(-1)}
+.bk-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:9px;max-height:300px;margin-top:14px;padding:3px;overflow:auto}
+.bk-view[data-mode=sheets] .bk-strip{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.bk-strip[hidden]{display:none}
+#finish .bk-item{display:flex;flex-direction:column;align-items:center;min-width:0;min-height:0;padding:7px 5px;border:1.5px solid var(--line);border-radius:9px;background:var(--surface-2,#f3f8f7);color:var(--ink-2);font-family:inherit;font-weight:400;font-size:11.5px;line-height:1.35;box-shadow:none;cursor:pointer}
+#finish .bk-item:hover{border-color:var(--line-2,var(--accent))}
+#finish .bk-item[aria-current]{border-color:var(--accent);background:var(--accent-soft)}
+.bk-item b{font-size:12px;color:var(--ink)}
+.bk-mini{display:grid;place-items:center;width:100%;height:52px;margin-bottom:5px}
+#finish .bk-mini canvas{display:block;width:auto;height:auto;max-width:100%;max-height:52px;margin:0;border:0;background:none;box-shadow:none}
+.bk-help{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 0;padding:0;list-style:none}
+.bk-help li{display:flex;align-items:center;gap:9px;margin:0;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2,#f3f8f7);font-size:12.5px;line-height:1.35;color:var(--ink-2)}
+.bk-help svg{flex:none;width:32px;height:32px;color:var(--accent)}
+.bk-help b{display:block;font-size:13px;color:var(--ink)}
+@media (min-width:901px){
+  #finish #print-workspace{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}
+  #finish #print-workspace>.finish-form{padding:12px}
+}
+@media (max-width:900px){#finish #print-workspace{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){
+  #print-prev,#print-next{width:44px;height:40px}
+  .bk-layout .oc-cards{flex-wrap:nowrap}
+  .bk-switch{width:100%}
+  #finish .bk-switch button{flex:1;min-height:42px;padding:6px 4px}
+  .bk-head .live-preview-nav{margin:0 auto}
+  .bk-view .bk-side{width:100%}
+  .bk-strip{grid-template-columns:repeat(auto-fill,minmax(72px,1fr))}
+  .bk-view[data-mode=sheets] .bk-strip{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
+  .bk-help{grid-template-columns:minmax(0,1fr)}
+}

@@ -647,30 +647,6 @@
     [count, paper, order].forEach(c => watchValue(c, render)); onFileChange(render); render();
   }
 
-  // Booklet: paper and binding edge
-  function booklet(form) {
-    const paper = form.querySelector('select[name=paper]'), binding = form.querySelector('select[name=binding]');
-    if (!paper || !binding) return;
-    const g1 = group(1, 'Paper');
-    g1.append(radios(paper, [
-      { ...SIZE_ROWS.a4, sub: 'folds to A5' }, { ...SIZE_ROWS.a3, sub: 'folds to A4' }, { ...SIZE_ROWS.letter, sub: 'folds to half letter' }
-    ], { list: true }).node);
-    const g2 = group(2, 'Binding', 'oc-binding');
-    const book = side => `<svg viewBox="0 0 40 28" width="40" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="36" height="24" rx="2"/><path d="M${side === 'l' ? 3 : 37} 3v22" stroke="#e58b1e" stroke-width="3.5" stroke-linecap="round"/></svg>`;
-    g2.append(radios(binding, [
-      { value: 'ltr', label: 'Left edge', sub: 'most books', icon: book('l') },
-      { value: 'rtl', label: 'Right edge', sub: 'Arabic, Urdu', icon: book('r') }
-    ]).node);
-    const { box, line } = summary(form, 'Your booklet');
-    mount(form, 'oc-layout-stack', [g1, g2], box, ':scope > .frow, :scope > h2');
-    function render() {
-      const f = fileFacts(), sheets = f.pages ? Math.ceil(f.pages / 4) : 0;
-      const text = f.pages ? pagesText(f.pages) + ' → ' + sheets + (sheets === 1 ? ' sheet' : ' sheets') + ', print both sides' : 'Print both sides, then fold';
-      if (line.textContent !== text) line.textContent = text;
-    }
-    onFileChange(render); render();
-  }
-
   // Compare PDF: how fussy (sensitivity) as three small cards in the options bar
   function compare() {
     const sens = document.getElementById('compare-sensitivity');
@@ -878,7 +854,6 @@
       ({ textpdf: textPdf, resize, crop })[kind](form); return true;
     }
     if (kind === 'pages-per-sheet') { const f = document.getElementById('sheet-form'); if (!f) return false; pagesPerSheet(f); return true; }
-    if (kind === 'booklet-pdf') { const f = document.getElementById('print-form'); if (!f) return false; booklet(f); return true; }
     if (document.body.dataset.mode === 'compare') { if (!document.getElementById('compare-sensitivity')) return false; compare(); return true; }
     if (['compress', 'numbers', 'watermark'].includes(kind)) {
       const form = document.querySelector('#finish form.finish-form');

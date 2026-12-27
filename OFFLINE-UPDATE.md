@@ -1,4 +1,4 @@
-# QdotPDF Stage 1.56 (27 Dec 2026): Grayscale PDF
+# QdotPDF Stage 1.56 (27 Dec 2026): Grayscale PDF and Booklet PDF
 
 To test: double-click Start-QdotPDF.cmd in this folder.
 
@@ -12,7 +12,16 @@ To test: double-click Start-QdotPDF.cmd in this folder.
 - Small file, Standard and High quality are about photos now. Text is sharp at every level.
 - When the new PDF is larger than the original, the finish page says so. That note was hidden before.
 - Black and white files are saved as "black-and-white_name.pdf".
-- Booklet PDF shares some code with this page and works as before.
+
+Booklet PDF:
+
+- New layout. The settings stand on the left, the booklet on the right.
+- Read the booklet (new): turn the pages on the screen as they will read after folding.
+- Sheets to print: front and back of each sheet together.
+- Blank pages (new choice): at the end as before, or before the last page, so your back cover stays the back cover. It shows only when blank pages are needed.
+- How does your printer work (new): "One side at a time" puts all fronts first, then all backs in the PDF.
+- The steps to print, stack and fold stand below the pages and on the finish page.
+- The PDF asks the printer for both sides, flip on short edge and 100% size. Not every program follows that, so check the printer window.
 
 # QdotPDF Stage 1.55 (27 Dec 2026): Crop, Protect, Unlock, Metadata, Multiple Pages per Sheet, buttons on top and the finish page
 
