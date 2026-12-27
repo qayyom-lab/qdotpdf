@@ -43,6 +43,22 @@
 .xl-empty{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:20px;text-align:center;color:#51636f}
 .xl-empty[hidden]{display:none}
 .xl-scale{min-height:1.45em;margin-top:11px;text-align:center}
+#finish .xl-sides{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 8px;margin-top:10px}
+#finish .xl-sides[hidden]{display:none}
+#finish .xl-sides label{display:grid;gap:4px;margin:0;min-width:0;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+#finish .xl-sides input{width:100%;min-width:0;height:36px;min-height:0;margin:0;padding:0 4px 0 9px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13.5px;font-weight:400}
+.xl-unit{grid-column:1/-1;font-size:12px;color:var(--ink-2)}
+.xl-stage.above-strip{width:min(100% - 2px,clamp(440px,100vh - 400px,900px) * var(--shape))}
+.xl-strip{display:flex;gap:9px;margin-top:10px;padding:10px 4px 8px;overflow-x:auto;border-top:1px solid var(--line);scrollbar-width:thin;overscroll-behavior-x:contain}
+.xl-strip[hidden]{display:none}
+#finish .xl-mini{flex:none;display:grid;justify-items:center;align-content:end;gap:4px;min-height:0;margin:0;padding:3px;border:0;border-radius:6px;background:none;color:var(--ink-2);font:inherit;font-size:12px;font-weight:600;line-height:1.3;box-shadow:none;cursor:pointer}
+#finish .xl-mini:first-child{margin-inline-start:auto}
+#finish .xl-mini:last-child{margin-inline-end:auto}
+#finish .xl-mini canvas{display:block;box-sizing:content-box;height:84px;width:calc(84px * var(--shape));max-width:none;max-height:none;margin:0;border:1.5px solid var(--line);border-radius:3px;background:#fff}
+#finish .xl-mini:hover canvas{border-color:var(--accent)}
+#finish .xl-mini[aria-current]{color:var(--ink)}
+#finish .xl-mini[aria-current] canvas{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.xl-mini:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
 @media (min-width:901px){
   #finish #print-workspace{grid-template-columns:minmax(330px,.72fr) minmax(0,1.28fr)}
   #finish #print-workspace>.finish-form{padding:12px}
@@ -54,6 +70,8 @@
   .xl-layout .oc-cards{flex-wrap:nowrap}
   #finish .xl-sheets .oc-row{padding-block:9px}
   #finish .xl-fields select{height:44px;font-size:16px}
+  #finish .xl-sides input{height:44px;font-size:16px}
+  .xl-stage.above-strip{width:min(100% - 2px,150vh * var(--shape))}
   #finish .xl-check{padding:6px 0}
 }
 #print-heading-icon img{display:block;width:100%;height:100%}

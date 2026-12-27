@@ -7,7 +7,7 @@ const $ = id => document.getElementById(id);
 const pick = $('pick'), drop = $('drop'), dropTitle = drop.querySelector('.qdot-drop-title'), status = $('finish-status'), filebar = $('print-filebar');
 const work = $('print-workspace'), form = $('print-form'), result = $('finish-done'), run = $('print-run'), download = $('print-download'), output = $('print-output');
 const canvas = $('print-preview'), stage = $('xl-stage'), tabs = $('xl-tabs'), list = $('xl-sheets'), previous = $('print-prev'), next = $('print-next');
-const paper = $('f-paper'), margins = $('f-margins'), dates = $('f-dates'), grid = $('xl-grid');
+const paper = $('f-paper'), margins = $('f-margins'), dates = $('f-dates'), grid = $('xl-grid'), sides = $('xl-sides'), strip = $('xl-strip');
 const plural = (n, one) => n.toLocaleString('en') + ' ' + one + (n === 1 ? '' : 's');
 const sizeText = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const setStatus = (text = '', error = false) => { status.textContent = text; status.classList.toggle('error', error); };
@@ -23,7 +23,7 @@ function script(src) {
 }
 const loadKit = () => kit ||= (async () => {
   if (!window.PDFLib) await script('assets/vendor/pdf-lib.min.js');
-  const [open, pages, pen, pdfjs] = await Promise.all([import('./xlsx-open.js?v=stage-1-57'), import('./xlsx-pages.js?v=stage-1-57'), import('./xlsx-pen.js?v=stage-1-57'), import('./vendor/pdf.min.mjs')]);
+  const [open, pages, pen, pdfjs] = await Promise.all([import('./xlsx-open.js?v=stage-1-57b'), import('./xlsx-pages.js?v=stage-1-57b'), import('./xlsx-pen.js?v=stage-1-57b'), import('./vendor/pdf.min.mjs')]);
   const vendor = new URL('./vendor/', import.meta.url);
   pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
   const view = bytes => pdfjs.getDocument({ data: bytes, isEvalSupported: false, cMapPacked: true, cMapUrl: new URL('cmaps/', vendor).href, standardFontDataUrl: new URL('standard_fonts/', vendor).href }).promise;
@@ -37,13 +37,31 @@ const american = /-US$/i.test(navigator.language || '') && /^(America\/|Pacific\
 const lettersize = american || /-CA$/i.test(navigator.language || '') && /^America\//.test(zone);
 if (american) for (const option of dates.options) option.defaultSelected = option.value === 'm/d/yyyy';
 
+// Margins in points. The labels and the four boxes use inches where paper is Letter, millimeters elsewhere.
+const MARGINS = { normal: { left: 50.4, right: 50.4, top: 54, bottom: 54 }, moderate: { left: 36, right: 36, top: 36, bottom: 36 }, narrow: 'narrow', wide: { left: 72, right: 72, top: 72, bottom: 72 } };
+const unit = lettersize ? 72 : 72 / 25.4, SIDES = ['top', 'bottom', 'left', 'right'], sideBox = side => $('f-margin-' + side);
+for (const [value, text] of Object.entries(lettersize ? { normal: '0.7 in', moderate: '0.5 in', narrow: '0.25 in', wide: '1 in' } : { normal: '18 mm', moderate: '13 mm', narrow: '6 mm', wide: '25 mm' })) { const option = [...margins.options].find(o => o.value === value); option.textContent += ' (' + text + ')'; }
+if (lettersize) { $('xl-unit').textContent = 'in inches'; for (const side of SIDES) Object.assign(sideBox(side), { max: '2.4', step: '0.05', defaultValue: '0.6' }); }
+let marginsWere = 'file';
+/** What is in a margin box; an empty or impossible number goes back to the last good one. */
+function sideValue(side) {
+  const box = sideBox(side), n = Number(box.value), good = box.value.trim() !== '' && Number.isFinite(n) ? Math.max(0, Math.min(+box.max, n)) : Number(box.dataset.last ?? box.defaultValue);
+  if (box.value === '' || good !== n) box.value = good; box.dataset.last = good; return good * unit;
+}
+const marginChoice = () => margins.value === 'custom' ? { ...Object.fromEntries(SIDES.map(side => [side, sideValue(side)])), exact: true } : MARGINS[margins.value] || 'file';
+/** Custom starts from the margins that were on the page. */
+function fillSides() {
+  const page = job?.made?.pages[job.page]; if (!page) return;
+  for (const side of SIDES) { const box = sideBox(side), n = page.m[side] / unit; box.value = Math.min(+box.max, lettersize ? Math.round(n * 100) / 100 : Math.round(n)); box.dataset.last = box.value; }
+}
+
 let job = null, loading = false, running = false, turn = 0, wait, url, shown, stopThumbs;
 const radio = name => form.querySelector('[name=' + name + ']:checked').value;
 function setRadio(name, value) {
   for (const input of form.querySelectorAll('[name=' + name + ']')) { input.checked = input.value === value; input.closest('label').classList.toggle('on', input.checked); }
 }
 const chosen = () => [...list.querySelectorAll('input:not(#xl-all):checked')].map(input => +input.value);
-const settings = () => ({ size: radio('xl-size'), turn: radio('xl-turn'), paper: paper.value, margins: margins.value, fallbackPaper: lettersize ? 1 : 9 });
+const settings = () => ({ size: radio('xl-size'), turn: radio('xl-turn'), paper: paper.value, margins: marginChoice(), fallbackPaper: lettersize ? 1 : 9 });
 /** The number Excel uses for this moment, for a date in the header or footer. */
 const now = () => { const d = new Date(); return (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()) - Date.UTC(1899, 11, 30)) / 864e5; };
 const info = total => ({ total, now: now(), file: job.file.name, options: { date: dates.value }, grid: grid.checked });
@@ -51,6 +69,7 @@ const info = total => ({ total, now: now(), file: job.file.name, options: { date
 /* ---------- The preview: the page itself, made exactly as in the final PDF ---------- */
 function refresh() {
   if (!job) return;
+  sides.hidden = margins.value !== 'custom'; marginsWere = margins.value;
   const sheets = chosen(), made = job.made = job.kit.plan(job.ready, sheets, settings()), total = made.pages.length;
   job.page = Math.max(0, Math.min(total - 1, job.page));
   for (const row of list.querySelectorAll('.oc-row')) {
@@ -66,6 +85,7 @@ function refresh() {
     : [used.length > 1 && plural(used.length, 'sheet'), plural(total, 'page'), sizes.size === 1 ? [...sizes][0] : 'different paper sizes', turns.size === 1 ? used[0].landscape ? 'Landscape' : 'Portrait' : 'Portrait and Landscape'].filter(Boolean).join(' · ');
   tabs.hidden = used.length < 2;
   tabs.replaceChildren(...used.map(p => { const b = document.createElement('button'); b.type = 'button'; b.className = 'xl-tab'; b.textContent = p.name; b.dataset.from = p.from; b.onclick = () => { job.page = p.from; showPage(); }; return b; }));
+  listPages();
   showPage();
 }
 function showPage() {
@@ -74,6 +94,7 @@ function showPage() {
   previous.disabled = job.page <= 0; next.disabled = job.page >= total - 1;
   $('print-preview-number').textContent = total ? 'Page ' + (job.page + 1) + ' of ' + total : '';
   const empty = $('xl-empty'); empty.hidden = !!total; canvas.hidden = !total;
+  markPage();
   if (!total) { empty.textContent = chosen().length ? 'There is nothing on the chosen sheets.' : 'Choose a sheet to see its pages.'; $('xl-scale').textContent = ''; stage.classList.remove('waiting'); return; }
   const page = made.pages[job.page], part = made.parts.find(p => job.page >= p.from && job.page < p.from + p.count);
   for (const tab of tabs.children) { const on = +tab.dataset.from === part.from; if (on) { tab.setAttribute('aria-current', 'true'); tabs.scrollLeft = Math.max(0, tab.offsetLeft - tabs.offsetLeft - 40); } else tab.removeAttribute('aria-current'); }
@@ -88,28 +109,73 @@ function advice(part, page) {
   const tips = [];
   if (size === 'sheet') tips.push('“Fit to width”'); else if (!part.landscape) tips.push('Landscape');
   if (part.paper !== 8 && part.paper !== 3) tips.push('a larger paper such as A3');
-  if (margins.value !== 'narrow') tips.push('narrow margins');
+  if (margins.value !== 'narrow' && margins.value !== 'custom') tips.push('narrow margins');
   return text + ' For larger text, try ' + tips.join(' or ') + '.';
+}
+/** Draws one page of the new PDF on `target`. False when it is no longer wanted. */
+async function picture(page, scale, target, current) {
+  const { kit, made } = job, book = await kit.Book.create();
+  await kit.paintPage(book, page, info(made.pages.length));
+  if (!current()) return false;
+  const pdf = await kit.view(await book.doc.save({ useObjectStreams: false, updateFieldAppearances: false }));
+  try {
+    const source = await pdf.getPage(1), base = source.getViewport({ scale: 1 }), viewport = source.getViewport({ scale: scale(base.width, base.height) }), sheet = document.createElement('canvas');
+    sheet.width = Math.round(viewport.width); sheet.height = Math.round(viewport.height);
+    await source.render({ canvasContext: sheet.getContext('2d'), viewport, background: '#fff' }).promise;
+    if (!current()) return false;
+    target.width = sheet.width; target.height = sheet.height; target.getContext('2d').drawImage(sheet, 0, 0); sheet.width = sheet.height = 0;
+    return true;
+  } finally { void pdf.destroy(); }
 }
 async function draw(page, version) {
   const current = () => version === turn && job;
   try {
-    const book = await job.kit.Book.create(), total = job.made.pages.length;
-    await job.kit.paintPage(book, page, info(total));
-    if (!current()) return;
-    const pdf = await job.kit.view(await book.doc.save({ useObjectStreams: false, updateFieldAppearances: false }));
-    try {
-      const source = await pdf.getPage(1), base = source.getViewport({ scale: 1 }), wide = stage.clientWidth * Math.min(devicePixelRatio || 1, 2);
-      const viewport = source.getViewport({ scale: Math.min(Math.max(wide, 900) / base.width, Math.sqrt(9e6 / (base.width * base.height))) }), sheet = document.createElement('canvas');
-      sheet.width = Math.round(viewport.width); sheet.height = Math.round(viewport.height);
-      await source.render({ canvasContext: sheet.getContext('2d'), viewport, background: '#fff' }).promise;
-      if (!current()) return;
-      canvas.width = sheet.width; canvas.height = sheet.height; canvas.getContext('2d').drawImage(sheet, 0, 0); sheet.width = sheet.height = 0;
-      canvas.setAttribute('aria-label', 'Page ' + (job.page + 1) + ' of the new PDF');
-      stage.classList.remove('waiting');
-    } finally { void pdf.destroy(); }
+    const wide = stage.clientWidth * Math.min(devicePixelRatio || 1, 2), done = await picture(page, (w, h) => Math.min(Math.max(wide, 900) / w, Math.sqrt(9e6 / (w * h))), canvas, current);
+    if (!done) return;
+    canvas.setAttribute('aria-label', 'Page ' + (job.page + 1) + ' of the new PDF');
+    stage.classList.remove('waiting'); void paintStrip();
   } catch (error) { if (current()) { stage.classList.remove('waiting'); console.error(error); setStatus('This page can’t be previewed. ' + error.message, true); } }
 }
+
+/* ---------- Small pictures of all pages, drawn only when they come into view ---------- */
+const inView = new Set(); let stripTurn = 0, painting = false;
+const watcher = new IntersectionObserver(items => { for (const item of items) if (item.isIntersecting) inView.add(item.target); else inView.delete(item.target); void paintStrip(); }, { root: strip, rootMargin: '0px 160px' });
+function listPages() {
+  const { pages, parts } = job.made, from = strip.scrollLeft; ++stripTurn;
+  watcher.disconnect(); inView.clear(); strip.hidden = pages.length < 2; stage.classList.toggle('above-strip', pages.length > 1);
+  if (strip.hidden) { strip.replaceChildren(); return; }
+  const names = parts.filter(p => p.count).length > 1, before = [...strip.children];
+  strip.replaceChildren(...pages.map((page, i) => {
+    const button = document.createElement('button'), small = document.createElement('canvas'), number = document.createElement('span');
+    button.type = 'button'; button.className = 'xl-mini'; button.dataset.page = i; button.tabIndex = -1; button.style.setProperty('--shape', page.paper.w / page.paper.h);
+    const name = names && parts.find(p => i >= p.from && i < p.from + p.count)?.name; button.setAttribute('aria-label', 'Page ' + (i + 1) + (name ? ', ' + name : '')); if (name) button.title = name;
+    const old = before[i]?.querySelector('canvas'); small.width = small.height = 1; if (old?.width > 1) { small.width = old.width; small.height = old.height; small.getContext('2d').drawImage(old, 0, 0); } // the old picture stays until the new one is ready
+    number.textContent = i + 1; button.append(small, number); return button;
+  }));
+  strip.scrollLeft = from; for (const button of strip.children) watcher.observe(button);
+}
+function markPage() {
+  const old = strip.querySelector('[aria-current]'), now = strip.children[job.page]; if (old && old !== now) { old.removeAttribute('aria-current'); old.tabIndex = -1; }
+  if (!now) return; now.setAttribute('aria-current', 'true'); now.tabIndex = 0;
+  const left = now.offsetLeft - strip.offsetLeft, right = left + now.offsetWidth; if (left < strip.scrollLeft + 30 || right > strip.scrollLeft + strip.clientWidth - 30) strip.scrollLeft = left - (strip.clientWidth - now.offsetWidth) / 2;
+}
+async function paintStrip() {
+  if (painting) return; painting = true;
+  try {
+    while (job && !running && !loading && !stage.classList.contains('waiting')) { // the large page always goes first
+      const button = [...inView].filter(b => !b.dataset.done).sort((a, b) => a.dataset.page - b.dataset.page)[0]; if (!button) break;
+      const version = stripTurn; button.dataset.done = 'true';
+      try { if (!await picture(job.made.pages[button.dataset.page], w => 150 / w, button.querySelector('canvas'), () => version === stripTurn && job && !running)) delete button.dataset.done; }
+      catch (error) { console.info(error); }
+      await new Promise(done => setTimeout(done, 0));
+    }
+  } finally { painting = false; }
+}
+strip.addEventListener('click', event => { const button = event.target.closest('.xl-mini'); if (button && job) { job.page = +button.dataset.page; showPage(); } });
+strip.addEventListener('keydown', event => {
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: -1e9, End: 1e9 }[event.key]; if (!step || !job) return;
+  event.preventDefault(); job.page = Math.max(0, Math.min(job.made.pages.length - 1, job.page + step)); showPage(); strip.children[job.page]?.focus({ preventScroll: true });
+});
 
 /* ---------- Opening a file ---------- */
 const HELP = {
@@ -169,7 +235,7 @@ async function load(file) {
     form.querySelector('[name=xl-size][value=excel]').closest('label').hidden = !!book.csv;
     $('xl-dates').hidden = !!book.csv || !tools.usesLocalDates(book);
     grid.closest('label').hidden = !!book.csv;
-    paper.options[0].textContent = book.csv ? 'Automatic (' + (lettersize ? 'US Letter' : 'A4') + ')' : 'As in the file'; margins.options[0].textContent = book.csv ? 'Normal' : 'As in the file';
+    paper.options[0].textContent = book.csv ? 'Automatic (' + (lettersize ? 'US Letter' : 'A4') + ')' : 'As in the file'; margins.options[0].textContent = book.csv ? 'Automatic' : 'As in the file';
     listSheets(); defaults();
     document.body.classList.add('has-files'); $('finish').classList.add('has-job-file');
     drop.hidden = true; filebar.hidden = work.hidden = false;
@@ -231,7 +297,7 @@ async function convert() {
     shown = await job.kit.view(bytes.slice()).catch(() => undefined);
     if (shown) stopThumbs = thumbs(shown);
   } catch (error) { clearResult(); if (error.name === 'AbortError') setStatus('Canceled. Your file is still loaded.'); else { console.error(error); setStatus('Could not create the PDF. ' + error.message, true); } }
-  finally { progress.end(); running = false; work.inert = filebar.inert = false; run.disabled = false; }
+  finally { progress.end(); running = false; work.inert = filebar.inert = false; run.disabled = false; void paintStrip(); }
 }
 function thumbs(pdf) {
   let active = true; const cards = new Map();
@@ -263,12 +329,16 @@ form.addEventListener('change', async event => {
     loading = true; const progress = beginStageProgress('Reading dates…');
     try { await measure((text, done, total) => progress.set(text, done, total)); } finally { progress.end(); loading = false; }
   }
+  if (target === margins && margins.value === 'custom' && marginsWere !== 'custom') fillSides();
   if (target.closest('#xl-sheets')) job.page = job.made.parts.find(p => p.index === +target.value)?.from || 0;
   refresh();
 });
+// Enter in a margin box shows the new margin; it does not start the conversion.
+sides.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); event.target.blur(); } });
 function reset() {
   if (running || loading) return;
   for (const select of [paper, margins, dates]) select.value = [...select.options].find(o => o.defaultSelected)?.value || select.options[0].value;
+  for (const side of SIDES) { sideBox(side).value = sideBox(side).defaultValue; delete sideBox(side).dataset.last; }
   if (job) { job.page = 0; listSheets(); defaults(); refresh(); setStatus('Settings reset. Your file is still loaded.'); }
 }
 function startOver() {
