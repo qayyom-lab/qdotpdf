@@ -214,7 +214,7 @@ function buildViewer() {
   v.out = button('fp-btn', 'Zoom out', svg('<path d="M5 12h14"/>'), () => zoomTo(v.zoom - 1));
   v.in = button('fp-btn', 'Zoom in', svg('<path d="M5 12h14M12 5v14"/>'), () => zoomTo(v.zoom + 1));
   v.level = make('span', 'fp-level');
-  v.save = button('fp-save', 'Download this page', SAVE + '<span></span>', () => download(v.source, v.index, v.save, note));
+  v.save = button('fp-save', 'Download this page', SAVE + '<span>Download</span><span class="fp-what"></span>', () => download(v.source, v.index, v.save, note));
   const close = button('fp-btn', 'Close', svg('<path d="M6 6l12 12M18 6L6 18"/>'), () => dialog.close());
   const bar = make('div', 'fp-bar'), pages = make('div', 'fp-group'), zoom = make('div', 'fp-group fp-zoom'), end = make('div', 'fp-group fp-end');
   pages.append(v.previous, v.next); zoom.append(v.out, v.level, v.in); end.append(v.save, close);
@@ -251,8 +251,8 @@ function openViewer(source, index) {
   viewer ||= buildViewer();
   Object.assign(viewer, { source, index: -1, zoom: 2, openedAt: performance.now() });
   viewer.save.hidden = source.kind === 'office';
-  viewer.save.lastElementChild.textContent = source.kind === 'image' ? 'Download this image' : 'Download this page';
-  viewer.save.title = viewer.save.lastElementChild.textContent; viewer.save.setAttribute('aria-label', viewer.save.title);
+  viewer.save.lastElementChild.textContent = source.kind === 'image' ? 'this image' : 'this page';
+  viewer.save.title = 'Download ' + viewer.save.lastElementChild.textContent; viewer.save.setAttribute('aria-label', viewer.save.title);
   if (!viewer.dialog.isConnected) document.body.append(viewer.dialog);
   if (!viewer.dialog.open) viewer.dialog.showModal();
   show(index);
@@ -329,7 +329,8 @@ async function draw() {
 }
 
 /* ---------- sharp tiles ---------- */
-// Some tools draw small previews, which look soft when the tiles are larger or the screen is fine.
+// Some tools draw small previews, which look soft when the tiles are larger or the screen is fine. Others draw large ones,
+// and the browser drops parts of small letters when it squeezes those into a tile.
 // A tile on show gets a second picture at the exact size of the screen; it goes again when the tile scrolls away.
 const tiles = new Map(); // figure -> { done, near, busy, node, base }
 let queue = Promise.resolve();
@@ -354,19 +355,28 @@ function sharpen(figure) {
       let base;
       for (let wait = 0; wait < 60 && tile.near && figure.isConnected; wait++) { // the tool's own picture comes first
         base = figure.querySelector('canvas:not(.fp-sharp), img:not(.fp-sharp)');
-        if (base && (base.width > 20 && base.isConnected) && (base.tagName !== 'IMG' || base.complete)) break;
+        if (base && (base.width > 20 && base.isConnected) && (base.tagName !== 'IMG' || base.complete) && base.dataset.state !== 'loading') break;
         base = null;
         await new Promise(resolve => setTimeout(resolve, 50));
       }
       if (!base || !tile.near) return;
       if (tile.node && !tile.node.isConnected) plain(tile);
-      const shown = (tile.node || base).getBoundingClientRect(), need = Math.round(shown.width * Math.min(devicePixelRatio || 1, 3));
-      const have = tile.node ? tile.need : base.naturalWidth || base.width;
-      if (!need || have >= need) return;
+      const dots = devicePixelRatio || 1, shown = (tile.node || base).getBoundingClientRect(); // twice the dots on a plain screen: small words come out smoother
+      const need = Math.round(shown.width * Math.min(dots < 1.5 ? dots * 2 : dots, 3)), have = tile.node ? tile.need : base.naturalWidth || base.width;
+      if (!need || have === need || (!tile.node && have > need && have < need * 1.3)) return;
+      const ready = have > need && !tile.node && (base.tagName === 'IMG' || base.dataset.state === 'rendered' || figure.dataset.number || base.closest('.finish-gallery-stage'));
       const source = sourceOf(tile.done, figure), index = source ? source.figures.indexOf(figure) : -1;
       if (!source || source.kind === 'office') return;
       let node;
-      if (source.kind === 'pdf') {
+      const shrink = (picture, width, height) => {
+        node = make('canvas', 'fp-sharp', { 'aria-hidden': 'true' });
+        node.width = need; node.height = Math.round(need * height / width);
+        const pen = node.getContext('2d');
+        pen.imageSmoothingQuality = 'high';
+        pen.drawImage(picture, 0, 0, node.width, node.height);
+      };
+      if (ready) shrink(base, base.naturalWidth || base.width, base.naturalHeight || base.height); // the finished picture only has to be made smaller
+      else if (source.kind === 'pdf') {
         const page = await (await viewOf(source)).getPage(index + 1), unit = page.getViewport({ scale: 1 });
         node = make('canvas', 'fp-sharp', { 'aria-hidden': 'true' });
         node.width = need; node.height = Math.round(need * unit.height / unit.width);
@@ -376,11 +386,7 @@ function sharpen(figure) {
         const url = URL.createObjectURL(blob), image = new Image();
         image.src = url;
         try { await image.decode(); } finally { URL.revokeObjectURL(url); }
-        node = make('canvas', 'fp-sharp', { 'aria-hidden': 'true' });
-        node.width = need; node.height = Math.round(need * image.naturalHeight / image.naturalWidth);
-        const pen = node.getContext('2d');
-        pen.imageSmoothingQuality = 'high';
-        pen.drawImage(image, 0, 0, node.width, node.height);
+        shrink(image, image.naturalWidth, image.naturalHeight);
       }
       if (!tile.near || !base.isConnected) return;
       plain(tile);

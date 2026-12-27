@@ -236,7 +236,8 @@ body.f141-busy .stage-progress{display:none!important}
 .f141 .f141-preview figure[data-fp] .finish-gallery-page{cursor:zoom-in}
 .f141 .f141-preview .fp-tools{position:absolute;top:5px;right:5px;display:flex;gap:4px;opacity:0;transition:opacity .12s;max-width:none}
 .f141 .f141-preview figure:hover .fp-tools,.f141 .f141-preview figure:focus-within .fp-tools,.fp-tools:has([aria-busy]){opacity:1}
-@media (hover:none){.f141 .f141-preview .fp-tools{opacity:1}}
+/* touch: a tap opens the page, so only the download button shows */
+@media (hover:none){.f141 .f141-preview .fp-tools{opacity:1}.f141 .fp-tools .fp-look:not(:focus-visible){position:absolute;opacity:0;pointer-events:none}}
 .f141 .fp-tools button{display:grid!important;place-items:center;width:28px!important;height:28px!important;min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border:1px solid rgba(255,255,255,.75)!important;border-radius:8px!important;background:#075f63!important;color:#fff!important;box-shadow:0 2px 6px rgba(16,43,61,.3)!important;cursor:pointer}
 .f141 .fp-tools button:hover{background:#0c8584!important}
 .f141 .fp-tools button:focus-visible{outline:3px solid #ff9100!important;outline-offset:1px}
@@ -256,7 +257,7 @@ body.f141-busy .stage-progress{display:none!important}
 .fp-level{min-width:46px;text-align:center;font:600 13.5px system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink-2,#51636f)}
 .fp-view .fp-save{display:inline-flex;align-items:center;gap:8px;height:38px;min-height:0;margin:0;padding:0 16px;border:0;border-radius:10px;background:#075f63;color:#fff;font:700 14.5px system-ui,-apple-system,"Segoe UI",sans-serif;white-space:nowrap;box-shadow:none;cursor:pointer}
 .fp-view .fp-save:hover{background:#0c8584}
-.fp-view .fp-save[hidden]{display:none}
+.fp-view .fp-save[hidden]{display:none}.fp-save .fp-what{margin-left:-4px}
 .fp-view :is(.fp-btn,.fp-save,.fp-stage):focus-visible{outline:3px solid #ff9100;outline-offset:-1px}
 .fp-stage{flex:1;min-height:0;overflow:auto;display:flex;padding:16px;background:var(--surface-2,#f3f7f9);overscroll-behavior:contain}
 .fp-stage>*{margin:0 auto;flex:none}
@@ -268,14 +269,17 @@ body.f141-busy .stage-progress{display:none!important}
 .fp-toast[data-on]{opacity:1;transform:translate(-50%,0)}
 @media (max-width:700px){
 .fp-view{width:100vw;height:100vh;height:100dvh;border:0;border-radius:0}
-.fp-bar{flex-wrap:wrap;padding:8px 10px}
-.fp-view .fp-title{flex:1;min-width:0}
-.fp-end{margin-left:0}.fp-zoom{margin-left:auto}
-.fp-bar{gap:8px}
-.fp-view .fp-title{order:1}.fp-end{order:2;display:contents}
-.fp-end .fp-btn{order:2}.fp-bar>.fp-group:nth-of-type(1){order:3}.fp-zoom{order:4}.fp-end .fp-save{order:5}
-.fp-view .fp-save{padding:0 12px}
+.fp-bar{flex-wrap:wrap;padding:8px 10px;gap:8px}
+.fp-view .fp-title{order:1;flex:1;min-width:0}
+.fp-end{display:contents}.fp-end .fp-btn{order:2}
+.fp-bar::after{content:"";order:3;flex-basis:100%;height:0;margin-top:-8px}
+.fp-bar>.fp-group:not(.fp-end){order:4}
+.fp-view .fp-save{order:5;margin-left:auto;padding:0 12px;gap:6px}
+.fp-what{display:none}
+.fp-level{min-width:42px}
 .fp-stage{padding:10px}
 }
 @media (prefers-reduced-motion:reduce){.fp-tools,.fp-toast{transition:none!important}}
 .f141 .f141-preview .fp-under{display:none!important}
+/* phones: three tiles in a row, so a page can be recognised */
+@media (max-width:600px){.f141 :is(.merge-result-strip,.preview-strip,.finish-preview-strip){--f141-cols:3!important}}
