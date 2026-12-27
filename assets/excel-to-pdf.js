@@ -35,7 +35,7 @@ const loadKit = () => kit ||= (async () => {
 const zone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } })();
 const american = /-US$/i.test(navigator.language || '') && /^(America\/|Pacific\/Honolulu|US\/)/.test(zone);
 const lettersize = american || /-CA$/i.test(navigator.language || '') && /^America\//.test(zone);
-if (american) for (const option of dates.options) option.defaultSelected = option.value === 'month';
+if (american) for (const option of dates.options) option.defaultSelected = option.value === 'm/d/yyyy';
 
 let job = null, loading = false, running = false, turn = 0, wait, url, shown, stopThumbs;
 const radio = name => form.querySelector('[name=' + name + ']:checked').value;
@@ -43,11 +43,10 @@ function setRadio(name, value) {
   for (const input of form.querySelectorAll('[name=' + name + ']')) { input.checked = input.value === value; input.closest('label').classList.toggle('on', input.checked); }
 }
 const chosen = () => [...list.querySelectorAll('input:not(#xl-all):checked')].map(input => +input.value);
-const dayFirst = () => dates.value !== 'month';
 const settings = () => ({ size: radio('xl-size'), turn: radio('xl-turn'), paper: paper.value, margins: margins.value, fallbackPaper: lettersize ? 1 : 9 });
 /** The number Excel uses for this moment, for a date in the header or footer. */
 const now = () => { const d = new Date(); return (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()) - Date.UTC(1899, 11, 30)) / 864e5; };
-const info = total => ({ total, now: now(), file: job.file.name, options: { dayFirst: dayFirst() }, grid: grid.checked });
+const info = total => ({ total, now: now(), file: job.file.name, options: { date: dates.value }, grid: grid.checked });
 
 /* ---------- The preview: the page itself, made exactly as in the final PDF ---------- */
 function refresh() {
@@ -144,7 +143,7 @@ function defaults() {
   grid.checked = false;
 }
 async function measure(say) {
-  job.ready = await job.kit.prepare(job.book, { dayFirst: dayFirst() }, { pause: stageYield, say });
+  job.ready = await job.kit.prepare(job.book, { date: dates.value }, { pause: stageYield, say });
 }
 async function load(file) {
   if (!file || running || loading) return;
@@ -168,7 +167,7 @@ async function load(file) {
     $('xl-hidden').hidden = !hidden || !visible.length; $('xl-hidden').textContent = hidden === 1 ? 'One hidden sheet is left out. Tick it to include it.' : 'Hidden sheets are left out. Tick them to include them.';
     if (!book.sheets.some(sheet => sheet.state === 'hidden')) $('xl-hidden').hidden = true;
     form.querySelector('[name=xl-size][value=excel]').closest('label').hidden = !!book.csv;
-    $('xl-dates').hidden = !!book.csv || !tools.usesShortDates(book);
+    $('xl-dates').hidden = !!book.csv || !tools.usesLocalDates(book);
     grid.closest('label').hidden = !!book.csv;
     paper.options[0].textContent = book.csv ? 'Automatic (' + (lettersize ? 'US Letter' : 'A4') + ')' : 'As in the file'; margins.options[0].textContent = book.csv ? 'Normal' : 'As in the file';
     listSheets(); defaults();

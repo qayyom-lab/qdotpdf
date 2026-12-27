@@ -270,8 +270,8 @@ async function drawChart(pen, c, X, Y, W, H, s) {
   // Legend
   if (c.legend) {
     const f = c.legend.font, cats = round ? live(first.series[0].cats, true) : null, entries = (round ? first.series[0].v.map((_, i) => ({ t: String(cats[i] ?? i + 1), color: first.series[0].points.get(i)?.hex || c.accent(i), kind: 'bar' })) : c.groups.flatMap(g => g.series.map(q => ({ t: q.label, color: q.color, kind: g.kind, x: q })))).filter((_, i) => !c.legend.hide.has(i));
-    const side = c.legend.side, lh = lineHeight(f) + 3, key = 8, wide = e => measure(e.t, f) + key + 14;
-    const mark = (e, kx, ky) => { if (e.kind === 'line' || e.kind === 'xy' && !e.x?.line?.none || e.kind === 'radar') pen.path([['M', kx - 4, ky], ['L', kx + 10, ky]], { stroke: e.color, width: 2 }); else pen.rect(kx, ky - 3, 6, 6, e.color); };
+    const side = c.legend.side, lh = lineHeight(f) + 3, key = f.size * .5 + 2, wide = e => measure(e.t, f) + key + 12;
+    const mark = (e, kx, ky) => { if (e.kind === 'line' || e.kind === 'xy' && !e.x?.line?.none || e.kind === 'radar') pen.path([['M', kx - 4, ky], ['L', kx + 10, ky]], { stroke: e.color, width: 2 }); else pen.rect(kx, ky - f.size * .25, f.size * .5, f.size * .5, e.color); };
     if (side === 'b' || side === 't') { const rows = [[]]; let rw = 0; for (const e of entries) { const ew = wide(e); if (rw + ew > w && rows[rows.length - 1].length) { rows.push([]); rw = 0; } rows[rows.length - 1].push(e); rw += ew; } const size = rows.length * lh + 3; let ly = side === 'b' ? y + h - size + 3 : y; for (const r of rows) { let lx = X + W / 2 - r.reduce((n, e) => n + wide(e), 0) / 2 + 5; for (const e of r) { mark(e, lx, ly + lh * .45); await text(e.t, f, lx + key + 4, ly + lh * .45 + f.size * .34); lx += wide(e); } ly += lh; } h -= size + 4; if (side === 't') y += size + 4; }
     else { const lw = Math.min(w * .45, Math.max(...entries.map(wide)) + 4); let ly = y + Math.max(0, (h - entries.length * lh) / 2); const lx = side === 'l' ? x + 4 : x + w - lw + 6; for (const e of entries) { if (ly + lh > y + h + 4) break; mark(e, lx, ly + lh / 2); let t = e.t; while (measure(t, f) > lw - key - 6 && t.length > 2) t = t.slice(0, -2).trimEnd() + '…'; await text(t, f, lx + key + 4, ly + lh / 2 + f.size * .34); ly += lh; } w -= lw + 4; if (side === 'l') x += lw + 4; }
   }
@@ -355,7 +355,7 @@ async function drawChart(pen, c, X, Y, W, H, s) {
   pen.pop();
 
   async function slices() {
-    const g = first, rings = g.kind === 'ring' ? g.series : g.series.slice(0, 1), l0 = rings[0].labels, outside = l0 && (l0.pos === 'outEnd' || l0.pos === 'bestFit' && rings[0].v.length > 6), r = Math.max(6, Math.min(w, h) / 2 - (outside ? 14 : 3)), mx = x + w / 2, my = y + h / 2, inner = g.kind === 'ring' ? r * g.hole : 0, step = (r - inner) / rings.length, notes = [];
+    const g = first, rings = g.kind === 'ring' ? g.series : g.series.slice(0, 1), l0 = rings[0].labels, outside = l0 && (l0.pos === 'outEnd' || l0.pos === 'bestFit' && rings[0].v.length > 6), r = Math.max(6, Math.min(w, h) / 2 * .92 - (outside ? 12 : 2)), mx = x + w / 2, my = y + h / 2, inner = g.kind === 'ring' ? r * g.hole : 0, step = (r - inner) / rings.length, notes = [];
     rings.forEach((q, k) => {
       const list = q.v.map(v => Math.abs(v || 0)), sum = list.reduce((a, b) => a + b, 0) || 1; let a = (g.start - 90) * Math.PI / 180; const r0 = inner + k * step, r1 = r0 + step, names = live(q.cats, true);
       list.forEach((v, i) => {

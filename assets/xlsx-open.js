@@ -364,7 +364,9 @@ function readRule(node, at, book) {
   rule.look = own ? book.styles.dxf(own) : book.styles.dxfs[numAttr(node, 'dxfId', -1)] || null;
   const marks = parent => kids(parent, 'cfvo').map(n => ({ type: attr(n, 'type'), val: attr(n, 'val') ?? kid(n, 'f')?.textContent ?? null, gte: onAttr(n, 'gte', true) }));
   if (type === 'colorScale') { const n = kid(node, 'colorScale'); rule.marks = marks(n); rule.colors = kids(n, 'color').map(c => book.styles.color(c) || 'FFFFFF'); }
-  if (type === 'dataBar') { const n = kid(node, 'dataBar'); rule.marks = marks(n); rule.color = book.styles.color(kid(n, 'color')) || '638EC6'; rule.value = onAttr(n, 'showValue', true); rule.least = numAttr(n, 'minLength', 10); rule.most = numAttr(n, 'maxLength', 90); }
+  if (type === 'dataBar') { const n = kid(node, 'dataBar'); rule.marks = marks(n); rule.color = book.styles.color(kid(n, 'color')) || '638EC6'; rule.value = onAttr(n, 'showValue', true); rule.least = numAttr(n, 'minLength', 10); rule.most = numAttr(n, 'maxLength', 90);
+    const id = [...node.getElementsByTagName('*')].find(x => x.localName === 'id' && /\{/.test(x.textContent))?.textContent.trim(); // "Solid fill" stands in a second rule at the end of the sheet
+    if (id) rule.solid = [...node.ownerDocument.documentElement.getElementsByTagName('*')].some(x => x.localName === 'cfRule' && attr(x, 'id') === id && [...x.children].some(b => b.localName === 'dataBar' && attr(b, 'gradient') === '0')); }
   if (type === 'iconSet') { const n = kid(node, 'iconSet'); rule.marks = marks(n); rule.set = attr(n, 'iconSet') || '3TrafficLights1'; rule.value = onAttr(n, 'showValue', true); rule.reverse = onAttr(n, 'reverse'); }
   if (type === 'top10') { rule.rank = numAttr(node, 'rank', 10); rule.percent = onAttr(node, 'percent'); rule.bottom = onAttr(node, 'bottom'); }
   if (type === 'aboveAverage') { rule.above = onAttr(node, 'aboveAverage', true); rule.equal = onAttr(node, 'equalAverage'); rule.dev = numAttr(node, 'stdDev', 0); }

@@ -89,6 +89,8 @@ export function measure(text, f, size = f.size) {
   return w * size * v.stretch;
 }
 export const lineHeight = f => { const v = face(f); return (v.main.up + v.main.down) * f.size; };
+/** How much wider a column is on Excel's paper than on its screen: the printer's digit is not rounded to screen pixels. */
+export const printWidth = f => { const v = face(f); let w = 0; for (const d of '0123456789') w = Math.max(w, advance(v.main, d)); return Math.ceil(w * v.stretch * f.size * 600 / 72 - .01) * 72 / 600 / (digitWidth(f) * .75); };
 export const digitWidth = f => { const v = face(f); let w = 0; for (const d of '0123456789') w = Math.max(w, advance(v.main, d)); return Math.max(4, Math.round(w * v.stretch * f.size * 96 / 72)); };
 
 /* ---------- Drawing ---------- */

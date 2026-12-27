@@ -6,7 +6,7 @@ To test: double-click Start-QdotPDF.cmd in this folder, then open Excel to PDF f
 - Sheets: choose which sheets go in. Hidden sheets are listed but start unticked.
 - Page fit: Fit to width (all columns on one page), As in Excel (print area, page breaks, scaling, title rows, headers and footers from the file), or One page.
 - Orientation: Automatic, Portrait or Landscape. Paper: as in the file, A4, A3, A5, US Letter, US Legal, Tabloid. Margins: as in the file or narrow. Grid lines on or off.
-- Short dates: when the file uses the computer's own date style, choose day first or month first.
+- Date style: when the look of the dates depends on the computer, choose 31/12/2026, 31-12-2026, 31-12-26 and more.
 - The preview shows the real PDF page, and says how much the sheet was reduced.
 - Kept: colors, borders, fonts, merged cells, number and date formats, conditional formatting, pictures, common charts, sparklines, shapes, links, headers and footers, Arabic and right-to-left sheets.
 - Text in the PDF can be selected and searched. Several sheets get one bookmark each.
