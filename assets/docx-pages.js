@@ -492,8 +492,9 @@ function lay(book, choice, total, early) {
     }
     let { x, w } = column(), g = tableSize(t, w, env), rows = tableRows(t, g, env); const headN = (() => { let n = 0; while (n < rows.length && rows[n].r.header) n++; return n < rows.length ? n : 0; })();
     if (page.floats.length) { const first = rows[0]?.h || 12; for (let n = 0; n < 20; n++) { const hole = holes(S(), y, first, x + g.x, x + g.x + g.w); if (hole.free.some(([a, b]) => b - a >= g.w - 1)) break; if (hole.down === Infinity) break; y = hole.down; } }
+    const top = rows.slice(0, headN).map(r => r.cells.map(c => copyPieces(c.pieces))); // kept aside, because drawing a row moves its lines to their place
     const headH = rows.slice(0, headN).reduce((n, r) => n + r.h, 0);
-    const again = () => { nextColumn(); ({ x, w } = column()); if (headN) for (let k = 0; k < headN; k++) { page.items.push(...drawTableRow(t, g, rows, k, x + g.x, y, rows[k].h, rows[k].cells.map(c => copyPieces(c.pieces)), k === 0, false)); y += rows[k].h; } fresh = true; };
+    const again = () => { nextColumn(); ({ x, w } = column()); if (headN) for (let k = 0; k < headN; k++) { page.items.push(...drawTableRow(t, g, rows, k, x + g.x, y, rows[k].h, top[k].map(copyPieces), k === 0, false)); y += rows[k].h; } fresh = true; };
     let fresh = atTop;
     for (let k = 0; k < rows.length; k++) {
       const row = rows[k], kept = row.r.cells.some(c => c.blocks[0]?.kind === 'p' && c.blocks[0].p.keepNext && c.blocks.every(b => b.kind === 'p')); let h = row.h, texts = row.cells.map(c => c.pieces), notes = texts.flat().flatMap(q => q.notes || []);

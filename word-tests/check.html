@@ -1,0 +1,28 @@
+<!doctype html><meta charset="utf-8"><title>check</title><style>body{margin:0;font:12px sans-serif}canvas{border:1px solid #888;margin:4px;vertical-align:top}</style><pre id="out">running</pre><div id="pics"></div>
+<script src="/assets/vendor/pdf-lib.min.js"></script><script type="module">
+// Compares our PDF of NAME.docx with Word's own PDF of it (NAME.pdf). ?f=NAME  &pic=1,2 draws those pages side by side (Word left, ours right)
+const q = new URLSearchParams(location.search), name = q.get('f'), out = [], dir = q.get('d') || '/word-tests/';
+try {
+  const v = '?v=stage-1-59', [o, p, pdfjs] = await Promise.all([import('/assets/docx-open.js' + v), import('/assets/docx-pages.js' + v), import('/assets/vendor/pdf.min.mjs')]);
+  pdfjs.GlobalWorkerOptions.workerSrc = '/assets/vendor/pdf.worker.min.mjs';
+  const get = async u => new Uint8Array(await (await fetch(u)).arrayBuffer()), view = d => pdfjs.getDocument({ data: d, isEvalSupported: false, cMapPacked: true, cMapUrl: '/assets/vendor/cmaps/', standardFontDataUrl: '/assets/vendor/standard_fonts/' }).promise;
+  const book = await o.openDocument(await get(dir + name + '.docx')); await p.prepare(book); const made = p.plan(book), file = await p.Book.create(); for (const page of made.pages) await p.paintPage(file, page, { made, book });
+  const ours = await view(await file.doc.save()), word = await view(await get(dir + name + '.pdf'));
+  const lines = async (pdf, n) => {
+    const page = await pdf.getPage(n), h = page.getViewport({ scale: 1 }).height, rows = [];
+    for (const i of (await page.getTextContent()).items) { if (!i.str.trim()) continue; const x = i.transform[4], y = h - i.transform[5]; let r = rows.find(r => Math.abs(r.y - y) < 1.2); if (!r) rows.push(r = { y, x, x2: x, items: [] }); r.items.push([x, i.str]); r.x = Math.min(r.x, x); r.x2 = Math.max(r.x2, x + i.width); }
+    for (const r of rows) { r.t = r.items.sort((a, b) => a[0] - b[0]).map(i => i[1]).join('').replace(/\s+/g, ''); r.key = [...r.t.normalize('NFKC')].sort().join(''); } return rows.sort((a, b) => a.y - b.y);
+  };
+  out.push(name + ': pages Word ' + word.numPages + ', ours ' + ours.numPages + '; mode ' + book.mode + '; notes ' + [...book.notes].join(','));
+  for (let n = 1; n <= Math.max(word.numPages, ours.numPages); n++) {
+    const a = n <= word.numPages ? await lines(word, n) : [], b = n <= ours.numPages ? await lines(ours, n) : [], left = [...b], gone = [], off = [];
+    for (const r of a) { const same = left.filter(s => s.key === r.key).sort((s, t) => Math.abs(s.y - r.y) - Math.abs(t.y - r.y))[0]; if (!same) { gone.push(r); continue; } left.splice(left.indexOf(same), 1); off.push({ r, dy: same.y - r.y, dx: same.x - r.x, dw: same.x2 - r.x2, swapped: same.t !== r.t }); }
+    const far = off.filter(o => Math.abs(o.dy) > .5 || Math.abs(o.dx) > .7 || Math.abs(o.dw) > 1.5 || o.swapped);
+    out.push('page ' + n + ': ' + a.length + ' lines in Word, ' + b.length + ' ours, ' + (off.length - far.length) + ' at the same place');
+    for (const o of far.slice(0, 12)) out.push('  moved dy ' + o.dy.toFixed(1) + ' dx ' + o.dx.toFixed(1) + ' right ' + o.dw.toFixed(1) + (o.swapped ? ' ORDER' : '') + ' | y ' + o.r.y.toFixed(1) + ' | ' + o.r.t.slice(0, 50)); if (far.length > 12) out.push('  ... ' + (far.length - 12) + ' more moved, last dy ' + far.at(-1).dy.toFixed(1));
+    for (const r of gone.slice(0, 8)) out.push('  only Word y ' + r.y.toFixed(1) + ' x ' + r.x.toFixed(1) + '-' + r.x2.toFixed(1) + ' | ' + r.t.slice(0, 90)); for (const r of left.slice(0, 8)) out.push('  only ours y ' + r.y.toFixed(1) + ' x ' + r.x.toFixed(1) + '-' + r.x2.toFixed(1) + ' | ' + r.t.slice(0, 90));
+  }
+  for (const n of (q.get('pic') || '').split(',').filter(Boolean)) for (const pdf of [word, ours]) if (+n <= pdf.numPages) { const page = await pdf.getPage(+n), viewport = page.getViewport({ scale: 1.1 }), c = document.createElement('canvas'); c.width = viewport.width; c.height = viewport.height; document.getElementById('pics').append(c); await page.render({ canvasContext: c.getContext('2d'), viewport }).promise; }
+} catch (error) { out.push('FAILED ' + error.stack); }
+document.getElementById('out').textContent = out.join('\n'); if (q.get('pic')) document.getElementById('out').hidden = true; document.title = 'finished';
+</script>
