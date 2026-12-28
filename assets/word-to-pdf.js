@@ -240,7 +240,8 @@ function notes() {
 /** Links inside the document, such as a table of contents, lead to their page. */
 function innerLinks(doc, nodes, use) {
   const { context } = doc, at = new Map(use.map((n, i) => [n, i])), { PDFName, PDFArray } = PDFLib, { pages } = job.made;
-  for (const node of nodes) for (const { to, box } of node.innerLinks || []) {
+  for (const page of nodes) for (const { to, box } of page.innerLinks || []) {
+    const node = page.node || page;
     const i = at.get(to.page); if (i === undefined) continue;
     let list = node.Annots(); if (!list) { list = PDFArray.withContext(context); node.set(PDFName.of('Annots'), list); }
     list.push(context.register(context.obj({ Type: 'Annot', Subtype: 'Link', Rect: box, Border: [0, 0, 0], F: 4, Dest: [doc.getPages()[i].ref, 'XYZ', null, pages[to.page].paper.h - to.y + 6, null] })));

@@ -54,7 +54,7 @@ const LETTERS = { 0x621: [0, 0], 0x622: [1, 1], 0x623: [3, 1], 0x624: [5, 1], 0x
 const CLOSER = {
   'calibri': [[52, 130, 97, 0, 0, 0, -30, 145, 82, 275, 0, 25, -175], [52, 110, 80, 0, 0, 0, -30, 160, 88, 287, 0, 9, -198]],
   'sakkal majalla': [[68, 113, 0, 297, 0, 0, 0, 0, 94, 230, 178, 157], [68, 113, 0, 310, 0, 0, 0, 0, 101, 240, 175, 184]],
-  'traditional arabic': [[71, 120, 0, 310, 298, 260, 180, 200, 19, 166, 0, 151], [71, 92, 0, 270, 258, 278, 180, 156, 76, 215, 0, 219]],
+  'traditional arabic': [[71, 120, 0, 310, 298, 260, 360, 200, 19, 166, 0, 151], [71, 92, 0, 270, 258, 278, 340, 156, 76, 215, 0, 219]],
   'dubai': [[0, 25, 16, 0, 0, 0, 0, 0, 0, 413, 0, 0], [0, 22, 12, 0, 0, 0, 0, 0, 0, 439, 0, 0]]
 };
 function closer(list, i, joined, rule) {
@@ -84,5 +84,5 @@ export function arabicWidth(text, name, bold, other) {
     const form = l[1] === 0 ? 0 : joined ? on ? 3 : 1 : on ? 2 : 0; let v = at(l[0] + form); if (!v) v = at(l[0] + (form === 0 ? 1 : form === 1 ? 0 : 5 - form)) || .5; sum += v; if (rule) sum -= closer(list, i, joined, rule) / 1000; joined = on;
   }
   if (rule && text.replace(/[^\u0621-\u064a]/g, '') === 'الله') sum -= rule[11] / 1000;
-  return sum;
+  return /^simplified arabic/i.test(name || '') ? sum * .97 : sum; // drawn like Arial, a little narrower
 }

@@ -146,7 +146,7 @@ function lay(book, choice, total, early, known, pages_) {
         let w = a.w; if (a.live) { a.now = liveText(a, env); w = wide(a.now, a.f) * a.r.wide; }
         if (a.k === 'art') w = Math.min(w, Math.max(hi - lo, 1e3)); if (a.k === 'art' && a.art.item.rule && !a.w) w = hi - lo;
         if (a.brk && body) good = { n: placed.length, i, cur, pend: pend && { ...pend } };
-        if (endOf(w) - (squeeze ? gaps / 6 : 0) > Math.max(hi, pend && pend.kind !== 'left' ? pend.at : 0) + EPS) {
+        if (endOf(w) - (squeeze ? gaps * .175 : 0) > Math.max(hi, pend && pend.kind !== 'left' ? pend.at : 0) + EPS) {
           if (good) { placed.length = good.n; i = good.i; cur = good.cur; pend = good.pend; kind = 'wrap'; break; }
           if (a.k === 'w' && [...a.t].length > 1) { // one long word: cut between letters
             const chars = [...a.t]; let n = 0, sum = 0; for (; n < chars.length; n++) { const one = wide(chars[n], a.f) * a.r.wide + a.r.gap; if (endOf(sum + one) > hi + EPS) break; sum += one; }
@@ -614,7 +614,7 @@ async function draw(pen, items, ctx) {
     else if (i.k === 'text') {
       const { r, f } = i, natural = measure(i.t, f) + 0, spaces = i.space ? (i.t.match(/ /g) || []).length : 0, letters = r.gap && !i.rtl ? [...i.t].length : 0, target = i.w - i.space * spaces - letters * r.gap, color = r.color;
       if (r.back) { const v = lineOf(f); pen.rect(i.x, i.y - v.up, i.w, v.up + v.down, r.back); }
-      if (!(i.gapOnly && !i.t.trim() && !r.u && !r.strike && i.rtl) && natural > 0) { const small = i.rtl ? smaller(f) : 1, full = target / natural / small, stretch = i.rtl && !i.gapOnly ? Math.min(1.1, full) : full; /* a word is not drawn much wider than its letters: it stands in the middle of its place */ await pen.text(i.t, f, i.x + (full - stretch) * natural * small / 2, i.y, { color, size: f.size * small, stretch, base: i.level & 1 ? true : undefined, space: i.space, gap: r.gap && !i.rtl ? r.gap : 0, edge: r.edge }); }
+      if (!(i.gapOnly && !i.t.trim() && !r.u && !r.strike && i.rtl) && natural > 0) { const small = i.rtl ? smaller(f) : 1, full = target / natural / small, stretch = i.rtl && !i.gapOnly ? Math.min(1.18, full) : full; /* a word is not drawn much wider than its letters: it stands in the middle of its place */ await pen.text(i.t, f, i.x + (full - stretch) * natural * small / 2, i.y, { color, size: f.size * small, stretch, base: i.level & 1 ? true : undefined, space: i.space, gap: r.gap && !i.rtl ? r.gap : 0, edge: r.edge }); }
       if (r.u && !(r.u === 'words' && !i.t.trim())) under(pen, r.u, i.x, i.y, i.w, r.f, inkOf(r.uColor || color));
       if (r.strike) { const t = Math.max(.4, f.size * .05); if (r.strike === 1) pen.rect(i.x, i.y - f.size * .27, i.w, t, color); else { pen.rect(i.x, i.y - f.size * .31, i.w, t, color); pen.rect(i.x, i.y - f.size * .21, i.w, t, color); } }
       if (r.box) { const v = lineOf(f); for (const e of [[i.x, i.y - v.up, i.x + i.w, i.y - v.up], [i.x, i.y + v.down, i.x + i.w, i.y + v.down], [i.x, i.y - v.up, i.x, i.y + v.down], [i.x + i.w, i.y - v.up, i.x + i.w, i.y + v.down]]) edge(pen, { x: e[0], y: e[1], x2: e[2], y2: e[3], line: r.box }); }
