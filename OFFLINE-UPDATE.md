@@ -3,7 +3,7 @@
 To test: double-click Start-QdotPDF.cmd in this folder, open Word to PDF or Excel to PDF and press "Watch how it works".
 
 - New "Watch how it works" video on both pages. It loads only when it is opened.
-- "Watch on YouTube" is added when the two videos are on YouTube.
+- "Watch on YouTube" is there for Word to PDF. Excel to PDF gets it when its video is on YouTube. The links work for visitors only when the videos are Public.
 
 New files: assets/video/ (a video, a still picture and a small picture for each tool). No new outside library.
 
