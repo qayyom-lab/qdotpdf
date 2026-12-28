@@ -7,7 +7,7 @@ To test: double-click Start-QdotPDF.cmd in this folder, open a tool below and pr
 - A video loads only when it is opened, so the pages stay fast.
 - "Watch on YouTube" is there for PDF to Word, Unlock, Watermark and Compress. The other five get it when their YouTube videos are up. The links work for visitors only when the videos are Public on YouTube.
 - Crop PDF: the "Each page" button no longer sticks out of its card on smaller laptop screens.
-- Header: the theme switch, Share and the round Guides button (phones and tablets) are about 20% smaller, so the logo is the largest item. On phones the area you can tap stays about as large as before.
+- Header: the theme switch, Share and the round Guides button (phones and tablets) are about 20% smaller, so the logo is the largest item. They also stand closer together. On phones the area you can tap stays about as large as before.
 - The "Top" button is now also on the Guides page, all guides, About, Contact, Privacy, Terms and the "page not found" page. It shows after you scroll down a little.
 
 New files: assets/video/ (a video, a still picture and a small picture for each tool). No new outside library.
