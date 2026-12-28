@@ -7,6 +7,7 @@ Word to PDF (new tool):
 - Turns .docx and .docm files into PDF in the browser. Nothing is uploaded.
 - The preview shows the real pages, with small pictures of all pages below it.
 - Settings, in the same order as Excel to PDF: page fit (Fit to width, Fit to page, As in Word); orientation; all pages or chosen pages; paper size and margins; page numbers in six places and four styles, also without a number on the first page; bookmarks from the headings. Without any change the pages stay as in the Word file.
+- Table rows with a fixed height that is too low for their text become taller, so that no text overlaps or is cut off. Word itself keeps the height and cuts the text; the finish page says when this was done.
 - Kept: fonts of the same width, lists, tables, pictures, text boxes, shapes, charts, watermarks, headers, footers, page numbers, footnotes, columns, landscape pages, links, table of contents, Arabic.
 - Not possible yet: old .doc files, files with a password, pictures in the old Windows formats EMF and WMF. Equations are written on one line. The finish page says when something was left out.
 - Homepage: Word to PDF in All tools with "New", 39 tools, search and the drop window know Word files. Sentences saying "Word to PDF is not available yet" are corrected.

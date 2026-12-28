@@ -399,7 +399,7 @@ function lay(book, choice, total, early, known, pages_) {
   const stronger = (a, b) => { a = visible(a); b = visible(b); if (!a || !b) return a || b; return b.width > a.width || b.width === a.width && b.kind !== 'single' && a.kind === 'single' ? b : a; };
   const cellAt = (t, r, i) => t.rows[r]?.cells.find(c => i >= c.at && i < c.at + c.span);
   /** Heights of all rows, with the text of every cell laid out. */
-  const rowCache = new Map();
+  const rowCache = new Map(); book.lowRows = false;
   function tableRows(t, g, env) {
     const saved = rowCache.get(t); if (saved?.g === g) return saved.rows;
     const rows = t.rows.map((r, ri) => {
@@ -410,12 +410,19 @@ function lay(book, choice, total, early, known, pages_) {
         if (turned) { const long = r.height?.h ? r.height.h - pad.top - pad.bottom : Math.min(400, Math.max(...c.blocks.map(b => widths(b).most)) + 2), got = stack(c.blocks, 0, long, 0, env.geo, env, true); return { c, x, w: cw, pad, line, turned, long, got, pieces: [], h: r.height ? 0 : long + pad.top + pad.bottom }; }
         const got = stack(c.blocks, 0, inner, 0, env.geo, env, true); return { c, x, w: cw, pad, line, pieces: got.pieces, text: got.h, tail: got.pieces.length ? Math.max(0, got.h - got.pieces.at(-1).y - got.pieces.at(-1).h) : 0, h: got.bottom + pad.top + pad.bottom };
       });
-      const line = Math.max(0, ...cells.map(c => c.line)), need = Math.max(0, ...cells.filter(c => c.c.merge !== 'restart').map(c => c.h)), told = r.height; let h = need; if (told) h = told.rule === 'exact' ? told.h : Math.max(need, told.h); h += line; const under = ri === t.rows.length - 1 ? Math.max(0, ...r.cells.map(c => visible(edgeOf(t, ri, c, 'bottom'))?.width || 0)) : 0;
-      return { r, cells, h: h + under, line, under, exact: told?.rule === 'exact' };
+      for (const c of cells) c.words = wordsTo(c); // a fixed row height that would cut words off grows with them
+      const line = Math.max(0, ...cells.map(c => c.line)), need = Math.max(0, ...cells.filter(c => c.c.merge !== 'restart').map(c => c.h)), told = r.height; let h = need; if (told) h = told.rule === 'exact' ? Math.max(told.h, ...cells.filter(c => c.c.merge !== 'restart' && c.words.ink > told.h).map(c => c.words.room)) : Math.max(need, told.h); const grown = told?.rule === 'exact' && h > told.h; if (grown) book.lowRows = true; h += line; const under = ri === t.rows.length - 1 ? Math.max(0, ...r.cells.map(c => visible(edgeOf(t, ri, c, 'bottom'))?.width || 0)) : 0;
+      return { r, cells, h: h + under, line, under, exact: told?.rule === 'exact' && !grown };
     });
     // Cells joined downwards: the last row grows when their text needs more.
-    rows.forEach((row, i) => { for (const c of row.cells) if (c.c.merge === 'restart') { let e = i; while (e + 1 < rows.length && rows[e + 1].cells.some(o => o.c.at === c.c.at && o.c.merge === 'continue')) e++; c.until = e; let sum = 0; for (let k = i; k <= e; k++) sum += rows[k].h; if (c.h + row.line > sum + .01 && !rows[e].exact) rows[e].h += c.h + row.line - sum; } });
+    rows.forEach((row, i) => { for (const c of row.cells) if (c.c.merge === 'restart') { let e = i; while (e + 1 < rows.length && rows[e + 1].cells.some(o => o.c.at === c.c.at && o.c.merge === 'continue')) e++; c.until = e; let sum = 0; for (let k = i; k <= e; k++) sum += rows[k].h; const want = !rows[e].exact ? c.h : c.words.ink + row.line > sum ? c.words.room : 0; if (want + row.line > sum + .01) { rows[e].h += want + row.line - sum; if (rows[e].exact) { rows[e].exact = false; book.lowRows = true; } } } });
     rowCache.set(t, { g, rows }); return rows;
+  }
+  // How far down the words of a cell reach: ink = the letters of the last line, room = that line with its cell margins.
+  function wordsTo(cell) {
+    let ink = 0, room = 0;
+    for (const q of cell.pieces) for (const i of q.items) if (i.k === 'text' && i.t.trim()) { ink = Math.max(ink, cell.pad.top + i.y + i.f.size * .2); room = Math.max(room, cell.pad.top + q.y + q.h + cell.pad.bottom); }
+    return { ink, room };
   }
   function drawTableRow(t, g, rows, i, x0, y, h, texts, top, bottom, spanRoom, above = i - 1) {
     const row = rows[i], out = [], last = i === rows.length - 1;

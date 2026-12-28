@@ -246,6 +246,7 @@ function notes() {
   if (found.has('comments')) out.push('Comments are not in the PDF.');
   if (found.has('equation')) out.push('Equations are written on one line; check them.');
   if (found.has('hyphenation')) out.push('Words are not split at the end of a line, so some lines can break differently than in Word.');
+  if (job.book.lowRows) out.push('Some table rows had a fixed height that was too low for their text. They are taller here, so that no text is cut off.');
   if (found.has('lineNumbers')) out.push('Line numbers in the margin are left out.');
   if (found.has('chart3d')) out.push('3D charts are drawn flat.');
   if (found.has('chartDetail')) out.push('Trend lines in charts are left out.');
