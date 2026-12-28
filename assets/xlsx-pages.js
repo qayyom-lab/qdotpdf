@@ -1,9 +1,9 @@
 // Excel to PDF: turns sheets into pages. Column widths, row heights, page breaks and scaling follow Excel's own rules;
 // the pages are drawn with real text, lines and fills.
-import { areas, colName, tinted, hexOf, rgbOf } from './xlsx-open.js?v=stage-1-57c';
-import { FILL, cleanText, formatValue, general, isDateCode, longNumber } from './xlsx-format.js?v=stage-1-57c';
-import { calculator } from './xlsx-formula.js?v=stage-1-57c';
-import { Book, digitWidth, hasRtl, isExactFont, isRtlLine, lineHeight, loadFonts, measure, readable, face, printWidth, printHeight } from './xlsx-pen.js?v=stage-1-57c';
+import { areas, colName, tinted, hexOf, rgbOf } from './xlsx-open.js?v=stage-1-59';
+import { FILL, cleanText, formatValue, general, isDateCode, longNumber } from './xlsx-format.js?v=stage-1-59';
+import { calculator } from './xlsx-formula.js?v=stage-1-59';
+import { Book, digitWidth, hasRtl, isExactFont, isRtlLine, lineHeight, loadFonts, measure, readable, face, printWidth, printHeight } from './xlsx-pen.js?v=stage-1-59';
 
 const PX = .75; // Excel counts in pixels of 1/96 inch
 /** Paper sizes in points, by Excel's number. */
@@ -500,7 +500,7 @@ async function paintBand(pen, s, page, text, top, info, without) {
 }
 export async function paintPage(book, page, info) {
   const { s, scale, paper, m, rows, cols, tr, tc, heads } = page, { sheet } = s, pen = book.page(paper.w, paper.h);
-  if (page.chart) { const { drawArt } = await import('./xlsx-drawing.js?v=stage-1-57c'); await drawArt(pen, page.chart.d, m.left, m.top, paper.w - m.left - m.right, paper.h - m.top - m.bottom, s); }
+  if (page.chart) { const { drawArt } = await import('./xlsx-drawing.js?v=stage-1-59'); await drawArt(pen, page.chart.d, m.left, m.top, paper.w - m.left - m.right, paper.h - m.top - m.bottom, s); }
   // Where every column and row of this page stands, in sheet points.
   const line = (sums, sizes, repeat, [a, b, skip, only], start) => { const out = []; let p = start; if (repeat) for (let i = repeat.from; i <= repeat.to; i++) if (sizes[i] > 0) { out.push({ i, p, n: sizes[i] }); p += sizes[i]; } const head = out.length; if (skip || only) { out.push({ i: a, p: p - skip, n: sizes[a] }); return { out, end: p + (only ?? sizes[a] - skip), head, from: p }; } const from = p; for (let i = a; i <= b; i++) if (sizes[i] > 0) { out.push({ i, p, n: sizes[i] }); p += sizes[i]; } return { out, end: p, head, from }; };
   const X = line(s.x, s.width, tc, cols, heads.w), Y = line(s.y, s.height, tr, rows, heads.h), W = X.end, H = Y.end;
@@ -540,7 +540,7 @@ export async function paintPage(book, page, info) {
       const inside = (c, look, show, g) => paintInside(pen, s, r.i, c, look, show, g);
       for (const c of X.out) {
         const key = at(r.i, c.i); if (s.merged.has(key)) continue;
-        const spark = sparks?.get(key); if (spark) { const { drawSpark } = await import('./xlsx-drawing.js?v=stage-1-57c'); drawSpark(pen, spark, s.calc.list(spark.from, sheet), c.p, r.p, c.n, r.n); }
+        const spark = sparks?.get(key); if (spark) { const { drawSpark } = await import('./xlsx-drawing.js?v=stage-1-59'); drawSpark(pen, spark, s.calc.list(spark.from, sheet), c.p, r.p, c.n, r.n); }
         if (!row?.cells.has(c.i)) continue;
         const look = lookOf(r.i, c.i), show = s.show(r.i, c.i, look); if (!show && !look.bar && !look.icon) continue;
         const g = { x: c.p, y: r.p, w: c.n, h: r.n };
@@ -561,10 +561,17 @@ export async function paintPage(book, page, info) {
     paintBorders(pen, s, X, Y, lookOf, scale);
     // 5. Pictures, shapes and charts
     if (s.art.length) {
-      const { drawArt } = await import('./xlsx-drawing.js?v=stage-1-57c'), sx = s.x[cols[0]] + (cols[2] || 0), sy = s.y[rows[0]] + (rows[2] || 0), bw = W - X.from, bh = H - Y.from;
-      pen.clip(X.from - 1, Y.from - 1, bw + 2, bh + 2);
-      for (const a of s.art) { if (a.x > sx + bw || a.x + a.w < sx || a.y > sy + bh || a.y + a.h < sy) continue; const x = X.from + a.x - sx; await drawArt(pen, a.d, sheet.rtl ? W + heads.w - x - a.w : x, Y.from + a.y - sy, a.w, a.h, s); }
-      pen.pop();
+      const { drawArt } = await import('./xlsx-drawing.js?v=stage-1-59');
+      // The page itself and, as in Excel, the repeated rows and columns with the pictures that stand in them.
+      const across = [{ p: X.from, n: W - X.from, at: s.x[cols[0]] + (cols[2] || 0) }], down = [{ p: Y.from, n: H - Y.from, at: s.y[rows[0]] + (rows[2] || 0) }];
+      if (X.head) across.push({ p: heads.w, n: X.from - heads.w, at: s.x[tc.from] });
+      if (Y.head) down.push({ p: heads.h, n: Y.from - heads.h, at: s.y[tr.from] });
+      for (const v of down) for (const h of across) {
+        const list = s.art.filter(a => a.x <= h.at + h.n && a.x + a.w >= h.at && a.y <= v.at + v.n && a.y + a.h >= v.at); if (!list.length) continue;
+        pen.clip((sheet.rtl ? W + heads.w - h.p - h.n : h.p) - 1, v.p - 1, h.n + 2, v.n + 2);
+        for (const a of list) { const x = h.p + a.x - h.at; await drawArt(pen, a.d, sheet.rtl ? W + heads.w - x - a.w : x, v.p + a.y - v.at, a.w, a.h, s); }
+        pen.pop();
+      }
     }
     for (const l of sheet.links) { const g = l.r2 - l.r1 < 5000 && l.c2 - l.c1 < 500 && spread(l); if (g) { const x = Math.max(0, g.x), y = Math.max(0, g.y); pen.link(l.url, x, y, Math.min(W, g.x + g.w) - x, Math.min(H, g.y + g.h) - y); } }
     if (heads.w) {

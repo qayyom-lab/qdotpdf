@@ -3,7 +3,7 @@
 // Times New Roman, Cambria and Courier New have twins with exactly the same letter widths.
 import { arabicFontName, embedPdfFont, fallbackFontName, FONT_FAMILIES } from './font-catalog.js?v=stage-1-51b';
 import { hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
-import { FILL, gapChar } from './xlsx-format.js?v=stage-1-57c';
+import { FILL, gapChar } from './xlsx-format.js?v=stage-1-59';
 
 const TWIN = { calibri: ['Carlito'], 'calibri light': ['Carlito'], carlito: ['Carlito'], arial: ['Liberation Sans'], helvetica: ['Liberation Sans'], 'arial black': ['Montserrat', 1, true], 'arial narrow': ['Liberation Sans', .82], 'times new roman': ['Tinos'], times: ['Tinos'], cambria: ['Caladea'], 'courier new': ['Cousine'], courier: ['Cousine'],
   verdana: ['DejaVu Sans'], tahoma: ['Noto Sans', .955], 'segoe ui': ['Open Sans', .945], 'segoe ui light': ['Open Sans', .92], 'segoe ui semibold': ['Open Sans', .96, true], aptos: ['Open Sans', .97], 'aptos narrow': ['Carlito'], 'aptos display': ['Open Sans', .95], consolas: ['Cousine', .916], 'lucida console': ['Cousine'], 'trebuchet ms': ['Fira Sans', .96], 'century gothic': ['Poppins', .93],
@@ -156,11 +156,12 @@ export class Pen {
     if (turn) this.pop(); this.pop();
   }
   /** One stretch of text with one look; x, y = left end on the baseline. Returns its width. rtl: the direction of the line. */
-  async text(text, f, x, y, { size = f.size, color = '000000', stretch = 1, rtl, base } = {}) {
+  async text(text, f, x, y, { size = f.size, color = '000000', stretch = 1, rtl, base, space = 0, gap: letter = 0, edge = null } = {}) {
     if (!text) return 0;
     const v = face(f), wide = v.stretch * stretch, out = this.out;
     this.color(color);
     const start = (key) => { this.used.Font.set(this.book.names.get(key), this.book.fonts.get(key)); return '/' + this.book.names.get(key) + ' ' + n2(size) + ' Tf'; };
+    if (edge) { this.color(edge.color, true); out.push(n2(edge.width) + ' w 2 Tr'); }
     const open = 'BT ' + n2(wide * 100) + ' Tz 1 0 0 -1 ' + n2(x) + ' ' + n2(y) + ' Tm ';
     if (hasRtl(text)) {
       const line = await layoutLine([{ t: text, name: v.main.key }], async key => (await loadFont(key)).font, missing, base);
@@ -182,7 +183,7 @@ export class Pen {
         } else made += '<' + this.hex(piece.t, key, font) + '> Tj ';
         at += piece.width;
       }
-      out.push(made + 'ET');
+      out.push(made + (edge ? '0 Tr ' : '') + 'ET');
       return at * size * wide;
     }
     // Ordinary text: signs that the font lacks come from the wide fallback font.
@@ -195,10 +196,12 @@ export class Pen {
       if (a < 0) { if (/[\p{M}\u200b-\u200f\ufe0e\ufe0f\u2028-\u202e]/u.test(char)) continue; missing.add(char); one = v.main; shown = '?'; a = advance(one, '?'); }
       if (one.key !== key) { await flush(); key = one.key; }
       if (gap) { list += (run ? '<' + this.hex(run, key, await this.book.font(key)) + '>' : '') + n2(-a * 1000) + ' '; run = ''; } else run += shown;
+      const more = (char === ' ' ? space : 0) + letter; // wider gaps between words or letters, in points
+      if (more) { list += '<' + this.hex(run, key, await this.book.font(key)) + '>' + n2(-more / size / wide * 1000) + ' '; run = ''; a += more / size / wide; }
       at += a;
     }
     await flush();
-    out.push(made + 'ET');
+    out.push(made + (edge ? '0 Tr ' : '') + 'ET');
     return at * size * wide;
   }
   hex(text, key, font) {

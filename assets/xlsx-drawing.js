@@ -1,7 +1,7 @@
 // Excel to PDF: pictures, shapes, text boxes and charts that stand on a sheet.
-import { attr, kid, kids, numAttr, onAttr, relAttr, relations, tinted, val, toHsl, fromHsl, rgbOf, hexOf } from './xlsx-open.js?v=stage-1-57c';
-import { cleanText, formatValue, general } from './xlsx-format.js?v=stage-1-57c';
-import { hasRtl, isRtlLine, lineHeight, loadFonts, measure, face, readable } from './xlsx-pen.js?v=stage-1-57c';
+import { attr, kid, kids, numAttr, onAttr, relAttr, relations, tinted, val, toHsl, fromHsl, rgbOf, hexOf } from './xlsx-open.js?v=stage-1-59';
+import { cleanText, formatValue, general } from './xlsx-format.js?v=stage-1-59';
+import { hasRtl, isRtlLine, lineHeight, loadFonts, measure, face, readable } from './xlsx-pen.js?v=stage-1-59';
 
 const EMU = 12700;
 const box = (x, y, w, h) => [['M', x, y], ['L', x + w, y], ['L', x + w, y + h], ['L', x, y + h], ['Z']];
@@ -65,12 +65,12 @@ async function pictureOf(zip, target, sheet) {
     const blob = await new Promise(done => canvas.toBlob(done, 'image/png')); return { kind: 'png', bytes: new Uint8Array(await blob.arrayBuffer()) };
   } catch { sheet.notes.add('picture'); return null; }
 }
-export async function readDrawing(zip, part, book, sheet) {
-  const root = await zip.xml(part), rels = await relations(zip, part), out = [], images = new Map(), { theme } = book;
+/** Reads single drawings of one part of a file. Also used by Word to PDF, whose text boxes hold whole paragraphs: `words` reads those. */
+export function artReader(zip, rels, book, sheet) {
+  const images = new Map(), { theme } = book;
   const image = id => { const target = rels.get(id)?.target; if (!images.has(target)) images.set(target, pictureOf(zip, target, sheet)); return images.get(target); };
   const fonts = new Set(), font = f => { for (const o of fonts) if (o.name === f.name && o.size === f.size && !!o.bold === !!f.bold && !!o.italic === !!f.italic && o.color === f.color && o.underline === f.underline) return o; fonts.add(f); return f; };
-  const spot = n => ({ c: numAttr(kid(n, 'col'), 'x', +kid(n, 'col')?.textContent || 0) + 1, dx: (+kid(n, 'colOff')?.textContent || 0) / EMU, r: (+kid(n, 'row')?.textContent || 0) + 1, dy: (+kid(n, 'rowOff')?.textContent || 0) / EMU });
-  async function item(n) {
+  async function item(n, words) {
     if (attr(kid(n, 'nvSpPr/cNvPr') || kid(n, 'nvPicPr/cNvPr') || kid(n, 'nvGraphicFramePr/cNvPr') || kid(n, 'nvGrpSpPr/cNvPr') || kid(n, 'nvCxnSpPr/cNvPr'), 'hidden') === '1') return null;
     const pr = kid(n, 'spPr') || kid(n, 'grpSpPr'), xfrm = kid(pr, 'xfrm') || kid(n, 'xfrm'), turn = numAttr(xfrm, 'rot', 0) / 60000, base = { turn, flipX: onAttr(xfrm, 'flipH'), flipY: onAttr(xfrm, 'flipV') };
     const o = kid(xfrm, 'off'), e = kid(xfrm, 'ext'), rect = o && e ? { x: numAttr(o, 'x', 0) / EMU, y: numAttr(o, 'y', 0) / EMU, w: numAttr(e, 'cx', 0) / EMU, h: numAttr(e, 'cy', 0) / EMU } : null;
@@ -79,7 +79,7 @@ export async function readDrawing(zip, part, book, sheet) {
       const s = kid(n, 'blipFill/srcRect'), side = k => numAttr(s, k, 0) / 1e5, fade = numAttr(kid(blip, 'alphaModFix'), 'amt', 1e5) / 1e5;
       return { ...base, rect, type: 'image', image: pic, crop: s ? { l: side('l'), t: side('t'), r: side('r'), b: side('b') } : null, fade, line: lineOf(kid(pr, 'ln'), theme), round: attr(kid(pr, 'prstGeom'), 'prst') };
     }
-    if (n.localName === 'sp' || n.localName === 'cxnSp') {
+    if (n.localName === 'sp' || n.localName === 'cxnSp' || n.localName === 'wsp') {
       const st = kid(n, 'style'), ref = name => { const r = kid(st, name), i = numAttr(r, 'idx', 0); return r && (i || name === 'fontRef') ? { color: colorOf(r, theme)?.hex, i } : null; };
       const lr = ref('lnRef'), fr = ref('fillRef'), tr = ref('fontRef'); let fill = fillOf(pr, theme), line = lineOf(kid(pr, 'ln'), theme, lr?.color, theme.lines?.[(lr?.i || 1) - 1] || .75);
       if (!fill && fr?.color) fill = { hex: fr.color, alpha: 1 };
@@ -87,20 +87,31 @@ export async function readDrawing(zip, part, book, sheet) {
       if (!line && lr) line = { hex: lr.color, alpha: 1, width: theme.lines?.[lr.i - 1] || .75 }; else if (line && !line.said && lr) { line.hex = lr.color; line.alpha = 1; }
       const geom = kid(pr, 'prstGeom'), adj = Object.fromEntries(kids(kid(geom, 'avLst'), 'gd').map(g => [attr(g, 'name'), +(attr(g, 'fmla') || '').replace('val ', '')]));
       const custom = kids(kid(pr, 'custGeom/pathLst'), 'path').map(p => ({ w: numAttr(p, 'w', 0), h: numAttr(p, 'h', 0), none: attr(p, 'fill') === 'none', list: kids(p).map(c => ({ op: c.localName, p: c.localName === 'arcTo' ? ['wR', 'hR', 'stAng', 'swAng'].map(k => numAttr(c, k, 0)) : kids(c, 'pt').flatMap(q => [numAttr(q, 'x', 0), numAttr(q, 'y', 0)]) })) }));
-      return { ...base, rect, type: 'shape', geom: attr(geom, 'prst') || 'rect', adj, custom, fill, line, picture: pic || null, text: bodyText(kid(n, 'txBody'), theme, tr?.color, font) };
+      return { ...base, rect, type: 'shape', geom: attr(geom, 'prst') || 'rect', adj, custom, fill, line, picture: pic || null, text: bodyText(kid(n, 'txBody'), theme, tr?.color, font), ...(words && kid(n, 'txbx/txbxContent') ? await boxed(n, words, tr?.color) : {}) };
     }
     if (n.localName === 'graphicFrame') {
       const data = kid(n, 'graphic/graphicData'), c = kids(data, 'chart')[0], rel = c && rels.get(relAttr(c, 'id'));
       if (rel?.type === 'chart') { const chart = await readChart(zip, rel.target, book, sheet, font); return chart && { ...base, rect, type: 'chart', chart }; }
       sheet.notes.add('chart'); return { ...base, rect, type: 'empty' };
     }
-    if (n.localName === 'grpSp') {
+    if (n.localName === 'grpSp' || n.localName === 'wgp' || n.localName === 'wpc') {
       const co = kid(xfrm, 'chOff'), ce = kid(xfrm, 'chExt'), inner = { x: numAttr(co, 'x', 0) / EMU, y: numAttr(co, 'y', 0) / EMU, w: numAttr(ce, 'cx', 0) / EMU, h: numAttr(ce, 'cy', 0) / EMU }, parts = [];
-      for (const child of kids(n)) if (['sp', 'pic', 'cxnSp', 'grpSp', 'graphicFrame'].includes(child.localName)) { const it = await item(child); if (it?.rect) parts.push(it); }
+      for (const child of kids(n)) if (['sp', 'pic', 'cxnSp', 'grpSp', 'graphicFrame', 'wsp'].includes(child.localName)) { const it = await item(child, words); if (it?.rect) parts.push(it); }
       return { ...base, rect, type: 'group', inner, parts };
     }
     return null;
   }
+  /** A text box of a Word file: its paragraphs, and where they stand in the shape. */
+  async function boxed(n, words, tone) {
+    const pr = kid(n, 'bodyPr'), inset = (k, d) => numAttr(pr, k, d) / EMU;
+    return { box: { blocks: await words(kid(n, 'txbx/txbxContent'), tone), anchor: attr(pr, 'anchor') || 't', l: inset('lIns', 91440), r: inset('rIns', 91440), t: inset('tIns', 45720), b: inset('bIns', 45720), turn: attr(pr, 'vert'), grow: !!kid(pr, 'spAutoFit'), wrap: attr(pr, 'wrap') !== 'none' } };
+  }
+  const chart = async id => { const rel = rels.get(id); if (!rel || rel.type !== 'chart') { sheet.notes.add('chart'); return null; } const c = await readChart(zip, rel.target, book, sheet, font); return c && { type: 'chart', chart: c }; };
+  return { item, image, chart, fonts: () => [...fonts] };
+}
+export async function readDrawing(zip, part, book, sheet) {
+  const root = await zip.xml(part), rels = await relations(zip, part), out = [], { item, fonts } = artReader(zip, rels, book, sheet);
+  const spot = n => ({ c: numAttr(kid(n, 'col'), 'x', +kid(n, 'col')?.textContent || 0) + 1, dx: (+kid(n, 'colOff')?.textContent || 0) / EMU, r: (+kid(n, 'row')?.textContent || 0) + 1, dy: (+kid(n, 'rowOff')?.textContent || 0) / EMU });
   for (const a of kids(root)) {
     const body = kids(a).find(n => ['sp', 'pic', 'cxnSp', 'grpSp', 'graphicFrame'].includes(n.localName));
     if (!body) { if (/Anchor$/.test(a.localName) && kids(a).some(n => n.localName === 'contentPart')) sheet.notes.add('drawing'); continue; }
@@ -112,7 +123,7 @@ export async function readDrawing(zip, part, book, sheet) {
     it.w = ext ? numAttr(ext, 'cx', 0) / EMU : it.rect?.w || 0; it.h = ext ? numAttr(ext, 'cy', 0) / EMU : it.rect?.h || 0;
     out.push(it);
   }
-  if (out[0]) out[0].fonts = [...fonts];
+  if (out[0]) out[0].fonts = fonts();
   return out;
 }
 /** Paragraphs of a text box: { list: [{ align, runs }], anchor, inset } */
@@ -173,6 +184,24 @@ function outline(d, x, y, w, h) {
   }
   return box(x, y, w, h);
 }
+/** Where a shape keeps its words, as parts of its width and height from the left, top, right and bottom. */
+function inside(d, w, h) {
+  const s = Math.min(w, h), a = (name, other) => (d.adj[name] ?? other) / 1e5, both = (x, y = x) => [x, y, x, y]; if (d.custom.length || !(s > 0)) return both(0);
+  switch (d.geom) {
+    case 'roundRect': case 'flowChartAlternateProcess': { const k = Math.min(.5, a('adj', 16667)) * s * .29289; return both(k / w, k / h); }
+    case 'ellipse': case 'flowChartConnector': return both(.14645);
+    case 'diamond': case 'flowChartDecision': return both(.25);
+    case 'triangle': { const k = a('adj', 5e4); return [k / 2, .5, 1 - (k / 2 + .5), 0]; }
+    case 'flowChartExtract': return [.25, .5, .25, 0]; case 'rtTriangle': return [1 / 12, 7 / 12, 5 / 12, 1 / 12];
+    case 'hexagon': { const k = a('adj', 25000), q = -.25 * w / s, wide = k + q > 0, q6 = (k + (wide ? q : 0)) / q; return both(((wide ? 4 : 2) - q6 * (wide ? 3 : 2)) / 24); }
+    case 'octagon': { const k = a('adj', 29289) * s / 2; return both(k / w, k / h); }
+    case 'plus': return both(0, a('adj', 25000) * s / h);
+    case 'rightArrow': case 'leftArrow': { const t = (1 - a('adj1', 5e4)) / 2, tip = a('adj2', 5e4) * s / w * 2 * t; return d.geom === 'rightArrow' ? [0, t, tip, t] : [tip, t, 0, t]; }
+    case 'downArrow': case 'upArrow': { const t = (1 - a('adj1', 5e4)) / 2, tip = a('adj2', 5e4) * s / h * 2 * t; return d.geom === 'downArrow' ? [t, 0, t, tip] : [t, tip, t, 0]; }
+    case 'homePlate': return [0, 0, a('adj', 5e4) * s / w / 2, 0]; case 'chevron': return both(a('adj', 5e4) * s / w, 0);
+  }
+  return both(0);
+}
 const isOpen = d => /^(line|straightConnector1|bentConnector\d|curvedConnector\d)$/.test(d.geom) && !d.custom.length;
 export async function drawArt(pen, d, x, y, w, h, s) {
   if (d.type === 'chart') { await drawChart(pen, d.chart, x, y, w, h, s); return; }
@@ -196,7 +225,7 @@ export async function drawArt(pen, d, x, y, w, h, s) {
       if (pts.length > 1 && (none || isOpen(d))) { if (d.line.tail && d.line.tail !== 'none') tip(pts[pts.length - 2], pts[pts.length - 1]); if (d.line.head && d.line.head !== 'none') tip(pts[1], pts[0]); }
     }
   }
-  if (d.text) await paintText(pen, d.text, x, y, w, h);
+  if (d.box) { const [l, t, r, b] = inside(d, w, h); await s.paintBox(pen, d.box, x + l * w, y + t * h, w * (1 - l - r), h * (1 - t - b)); } else if (d.text) await paintText(pen, d.text, x, y, w, h);
   while (popped-- > 0) pen.pop();
 }
 export function drawSpark(pen, k, values, x, y, w, h) {

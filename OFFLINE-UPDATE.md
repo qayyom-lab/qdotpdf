@@ -1,3 +1,42 @@
+# QdotPDF Stage 1.58 (28 Dec 2026): Word to PDF, Convert menu, how-to videos and smaller header buttons
+
+To test: double-click Start-QdotPDF.cmd in this folder. Open "Word to PDF" from the Convert menu, or drop a Word file on the homepage.
+
+Word to PDF (new tool):
+
+- Turns .docx and .docm files into PDF in the browser. Nothing is uploaded.
+- The preview shows the real pages, with small pictures of all pages below it.
+- Settings, in the same order as Excel to PDF: page fit (Fit to width, Fit to page, As in Word); orientation; all pages or chosen pages; paper size and margins; page numbers in six places and four styles, also without a number on the first page; bookmarks from the headings. Without any change the pages stay as in the Word file.
+- Table rows with a fixed height that is too low for their text become taller, so that no text overlaps or is cut off. Word itself keeps the height and cuts the text; the finish page says when this was done.
+- Kept: fonts of the same width, lists, tables, pictures, text boxes, shapes, charts, watermarks, headers, footers, page numbers, footnotes, columns, landscape pages, links, table of contents, Arabic.
+- Not possible yet: old .doc files, files with a password, pictures in the old Windows formats EMF and WMF. Equations are written on one line. The finish page says when something was left out.
+- Homepage: Word to PDF in All tools with "New", 39 tools, search and the drop window know Word files. Sentences saying "Word to PDF is not available yet" are corrected.
+- Excel to PDF: same results as before.
+
+Convert menu:
+
+- New "Convert" menu on every page: PDF to Word, Excel, JPG, PNG and Text, and Word, Excel, JPG, images and text to PDF. "See all conversion tools" goes to the Convert list on the homepage.
+- PDF to Word and PDF to Excel moved from the header into this menu. Edit, Merge, Split and Compress stay one click away.
+- On a conversion page, "Convert" is underlined and the tool you are on is marked in the menu.
+- It closes when you click elsewhere, choose a tool or press Escape. It also works with the keyboard.
+- Phones and tablets: a new "All tools" button beside Guides, in place of the menu. The smallest phones have no room for it.
+
+New files: word-to-pdf.html, assets/word-to-pdf.js, assets/docx-open.js, assets/docx-pages.js, assets/docx-vml.js, assets/docx-widths.js, assets/convert-menu-icons.svg. No new outside library.
+
+How-to videos, header buttons and small changes (test: open a tool below and press "Watch how it works"):
+
+- New "Watch how it works" video on eight pages: PDF to Word, PDF to Excel, Protect PDF, Unlock PDF, Watermark, Page numbers, Organize PDF and Crop PDF.
+- Compress PDF has a new video that shows its present page.
+- A video loads only when it is opened, so the pages stay fast.
+- "Watch on YouTube" is there for all nine. The links work for visitors only when the videos are Public on YouTube.
+- Crop PDF: the "Each page" button no longer sticks out of its card on smaller laptop screens.
+- Header: the theme switch, Share and the round Guides button (phones and tablets) are about 20% smaller, so the logo is the largest item. They also stand closer together. On phones the area you can tap stays about as large as before.
+- Excel to PDF: pictures, logos and shapes in the repeated header rows (or columns) now stand on every page, as in Excel. Before, only the text and colors were repeated.
+- Edit PDF and Sign PDF, Signature: "Upload" now opens the file window directly, and the second button "Upload signature picture" is gone. "Change picture" stands beside "Remove picture".
+- The "Top" button is now also on the Guides page, all guides, About, Contact, Privacy, Terms and the "page not found" page. It shows after you scroll down a little.
+
+New files: assets/video/ (a video, a still picture and a small picture for each tool). No new outside library.
+
 # QdotPDF Stage 1.57 (27 Dec 2026): Excel to PDF
 
 To test: double-click Start-QdotPDF.cmd in this folder, then open Excel to PDF from All tools, or drop an Excel file on the homepage.
