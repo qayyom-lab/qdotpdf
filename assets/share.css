@@ -72,4 +72,6 @@ body[data-edit-refined].has-files .qs-pill-wrap{display:none!important}
 .qs-pill::after,.qs-guides::after{content:"";position:absolute;inset:-7px -4px}
 @media (max-width:420px){.qs-pill::after,.qs-guides::after{inset:-9px -5px}}
 body[data-edit-refined].has-files .qs-guides{display:none!important}
+/* Stage 1.59: All tools button; the smallest phones have no room for it. */
+@media (max-width:359px){.qs-tools{display:none}}
 @media print{.qs-guides{display:none!important}}

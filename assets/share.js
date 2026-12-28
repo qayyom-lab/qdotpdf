@@ -186,7 +186,7 @@
     if (existing) {
       // The theme switch is added after page load; keep the pill on its right.
       const later = document.querySelector('header .theme-switch');
-      if (later && existing.previousElementSibling !== later) { existing.classList.remove('qs-pill-solo'); later.after(existing); const g = document.querySelector('.qs-guides'); if (g) existing.after(g); }
+      if (later && existing.previousElementSibling !== later) { existing.classList.remove('qs-pill-solo'); later.after(existing); existing.after(...document.querySelectorAll('.qs-guides')); }
       return;
     }
     // Stage 1.44: Edit PDF shows the pill on its start screen only (CSS hides it once a file is open).
@@ -228,13 +228,26 @@
     // Stage 1.44: round Guides button next to Share on phones and tablets (the header menu is hidden there).
     if (document.querySelector('.qd-nav-guides')) {
       const g = el('a', { class: 'qs-guides', href: '/guides.html', title: 'Guides', 'aria-label': 'Guides' }, '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z"/><path d="M12 6.5v13"/></svg>');
-      wrap.after(g);
+      // Stage 1.59: "All tools" button before it, for the same screens.
+      const t = el('a', { class: 'qs-guides qs-tools', href: '/#tools', title: 'All tools', 'aria-label': 'All tools' }, '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>');
+      wrap.after(t, g);
     }
+  };
+
+  /* Stage 1.59: Convert menu in the header: close on Escape, a click elsewhere, a chosen link, or when the focus leaves it. */
+  const addConvertMenu = () => {
+    const menu = document.querySelector('.qd-cv');
+    if (!menu) return;
+    const close = () => { menu.open = false; };
+    document.addEventListener('click', e => { if (!menu.contains(e.target) || e.target.closest('.qd-cv a')) close(); }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && menu.open) { close(); menu.querySelector('summary').focus(); } });
+    menu.addEventListener('focusout', e => { if (e.relatedTarget && !menu.contains(e.relatedTarget)) close(); });
   };
 
   const start = () => {
     fixExtLinks();
     addHeaderPill();
+    addConvertMenu();
     addFooter();
     addGuide();
     scanResults();
