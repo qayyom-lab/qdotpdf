@@ -45,19 +45,25 @@ function linesOf(runs, room, wrap) {
 
 /** The rows of each printed page: as in the PDF, and never more pages than the PDF has. */
 function printedPages(sheet, Y, room) {
-  const last = sheet.heights.length - 1;
+  const last = sheet.heights.length - 1, again = repeats(sheet) ? sheet.heights[sheet.head] : 0;
   if (!(sheet.pages > 1)) return [[0, last]];
   if (sheet.breaks?.length) return [0, ...sheet.breaks].map((from, k) => [from, (sheet.breaks[k] ?? last + 1) - 1]).filter(([a, b]) => b >= a);
-  for (;; room *= 1.02) {
+  for (room *= 1.02;; room *= 1.02) { // Excel prints rows 1 to 2% lower than the file says
     const pages = [];
     let from = 0;
-    for (let r = 0; r <= last; r++) if (r > from && Y[r + 1] - Y[from] > room) { pages.push([from, r - 1]); from = r; }
+    for (let r = 0; r <= last; r++) if (r > from && Y[r + 1] - Y[from] + (from > sheet.head ? again : 0) > room) { pages.push([from, r - 1]); from = r; }
     pages.push([from, last]);
     if (pages.length <= sheet.pages) return pages;
   }
 }
-/** The rows a to b of a sheet as a sheet of their own. */
+/** The heading row of a long list is printed again on every page. */
+export const repeats = sheet => sheet.head >= 0 && sheet.rows.length > 30;
+/** The rows a to b of a sheet as a sheet of their own, with the heading row of the list on top. */
 function rowsOf(sheet, a, b) {
+  if (repeats(sheet) && a > sheet.head) {
+    const part = rowsOf({ ...sheet, head: -1 }, a, b), head = rowsOf({ ...sheet, head: -1 }, sheet.head, sheet.head);
+    return { ...part, rows: [...head.rows, ...part.rows], heights: [...head.heights, ...part.heights], merges: [...head.merges, ...part.merges.map(m => [m[0] + 1, m[1], m[2] + 1, m[3]])], pictures: [...head.pictures, ...part.pictures.map(p => ({ ...p, row: p.row + 1 }))] };
+  }
   return { ...sheet, rows: sheet.rows.slice(a, b + 1), heights: sheet.heights.slice(a, b + 1), pages: 1, breaks: [], head: -1,
     merges: sheet.merges.filter(m => m[2] >= a && m[0] <= b).map(m => [Math.max(m[0], a) - a, m[1], Math.min(m[2], b) - a, m[3]]).filter(m => m[2] > m[0] || m[3] > m[1]),
     pictures: sheet.pictures.filter(p => p.row >= a && p.row <= b).map(p => ({ ...p, row: p.row - a })) };
@@ -72,10 +78,11 @@ export function sheetViews(sheets) {
     const wide = X.at(-1), k = wide / Math.max(60, paper.width - paper.left - paper.right), left = paper.left * k, top = paper.top * k, width = wide + (paper.left + paper.right) * k;
     const total = Y.at(-1), height = sheet.pages > 1 ? paper.height * k : Math.max(paper.height * k, total + top), room = height - top - Math.min(36, paper.bottom) * k;
     const pages = printedPages(sheet, Y, room);
-    const joined = new Map(sheet.merges.map(m => [m[0] + ':' + m[1], m]));
     pages.forEach(([a, b], page) => views.push({ width, height: Math.max(height, Y[b + 1] - Y[a] + top), part: () => rowsOf(sheet, a, b), name: pages.length === 1 ? sheet.name : (sheets.length > 1 ? sheet.name + ' · ' : 'Page ') + (page + 1), draw: () => {
-      const back = [], lines = [], words = [], ox = left, oy = top - Y[a];
-      for (let r = a; r <= b; r++) sheet.rows[r].forEach((cell, c) => {
+      const own = rowsOf(sheet, a, b), { heights } = own, Y = [0], joined = new Map(own.merges.map(m => [m[0] + ':' + m[1], m]));
+      heights.forEach(h => Y.push(Y.at(-1) + h));
+      const back = [], lines = [], words = [], ox = left, oy = top;
+      own.rows.forEach((row, r) => row.forEach((cell, c) => {
         if (!cell) return;
         const x = ox + X[c], y = oy + Y[r], w = widths[c], h = heights[r];
         if (cell.fill) back.push('<rect x="' + n(x) + '" y="' + n(y) + '" width="' + n(w + 0.3) + '" height="' + n(h + 0.3) + '" fill="#' + cell.fill + '"/>');
@@ -95,8 +102,8 @@ export function sheetViews(sheets) {
           const end = cell.align === 'right', mid = cell.align === 'center';
           words.push('<text xml:space="preserve" x="' + n(mid ? (x + x1) / 2 : end ? x1 - pad : x + pad) + '" y="' + n(start + i * pitch + size * 0.93) + '" text-anchor="' + (mid ? 'middle' : end !== !!cell.rtl ? 'end' : 'start') + '"' + (cell.rtl ? ' direction="rtl"' : '') + '>' + spans(line) + '</text>');
         });
-      });
-      const pictures = sheet.pictures.filter(p => p.row >= a && p.row <= b).map(p => pictureTag(p.image, ox + X[p.col] + p.dx, oy + Y[p.row] + p.dy, p.w, p.h));
+      }));
+      const pictures = own.pictures.map(p => pictureTag(p.image, ox + X[p.col] + p.dx, oy + Y[p.row] + p.dy, p.w, p.h));
       return back.join('') + lines.join('') + words.join('') + pictures.join('');
     } }));
   }
