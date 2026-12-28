@@ -1,3 +1,12 @@
+# QdotPDF Stage 1.59 test copy: videos for Word to PDF and Excel to PDF
+
+To test: double-click Start-QdotPDF.cmd in this folder, open Word to PDF or Excel to PDF and press "Watch how it works".
+
+- New "Watch how it works" video on both pages. It loads only when it is opened.
+- "Watch on YouTube" is added when the two videos are on YouTube.
+
+New files: assets/video/ (a video, a still picture and a small picture for each tool). No new outside library.
+
 # QdotPDF Stage 1.58 (28 Dec 2026): Word to PDF, Convert menu, how-to videos and smaller header buttons
 
 To test: double-click Start-QdotPDF.cmd in this folder. Open "Word to PDF" from the Convert menu, or drop a Word file on the homepage.
