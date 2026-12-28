@@ -160,7 +160,7 @@ export function createMediaPanel({ place, hint, colorInput, dockImage, signOnPag
     return control;
   };
   // A chosen picture is shown on a chequered background so the person can see what "transparent" means.
-  const pictureBox = (extra) => {
+  const pictureBox = ({ onchange, onremove } = {}) => {
     let file = null, blob = null, url = '';
     const img = h('img', { alt: 'Preview of the chosen picture' });
     const frame = h('span', { class: 'media-checker' }, img);
@@ -168,7 +168,8 @@ export function createMediaPanel({ place, hint, colorInput, dockImage, signOnPag
     const switchBox = h('input', { type: 'checkbox', checked: true });
     const label = h('label', { class: 'media-check' }, switchBox, ' Remove white background');
     const drop = h('button', { type: 'button', class: 'link' }, 'Remove picture');
-    const box = h('div', { class: 'media-picture', hidden: true }, frame, h('div', { class: 'media-col' }, tag, label, ...(extra || []), drop));
+    const box = h('div', { class: 'media-picture', hidden: true }, frame, h('div', { class: 'media-col' }, tag, label,
+      h('div', { class: 'media-links' }, onchange ? h('button', { type: 'button', class: 'link', onclick: onchange }, 'Change picture') : null, drop)));
     const refresh = async () => {
       if (!file) { box.hidden = true; blob = null; return; }
       blob = (await prepare(file, { transparent: switchBox.checked, crop: true })).blob;
@@ -179,10 +180,24 @@ export function createMediaPanel({ place, hint, colorInput, dockImage, signOnPag
       box.hidden = false;
     };
     switchBox.onchange = () => run(refresh);
-    drop.onclick = () => { file = null; refresh(); };
-    return { box, set: async next => { file = next; await refresh(); }, blob: () => blob };
+    drop.onclick = () => { file = null; refresh(); onremove?.(); };
+    const set = async next => {
+      const before = file;
+      file = next;
+      // An unreadable file must not take the place of the picture that is already there.
+      try { await refresh(); } catch (error) { file = before; throw error; }
+    };
+    return { box, set, blob: () => blob };
   };
-  const signPicture = pictureBox();
+  // Stage 1.58: the Upload tab itself opens the file window. The tab changes only once a picture is chosen,
+  // so closing the window without a choice leaves everything as it was.
+  const signInput = h('input', { type: 'file', accept: 'image/*', class: 'visually-hidden', tabindex: '-1', 'aria-hidden': 'true' });
+  signInput.onchange = () => {
+    const file = signInput.files[0];
+    signInput.value = '';
+    if (file) run(async () => { await signPicture.set(file); showTab('upload'); hint('Signature picture ready. Press Insert to place it.'); });
+  };
+  const signPicture = pictureBox({ onchange: () => signInput.click(), onremove: () => showTab('draw') });
   const stampPicture = pictureBox();
 
   // Image
@@ -218,7 +233,6 @@ export function createMediaPanel({ place, hint, colorInput, dockImage, signOnPag
     swatch.onclick = () => { inkColor = hex; for (const s of inkChoices.children) s.setAttribute('aria-pressed', String(s === swatch)); };
     inkChoices.append(swatch);
   }
-  const [signUpload, signInput] = fileButton('Upload signature picture', 'image/*', file => signPicture.set(file));
   const typed = h('input', { type: 'text', class: 'media-text', placeholder: 'Type your name', maxlength: '40', 'aria-label': 'Typed signature' });
   const tabs = h('div', { class: 'segmented media-tabs', role: 'tablist' });
   let signInsert;
@@ -226,27 +240,30 @@ export function createMediaPanel({ place, hint, colorInput, dockImage, signOnPag
     draw: h('div', { class: 'media-pane media-draw' }, pad, h('div', { class: 'media-strip' }, inkChoices, undoStroke, clear)),
     ...(signOnPage ? { page: h('div', { class: 'media-pane' }, h('div', { class: 'media-page-note' },
       'Draw your signature straight on the page below.', h('br'), 'Press Done on the page when finished.')) } : {}),
-    upload: h('div', { class: 'media-pane' }, signUpload, signInput, signPicture.box),
+    upload: h('div', { class: 'media-pane' }, signPicture.box),
     type: h('div', { class: 'media-pane' }, typed)
   };
   for (const [key, label] of [['draw', 'Draw'], ['upload', 'Upload'], ['type', 'Type'], ...(signOnPage ? [['page', 'On the page']] : [])]) {
     const tab = h('button', { type: 'button', role: 'tab', 'data-tab': key }, label);
     if (key === 'page') tab.innerHTML = icon('signature', 15) + '<span>On the page</span>';
+    if (key === 'upload') tab.title = 'Choose a picture of your signature';
     tab.onclick = () => {
-      state.tab = key;
-      syncTabs();
+      // No picture yet, or its tab is already open: choose one. Otherwise show the picture that is there.
+      if (key === 'upload' && (!signPicture.blob() || state.tab === 'upload')) { signInput.click(); return; }
+      showTab(key);
       // "On the page": sign straight on the PDF; afterwards the panel goes back to Draw.
-      if (key === 'page') signOnPage(inkColor, () => { if (state.tab === 'page') { state.tab = 'draw'; syncTabs(); } });
+      if (key === 'page') signOnPage(inkColor, () => { if (state.tab === 'page') showTab('draw'); });
     };
     tabs.append(tab);
   }
+  function showTab(key) { state.tab = key; syncTabs(); }
   function syncTabs() {
     for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.tab === state.tab));
     if (signInsert) signInsert.disabled = state.tab === 'page';
     for (const [key, pane] of Object.entries(tabPanes)) pane.hidden = key !== state.tab;
   }
   signInsert = insertButton('Insert', 'signature');
-  panes.signature = h('div', { class: 'media-block media-sign' }, h('div', { class: 'media-row media-top' }, tabs, signInsert), ...Object.values(tabPanes));
+  panes.signature = h('div', { class: 'media-block media-sign' }, h('div', { class: 'media-row media-top' }, tabs, signInput, signInsert), ...Object.values(tabPanes));
 
   // Stamp
   const stampText = h('input', { type: 'text', class: 'media-text', maxlength: '40', placeholder: 'Type your own', 'aria-label': 'Stamp text' });
@@ -281,7 +298,7 @@ export function createMediaPanel({ place, hint, colorInput, dockImage, signOnPag
   const insertPicture = h('button', { type: 'button', class: 'media-insert' });
   insertPicture.innerHTML = icon('check', 16) + '<span>Insert this picture</span>';
   insertPicture.onclick = () => run(async () => { state.stampSource = 'picture'; place(await getPayload('stamp', true)); });
-  stampPicture.box.querySelector('.media-col').insertBefore(insertPicture, stampPicture.box.querySelector('.link'));
+  stampPicture.box.querySelector('.media-col').insertBefore(insertPicture, stampPicture.box.querySelector('.media-links'));
   let stampRow;
   panes.stamp = h('div', { class: 'media-block' },
     stampRow = h('div', { class: 'media-row stamp-row' }, h('span', { class: 'media-line-title' }, 'Stamps'), chips,

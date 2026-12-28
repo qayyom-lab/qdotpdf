@@ -476,6 +476,7 @@ body.has-files .seo-copy, body.has-files .lead, main:has(#done:not([hidden])) .s
 .media-line-title { flex: 0 0 118px; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); }
 .media-picture { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
 .media-picture[hidden] { display: none; }
+.media-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .media-checker { display: grid; place-items: center; width: 150px; height: 96px; flex: 0 0 150px; overflow: hidden; box-sizing: border-box; padding: 4px; border-radius: 6px; border: 1px solid var(--line-input);
   background: conic-gradient(#d9dde1 25%, #fff 0 50%, #d9dde1 0 75%, #fff 0) 0 0 / 14px 14px; }
 .media-checker img { display: block; width: auto; height: auto; max-width: 140px; max-height: 86px; object-fit: contain; }
