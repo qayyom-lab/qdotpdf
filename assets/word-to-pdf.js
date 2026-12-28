@@ -8,6 +8,7 @@ const pick = $('pick'), drop = $('drop'), dropTitle = drop.querySelector('.qdot-
 const work = $('print-workspace'), form = $('print-form'), result = $('finish-done'), run = $('print-run'), download = $('print-download'), output = $('print-output');
 const canvas = $('print-preview'), stage = $('xl-stage'), strip = $('xl-strip'), previous = $('print-prev'), next = $('print-next');
 const paper = $('dx-paper'), margins = $('dx-margins'), sides = $('xl-sides'), range = $('dx-range-text'), outline = $('f-bookmarks');
+const numbers = $('dx-numbers'), numberStyle = $('dx-number-style'), skip = $('dx-skip');
 const plural = (n, one) => n.toLocaleString('en') + ' ' + one + (n === 1 ? '' : 's');
 const sizeText = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const setStatus = (text = '', error = false) => { status.textContent = text; status.classList.toggle('error', error); };
@@ -59,7 +60,16 @@ const radio = name => form.querySelector('[name=' + name + ']:checked').value;
 function setRadio(name, value) {
   for (const input of form.querySelectorAll('[name=' + name + ']')) { input.checked = input.value === value; input.closest('label').classList.toggle('on', input.checked); }
 }
-const settings = () => ({ paper: PAPERS[paper.value], margins: marginChoice() });
+const settings = () => { const fit = radio('dx-fit'), turn = radio('dx-turn'); return fit === 'word' ? {} : { fit: fit === 'page', paper: PAPERS[paper.value], margins: marginChoice(), turn: turn === 'auto' ? null : turn }; };
+const numberChoice = use => numbers.value === 'off' ? null : n => ({ top: numbers.value[0] === 't', side: numbers.value[1], text: numberStyle.value, skip: skip.checked, at: use.indexOf(n) + 1, total: use.length });
+/** “As in Word” leaves everything as it is in the file; another paper, direction or margin needs a new layout. */
+function matchFit(target) {
+  if (target.name === 'dx-fit') { if (target.value === 'word') { paper.value = margins.value = 'file'; setRadio('dx-turn', 'auto'); } else if (target.value === 'page') margins.value = 'file'; }
+  else if (target === margins && margins.value !== 'file' || sides.contains(target)) setRadio('dx-fit', 'width');
+  else if ((target === paper || target.name === 'dx-turn') && radio('dx-fit') === 'word') setRadio('dx-fit', 'width');
+}
+/** Text or table lines that would stand outside the new paper. */
+const tooWide = page => page.items.some(i => (i.k === 'text' || i.k === 'edge') && Math.max(i.x2 ?? 0, i.x + (i.w || 0)) > (page.base || page.paper).w + 2);
 /** The pages in the box, such as “1-3, 5”, counted from 0. Null when it can't be read. */
 function readRange(text, total) {
   const found = new Set(); if (!text.trim()) return null;
@@ -85,6 +95,11 @@ function refresh(again = true) {
   $('dx-bookmarks').hidden = !made.heads.length; $('dx-bookmarks-hint').textContent = heads ? plural(heads, 'heading') + ' found.' : 'No heading on the chosen pages.';
   const sizes = new Set(use.map(i => sizeName(made.pages[i].paper))), turns = new Set(use.map(i => made.pages[i].paper.w > made.pages[i].paper.h));
   run.disabled = !use.length;
+  $('dx-pages-group').hidden = total < 2; [...form.querySelectorAll('.oc-group')].filter(g => !g.hidden).forEach((g, i) => { g.querySelector('.oc-step').textContent = i + 1; });
+  const fit = radio('dx-fit'), changed = paper.value !== 'file' || margins.value !== 'file' || radio('dx-turn') !== 'auto', wideOne = fit === 'width' && changed ? made.pages.findIndex(tooWide) : -1;
+  $('dx-fit-hint').textContent = fit === 'word' ? '' : !changed ? 'Now choose the orientation or paper below.' : fit === 'page' ? 'Every page keeps its layout and is made to fit the new page.' : wideOne >= 0 ? 'Page ' + (wideOne + 1) + ' has a table or text that is too wide for this page. Fit to page shows all of it.' : 'The text keeps its size, so the number of pages can change.'; $('dx-fit-hint').hidden = !$('dx-fit-hint').textContent;
+  const on = numbers.value !== 'off', doubled = on && (job.ownNumbers ??= job.kit.ownNumbers(job.book)); $('xl-style').hidden = !on; $('dx-skip-line').hidden = !on || use.length < 2;
+  $('dx-numbers-hint').hidden = !doubled; $('dx-numbers-hint').textContent = doubled ? 'This file already has its own page numbers. Choose Off to keep only those.' : '';
   $('xl-summary').textContent = !use.length ? 'Choose at least one page' : [plural(use.length, 'page'), sizes.size === 1 ? [...sizes][0] : 'different paper sizes', turns.size === 1 ? [...turns][0] ? 'Landscape' : 'Portrait' : 'Portrait and Landscape'].join(' · ');
   showPage();
 }
@@ -98,7 +113,7 @@ function showPage() {
   clearTimeout(wait);
   previous.disabled = job.page <= 0; next.disabled = job.page >= total - 1;
   $('print-preview-number').textContent = 'Page ' + (job.page + 1) + ' of ' + total; markPage();
-  const use = wanted(); $('xl-scale').textContent = !use.length ? 'Type the pages you want.' : !use.includes(job.page) ? 'This page is not in your PDF.' : paper.value === 'file' && margins.value === 'file' ? 'Paper and margins as in your Word file.' : 'The text is laid out again for the new page.';
+  const use = wanted(); $('xl-scale').textContent = !use.length ? 'Type the pages you want.' : !use.includes(job.page) ? 'This page is not in your PDF.' : radio('dx-fit') === 'page' && page.scale ? 'Page size: ' + Math.round(page.scale[0] * 100) + '% of the Word page.' : paper.value === 'file' && margins.value === 'file' && radio('dx-turn') === 'auto' ? 'Paper and margins as in your Word file.' : 'The text is laid out again for the new page.';
   stage.style.setProperty('--shape', page.paper.w / page.paper.h); applyZoom();
   stage.classList.add('waiting');
   wait = setTimeout(() => void draw(page, version), 40);
@@ -106,7 +121,7 @@ function showPage() {
 /** Draws one page of the new PDF on `target`. False when it is no longer wanted. */
 async function picture(page, scale, target, current) {
   const { kit, made } = job, book = await kit.Book.create();
-  await kit.paintPage(book, page, { made, book: job.book });
+  const use = wanted(), n = made.pages.indexOf(page); await kit.paintPage(book, page, { made, book: job.book, numbers: use.includes(n) ? numberChoice(use)?.(n) : null });
   if (!current()) return false;
   const pdf = await kit.view(await book.doc.save({ useObjectStreams: false, updateFieldAppearances: false }));
   try {
@@ -244,7 +259,7 @@ function innerLinks(doc, nodes, use) {
     const node = page.node || page;
     const i = at.get(to.page); if (i === undefined) continue;
     let list = node.Annots(); if (!list) { list = PDFArray.withContext(context); node.set(PDFName.of('Annots'), list); }
-    list.push(context.register(context.obj({ Type: 'Annot', Subtype: 'Link', Rect: box, Border: [0, 0, 0], F: 4, Dest: [doc.getPages()[i].ref, 'XYZ', null, pages[to.page].paper.h - to.y + 6, null] })));
+    list.push(context.register(context.obj({ Type: 'Annot', Subtype: 'Link', Rect: box, Border: [0, 0, 0], F: 4, Dest: [doc.getPages()[i].ref, 'XYZ', null, job.kit.heightOf(pages[to.page], to.y - 6), null] })));
   }
 }
 /** A bookmark for each heading, one inside the other as in the document. */
@@ -257,7 +272,7 @@ function bookmarks(doc, use) {
   }
   const deep = entry => entry.kids.reduce((n, kid) => n + 1 + deep(kid), 0), shape = entry => entry.kids.length ? { First: entry.kids[0].ref, Last: entry.kids.at(-1).ref, Count: entry === top ? entry.kids.length : -deep(entry) } : {};
   const write = entry => entry.kids.forEach((kid, i) => {
-    context.assign(kid.ref, context.obj({ Title: PDFHexString.fromText(kid.title), Parent: entry.ref, Dest: [sheets[at.get(kid.page)].ref, 'XYZ', null, job.made.pages[kid.page].paper.h - kid.y + 6, null], ...(i ? { Prev: entry.kids[i - 1].ref } : {}), ...(entry.kids[i + 1] ? { Next: entry.kids[i + 1].ref } : {}), ...shape(kid) })); write(kid);
+    context.assign(kid.ref, context.obj({ Title: PDFHexString.fromText(kid.title), Parent: entry.ref, Dest: [sheets[at.get(kid.page)].ref, 'XYZ', null, job.kit.heightOf(job.made.pages[kid.page], kid.y - 6), null], ...(i ? { Prev: entry.kids[i - 1].ref } : {}), ...(entry.kids[i + 1] ? { Next: entry.kids[i + 1].ref } : {}), ...shape(kid) })); write(kid);
   });
   write(top); context.assign(top.ref, context.obj({ Type: 'Outlines', ...shape(top) }));
   catalog.set(PDFName.of('Outlines'), top.ref); if (heads.length > 1) catalog.set(PDFName.of('PageMode'), PDFName.of('UseOutlines'));
@@ -274,7 +289,7 @@ async function convert() {
   try {
     const book = await job.kit.Book.create(), nodes = []; let last = performance.now();
     for (const [i, n] of use.entries()) {
-      nodes.push(await job.kit.paintPage(book, made.pages[n], info));
+      nodes.push(await job.kit.paintPage(book, made.pages[n], { ...info, numbers: numberChoice(use)?.(n) }));
       if (performance.now() - last > 60) { progress.set('Creating page ' + (i + 1) + ' of ' + use.length + '…', i + 1, use.length + 1); await new Promise(done => setTimeout(done, 0)); checkStageCancel(progress); last = performance.now(); }
     }
     innerLinks(book.doc, nodes, use); if (outline.checked) bookmarks(book.doc, use);
@@ -317,7 +332,7 @@ form.addEventListener('change', event => {
   if (target.type === 'radio') setRadio(target.name, target.value);
   if (!job || loading) return;
   if (target === margins && margins.value === 'custom' && marginsWere !== 'custom') fillSides();
-  const pagesOnly = target === range || target === outline || target.name === 'dx-pages';
+  matchFit(target); const count = [numbers, numberStyle, skip].includes(target), pagesOnly = count || target === range || target === outline || target.name === 'dx-pages'; if (count || numbers.value !== 'off') { ++stripTurn; for (const b of strip.children) delete b.dataset.done; }
   if (target === range || target.name === 'dx-pages') { const use = wanted(); if (use.length && !use.includes(job.page)) job.page = use[0]; }
   refresh(!pagesOnly); if (target.name === 'dx-pages' && target.value === 'some') range.focus();
 });
@@ -328,7 +343,7 @@ function reset() {
   if (running || loading) return;
   for (const select of [paper, margins]) select.value = 'file';
   for (const side of SIDES) { sideBox(side).value = sideBox(side).defaultValue; delete sideBox(side).dataset.last; }
-  range.value = ''; outline.checked = true; setRadio('dx-pages', 'all');
+  range.value = ''; outline.checked = true; skip.checked = false; numbers.value = 'off'; numberStyle.selectedIndex = 0; setRadio('dx-pages', 'all'); setRadio('dx-fit', 'word'); setRadio('dx-turn', 'auto');
   if (job) { job.page = 0; zoom = 1; refresh(); setStatus('Settings reset. Your file is still loaded.'); }
 }
 function startOver() {

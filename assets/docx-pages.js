@@ -88,6 +88,23 @@ const visible = l => l && !l.none ? l : null;
 
 /* ---------- Pages ---------- */
 export function plan(book, choice = {}) {
+  if (!choice.fit) return layAll(book, choice);
+  // The pages stay as they are in Word; each one is made smaller or larger until it fits the chosen paper.
+  const made = layAll(book, {});
+  for (const page of made.pages) {
+    const { w, h } = page.paper, wide = choice.turn ? choice.turn === 'landscape' : w > h, sheet = choice.paper || [w, h], a = Math.min(...sheet), b = Math.max(...sheet), k = Math.min((wide ? b : a) / w, (wide ? a : b) / h);
+    page.base = page.paper; page.paper = { w: wide ? b : a, h: wide ? a : b }; page.scale = [k, (page.paper.w - w * k) / 2, (page.paper.h - h * k) / 2];
+  }
+  return made;
+}
+/** Where a height on the page of the document is in the PDF, counted from the bottom as in a PDF. */
+export const heightOf = (page, y) => page.paper.h - (page.scale ? page.scale[2] + y * page.scale[0] : y);
+/** Does the document print page numbers of its own? */
+export function ownNumbers(book) {
+  const look = list => (list || []).some(b => b.kind === 'p' ? b.items.some(i => i.k === 'field' && i.name === 'PAGE' || i.k === 'art' && art(i.art?.item)) : b.rows?.some(r => r.cells.some(c => look(c.blocks)))), art = d => !!d && (look(d.box?.blocks) || (d.parts || []).some(art));
+  return book.sections.some(s => [...Object.values(s.head), ...Object.values(s.foot)].some(b => look(b?.blocks || b)));
+}
+function layAll(book, choice) {
   let total = book.pagesInWord || 1, early = new Map(), known = new Map(), numbers = [], made;
   for (let turn = 0; turn < 4; turn++) {
     made = lay(book, choice, total, early, known, numbers);
@@ -429,8 +446,9 @@ function lay(book, choice, total, early, known, pages_) {
   /* ---- The pages themselves ---- */
   let page = null, sec = null, secIndex = -1, number = 0, y = 0, col = 0, atTop = true, hardTop = true, limit = null;
   const geoOf = s => {
-    const m = s.m, paper = choice.paper, turned = s.w > s.h; let { w, h } = s; if (paper) { [w, h] = turned ? [Math.max(...paper), Math.min(...paper)] : [Math.min(...paper), Math.max(...paper)]; }
-    const mm = choice.margins ? { ...choice.margins } : m; return { w, h, left: mm.left + (choice.margins ? 0 : m.gutter || 0), right: mm.right, top: mm.top, bottom: mm.bottom, header: choice.margins ? Math.min(m.header, mm.top / 2) : m.header, footer: choice.margins ? Math.min(m.footer, mm.bottom / 2) : m.footer };
+    const m = s.m, paper = choice.paper, own = s.w > s.h, turned = choice.turn === 'landscape' || choice.turn !== 'portrait' && own; let { w, h } = s; if (paper) { [w, h] = turned ? [Math.max(...paper), Math.min(...paper)] : [Math.min(...paper), Math.max(...paper)]; } else if (turned !== own) [w, h] = [h, w];
+    const mm = choice.margins ? { ...choice.margins } : turned === own ? m : turned ? { left: m.top, right: m.bottom, top: m.right, bottom: m.left } : { left: m.bottom, right: m.top, top: m.left, bottom: m.right }; // Word turns the margins with the page
+    return { w, h, left: mm.left + (choice.margins ? 0 : m.gutter || 0), right: mm.right, top: mm.top, bottom: mm.bottom, header: choice.margins ? Math.min(m.header, mm.top / 2) : m.header, footer: choice.margins ? Math.min(m.footer, mm.bottom / 2) : m.footer };
   };
   const colsOf = (s, g) => { const w = g.w - g.left - g.right, { n, gap, list } = s.cols; if (list?.length > 1) { const all = list.reduce((a, c, i) => a + c.w + (i < list.length - 1 ? c.gap : 0), 0), k = w / all, out = []; let x = g.left; for (const c of list) { out.push({ x, w: c.w * k }); x += (c.w + c.gap) * k; } return out; } if (n < 2) return [{ x: g.left, w }]; const cw = (w - gap * (n - 1)) / n, out = Array.from({ length: n }, (_, i) => ({ x: g.left + i * (cw + gap), w: cw })); return s.bidi ? out.reverse() : out; };
   const headOf = (s, first, n) => { const k = s.title && first ? 'first' : book.evenOdd && n % 2 === 0 ? 'even' : 'default'; return { head: s.head[k] || null, foot: s.foot[k] || null }; };
@@ -559,7 +577,7 @@ function lay(book, choice, total, early, known, pages_) {
   let before = null, over = 0; // over: the space under the last paragraph of the section before
   book.sections.forEach((s, index) => {
     const old = sec; sec = s; secIndex = index;
-    const same = old && old.w === s.w && old.h === s.h, flow = s.type === 'continuous' && page && (same || choice.paper);
+    const same = old && old.w === s.w && old.h === s.h, flow = s.type === 'continuous' && page && (same || choice.paper || choice.turn);
     if (!flow) { newPage(); if ((s.type === 'oddPage' && number % 2 === 0 || s.type === 'evenPage' && number % 2 === 1) && s.start === null) { page.blank = true; page.sec = old || s; newPage(); page.first = true; Object.assign(page, headOf(s, true, number)); } }
     else { if (before?.kind === 'p' && !atTop) page.maxY = Math.max(page.maxY, y); y = page.maxY = Math.max(page.maxY, y); if (before?.kind === 'p' && !atTop) y += before.p.after; page.colTop = y; page.cols = colsOf(s, page.geo); col = 0; page.sec = page.first && page.items.length === 0 ? s : page.sec; if (s.start !== null && atTop) page.number = number = s.start; }
     over = before?.kind === 'p' ? before.p.after || 0 : 0; const next = book.sections[index + 1], start = snap(); before = putBlocks(s.blocks);
@@ -643,15 +661,23 @@ async function wordart(pen, d, i) {
   const sx = i.w / (ink.r - ink.l), sy = i.h / (ink.up + ink.down); if (!(sx > 0 && sy > 0)) return;
   pen.turn(d.turn || 0, i.x + i.w / 2, i.y + i.h / 2); pen.push(); pen.fade(d.alpha ?? 1); await pen.text(d.text, f, -i.w / 2 - ink.l * sx, i.h / 2 - ink.down * sy, { size: f.size * sy, color: d.color, stretch: sx / sy, edge: d.line ? { color: d.line.hex, width: d.line.width } : null }); pen.pop(); pen.pop();
 }
+/** A page number in the margin; `at` counts the pages of the PDF from 1. */
+async function pageNumber(pen, page, { top, side, text, skip, at, total }) {
+  if (skip && at === 1) return; const f = { name: 'Calibri', size: 10, bold: false, italic: false }, t = text.replace('&P', at).replace('&N', total), { w, h } = page.paper, k = page.scale?.[0] || 1; await loadFonts([f]);
+  const l = Math.max(24, Math.min(page.geo.left * k + (page.scale?.[1] || 0), w / 4)), r = Math.max(24, Math.min(page.geo.right * k + (page.scale?.[1] || 0), w / 4)), wide = measure(t, f);
+  await pen.text(t, f, side === 'L' ? l : side === 'R' ? w - r - wide : (w - wide) / 2, top ? 24 : h - 18, { color: '000000' });
+}
 export async function paintPage(out, page, info) {
   const pen = out.page(page.paper.w, page.paper.h), { made, book } = info, inner = [];
-  const link = (l, x, y, w, h) => { if (l.url) pen.link(l.url, x, y, w, h); else if (made.marks.has(l.to)) inner.push({ to: made.marks.get(l.to), box: [x, page.paper.h - y - h, x + w, page.paper.h - y] }); };
+  if (page.scale) pen.push(...page.scale); const [k, dx] = page.scale || [1, 0];
+  const link = (l, x, y, w, h) => { if (l.url) pen.link(l.url, x, y, w, h); else if (made.marks.has(l.to)) inner.push({ to: made.marks.get(l.to), box: [dx + x * k, heightOf(page, y + h), dx + (x + w) * k, heightOf(page, y)] }); };
   const s = { options: {}, calc: { list: () => [] }, sheet: null, paintBox: async (p, box, x, y, w, h) => {
     let turned = false; if (/^vert/.test(box.turn || '') ) { p.turn(box.turn === 'vert270' ? -90 : 90, x + w / 2, y + h / 2); [w, h] = [h, w]; x = -w / 2; y = -h / 2; turned = true; }
     const room = Math.max(4, w - box.l - box.r), got = made.stack(box.blocks, 0, room, 0, page.geo, { ...page.env, page: null, width: room }, true), free = h - box.t - box.b - got.h, off = box.anchor === 'ctr' ? free / 2 : box.anchor === 'b' ? free : 0;
     await draw(p, move(got.pieces.flatMap(q => q.items), x + box.l, y + box.t + Math.max(off, box.anchor === 't' ? 0 : off)), { s, link: turned ? () => {} : link }); if (turned) p.pop();
   } };
   await draw(pen, page.under, { s, link }); await draw(pen, page.items, { s, link });
+  if (page.scale) pen.pop(); if (info.numbers) await pageNumber(pen, page, info.numbers);
   const node = pen.finish(); node.innerLinks = inner; void book; return node;
 }
 
