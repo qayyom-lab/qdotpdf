@@ -1,9 +1,13 @@
-# QdotPDF Stage 1.59, test copy, not published
+# QdotPDF Stage 1.59 test copy, not published: PDF to Excel print pages, single-page downloads, new videos
 
 To test: double-click Start-QdotPDF.cmd in this folder.
 
 - PDF to Excel: the Excel file prints on no more pages than the PDF has. A 2-page list no longer runs on to a third page. Paper size, direction and margins come from the PDF. With "Tables only", more pages are used only when the text would become too small to read.
 - PDF to Excel and PDF to Word: every page on the finished page has a download button, which saves only that page as an Excel or Word file.
+- Word to PDF and Excel to PDF: new "Watch how it works" video on both pages. It loads only when it is opened.
+- "Watch on YouTube" is there for Word to PDF. Excel to PDF gets it when its video is on YouTube. The links work for visitors only when the videos are Public.
+
+New files: assets/video/ (a video, a still picture and a small picture for each tool). No new outside library.
 
 # QdotPDF Stage 1.58 (28 Dec 2026): Word to PDF, Convert menu, how-to videos and smaller header buttons
 
