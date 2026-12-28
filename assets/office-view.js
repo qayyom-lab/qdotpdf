@@ -48,7 +48,7 @@ function printedPages(sheet, Y, room) {
   const last = sheet.heights.length - 1, again = repeats(sheet) ? sheet.heights[sheet.head] : 0;
   if (!(sheet.pages > 1)) return [[0, last]];
   if (sheet.breaks?.length) return [0, ...sheet.breaks].map((from, k) => [from, (sheet.breaks[k] ?? last + 1) - 1]).filter(([a, b]) => b >= a);
-  for (room *= 1.02;; room *= 1.02) { // Excel prints rows 1 to 2% lower than the file says
+  for (room *= 1.06;; room *= 1.02) { // Excel prints columns wider and rows a little lower than the file says, so more rows fit once the width fits
     const pages = [];
     let from = 0;
     for (let r = 0; r <= last; r++) if (r > from && Y[r + 1] - Y[from] + (from > sheet.head ? again : 0) > room) { pages.push([from, r - 1]); from = r; }
