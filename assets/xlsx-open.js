@@ -1,6 +1,6 @@
 // Excel to PDF: opens an .xlsx/.xlsm file (a ZIP with XML inside) and reads everything that can be seen on paper.
 // Own code, no library: nothing here leaves the browser.
-import { tableStyle } from './xlsx-table-styles.js?v=stage-1-57c';
+import { tableStyle } from './xlsx-table-styles.js?v=stage-1-59';
 
 /* ---------- ZIP ---------- */
 const MAX_PART = 700e6;
@@ -171,7 +171,7 @@ export function tinted(hex, tint) {
 }
 const THEME = { dk1: '000000', lt1: 'FFFFFF', dk2: '44546A', lt2: 'E7E6E6', accent1: '4472C4', accent2: 'ED7D31', accent3: 'A5A5A5', accent4: 'FFC000', accent5: '5B9BD5', accent6: '70AD47', hlink: '0563C1', folHlink: '954F72' };
 const ORDER = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'hlink', 'folHlink'];
-async function readTheme(zip, part) {
+export async function readTheme(zip, part) {
   const theme = { colors: { ...THEME }, minor: 'Calibri', major: 'Calibri Light' };
   const root = part && await zip.xml(part).catch(() => null);
   for (const node of kids(kid(root, 'themeElements/clrScheme'))) {
@@ -352,7 +352,7 @@ async function readSheet(zip, part, info, book, pause) {
   }
   const art = rels.get(relAttr(kid(root, 'drawing'), 'id'));
   if (art) {
-    const { readDrawing } = await import('./xlsx-drawing.js?v=stage-1-57c');
+    const { readDrawing } = await import('./xlsx-drawing.js?v=stage-1-59');
     sheet.drawings = await readDrawing(zip, art.target, book, sheet).catch(error => { console.info('Drawings: ' + error.message); sheet.notes.add('drawing'); return []; });
   }
   if (kid(root, 'controls') || kid(root, 'oleObjects')) sheet.notes.add('control');
@@ -425,7 +425,7 @@ export async function openWorkbook(bytes, { pause = async () => {}, say = () => 
     await pause();
     if (info.rel?.type === 'worksheet') book.sheets.push(await readSheet(zip, info.rel.target, { name: info.name, state: info.state, defined: info.defined }, book, pause));
     else if (info.rel?.type === 'chartsheet') {
-      const { readDrawing } = await import('./xlsx-drawing.js?v=stage-1-57c'), page = await zip.xml(info.rel.target), inner = await relations(zip, info.rel.target), art = inner.get(relAttr(kid(page, 'drawing'), 'id'));
+      const { readDrawing } = await import('./xlsx-drawing.js?v=stage-1-59'), page = await zip.xml(info.rel.target), inner = await relations(zip, info.rel.target), art = inner.get(relAttr(kid(page, 'drawing'), 'id'));
       const setup = kid(page, 'pageSetup');
       const sheet = { name: info.name, state: info.state, chartSheet: true, rows: new Map(), shared: new Map(), cols: [], merges: [], links: [], tables: [], cf: [], notes: new Set(), rowBreaks: [], colBreaks: [], print: {}, zeros: true, cellCount: 0,
         margins: { left: 36, right: 36, top: 36, bottom: 36, header: 20, footer: 20 }, setup: { paper: numAttr(setup, 'paperSize'), landscape: attr(setup, 'orientation') !== 'portrait', orientation: 'landscape', scale: 100, fit: false, wide: 1, tall: 1 } };

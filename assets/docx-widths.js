@@ -1,0 +1,36 @@
+// Word to PDF: measured numbers of common Word fonts that are not on this site: line height and letter widths.
+// With them a line breaks at the same word as in Word, although a similar free font is drawn.
+// Per font: [up, down, typo up, typo down, typo gap], uses typo numbers, [hhea up, down, gap], widths of the characters 32 to 126
+// in 1/1000 of the size (two base-36 digits each) for the regular and the bold letters.
+const FONTS = {
+  'aptos': [[1.0098, 0.2749, 0.939, 0.2817, 0.0], 1, [0.939, 0.2817, 0.0], '5n85aaexeumyhv5u8585cpeu7y9g7y9feueueueueueueueueueu7y7yeueueudxovgdgsj8j2fgekjojn7897fsdwlyjmkcg1kcgufqdbixg9osfdf0ec869f86eucsfcerflelflen8ddgfb6n6ndj78npfbfcflfl9adi8zfjckk1cackc6867i86eu', '5n85boexeundit6g8585cpeu8c9g8careueueueueueueueueueu8c8ceueueueep0h8h7jnjnfxexjyk986a7hbe8mtk3khgtkhhmgme1jch5q4gngaf79dar9deucsfcfcgaf9gafg9be7g37g7geu88opg3fxgagaa9ec9vg6dql5drdqcy9d7i9deu'],
+  'aptos display': [[1.0098, 0.2749, 0.939, 0.2817, 0.0], 1, [0.939, 0.2817, 0.0], '5d6uaaeoejmxhb5u8686alej6u9p6u9fejejejejejejejejejej6u6uejejejdioeg4g7i8i7f1e5inie6j8tfedgl9ixjbfgjbgef6d9i3fyomfaevec869f86ejcsfcdlefdpefdq7vc7e25u5ucf6sm8e2e9efef8mcv8ge2c1jwc8c1bu866386ej', ''],
+  'calibri light': [[0.9521, 0.2686, 0.75, 0.25, 0.2207], 0, [0.75, 0.25, 0.2207], '6a92akdue3jnim5y8b8bdudu6t8i6ta2e3e3e3e3e3e3e3e3e3e37b7bdududucvosfnevevgvdlcshfh76s8pe0bnnhhqi6e4iiescldfhofeohdxd1cv89a289dudu7yd3egbtegdq8bd1eg656ec965lzegehegeg9lar95egc8jfbmc9ay8bcl8bdu', ''],
+  'segoe ui': [[1.0791, 0.251, 0.728, 0.2104, 0.1313], 0, [1.0791, 0.251, 0.0], '7m7wawgfezmqm86e8e8eblj061b461auezezezezezezezezezez6161j0j0j0cgqjhxfxh7jhe2dkj2jq7e9xg4d3oykskyfkkygmerekj3h9pygefdfu8eaj8ej0bj7ge5gccugdej8pgdfq6q6qdt6qnxfqgagcgd9obs9ffqdbk3crdgck8e6n8ej0', '7o93dpggfzo3nm85a9a9cnjn7jb87jcbfzfzfzfzfzfzfzfzfzfz7j7jjnjnjnc6qijjhthckhesegjrla8tcdi1e7qllyl2h2l2i5flgak3ijrxi7gvgva9c4a9jnbj8qeyh8dch7f1anh7gq7w7wfj7wpggtgzh8h7b2c8atgtf2m5fceydba992a9jn'],
+  'tahoma': [[1.0005, 0.2065, 0.7646, 0.2065, 0.0288], 0, [1.0005, 0.2065, 0.0], '8p98b5k8f6r5iq5vananf6k88fa38famf6f6f6f6f6f6f6f6f6f69u9uk8k8k8d6p9gogdgpiuflehijiradblgcdulfijjofbjoh9fhg8i8glp2g5g0fjanamank8f6f6elfdctfdem8ufdfi6d7udu6dncfif3fdfda0ce9afidukmdrduccdcamdck8', '859jdlmqhpxblp7ncmcmhpmq8pbz8pg1hphphphphphphphphphpa3a3mqmqmqfqpkj1j2ijl1h3g5kpl8dfdwjcfwotlflei9lek6hlh0kjirskj1imhbcmg1cmmqhpf6gnhkenhhgiamhhhs8ea3gr8eqihsh5hhhhc2ebbkhsg3oqgsg0emhbhphbmq'],
+  'verdana': [[1.0054, 0.21, 0.7646, 0.2065, 0.0986], 0, [1.0054, 0.21, 0.0], '9saycrmqhotwk77hcmcmhomqa4cma4cmhohohohohohohohohohocmcmmqmqmqf5rsj0j2jelfhkfzljkvbpcnj9fhnfkslvgrlvjbj0h4kcj0rhj1h3j1cmcmcmmqhohogphbehhbgk9shbhl7m9kgg7mr1hlgvhbhbbvehayhlggmqggggelhncmhnmq', ''],
+  'georgia': [[0.917, 0.2192, 0.7563, 0.2168, 0.0967], 0, [0.917, 0.2192, 0.0], '6p97bghvgympjq5zafafd4hv7iae7id1h2byfjfcfpeofqdygkfq8p8phvhvhvdbptini6hukti5gnk5mnaueejagsprlbkogykojiflh7l0ijr4jqh3gqafd1afhvhvdwe0fkcmfydf91e5g68584ew7yohgfezfvfkbec09lfzdtkhe1doccbyafbyhv', '72age6jjhtofm77hcfcfdejj94aj94d4jhdmhehdi1gni0feisi0a7a7jjjjjjf8qvl2l1jvn6k1inmfpdcegjmpj2sfnbmsjhmsm5i1j0n5l6vamhkcj5cfd4cfjjjjdwgkhyeriffwaxg1iw9u9mhk9ks8j6hoiai0ege9b1itfrnzgcfmeldwasdwjj'],
+  'garamond': [[0.8618, 0.2632, 0.6538, 0.2632, 0.1528], 0, [0.8618, 0.2632, 0.0], '6y63baijcgmvk94x8484bvij638p63dwd1d1d1d1d1d1d1d1d1d16363ijijija5phith3hnlfi8fnlfl49u99kkfxn5lflpfnlfhddbh3joitoljei8i87jdw7jdwdw99bae6bldwbl8zcge66d6dd16dlfe6e6e6dm99a584dmd1ijcqblbvdbdwdbij', '6y78fcijd1n5ma7t9u9udmij789978fcd1b0d1d1d1d1d1d1d1d17878ijijijblpri8ititlpjoh3k9o1b0afithnphngm0h3m0jee6j4l4ijowj4i8ija5fca5g7dw99dbfcd1fcd18ef2fc7t78er78ngfcehfcfc9kbl8pfccqjodwd1d1b0f2b0ij'],
+  'century gothic': [[0.9712, 0.2202, 0.75, 0.208, 0.1118], 0, [1.0059, 0.2202, 0.0], '7p878lk0feljl15ia9a9btgu7p987pc5fefefefefefefefefefe7p7pgugugugfo3kkfymlkoewdho8iz6adegfcupjkko5ggo7gvdubui7jiqogxggdc9rgt9riodwaiiziyhzj1i28qipgy5k5ndy5kq2gyi7iyiy8das9fgwfen3dcewbt9rio9rgu', '7s7sa0gofknwiw64akakc8go7sbo7scsfkfkfkfkfkfkfkfkfkfk7s7sgogogofkkkkkg4lojgegdcnciw7sdch8c8p0kkncfkncg4egbohsjgp0iwh8dw8whs8wgodwboicichsichs7sicgo6o78g46oq4gohsicic8wc88cgofkm8fkg4cs9ggo9ggo'],
+  'book antiqua': [[0.9604, 0.2822, 0.7271, 0.2822, 0.0605], 0, [0.9233, 0.2822, 0.0], '6y7qabgudwnclm5s9999atgu6y996ygudwdwdwdwdwdwdwdwdwdw6y6ygugugucckrlmgzjpligzfgl7n49d99k6gzqan3lugsluikelh1lmk2rsijijij99gu99gudw99dwfdccgzdb99fgg6836ifg83ojg6f6gpfkazbs92grfpn6ecfgdw99gu99gu', ''],
+  'trebuchet ms': [[0.939, 0.2222, 0.7373, 0.2051, 0.0], 0, [0.939, 0.2222, 0.0], '8da791ekekgojm4ga7a7a7eka7a7a7ekekekekekekekekekekeka7a7ekekeka7lfgefqgmh1ewelisi67qd9g0e2jphqiqfiisg6ddg5i0gbnofhfufaa79va7ekekekelfhdrfhf5aadyf67xa7e087n2f6exfhfhatb9b0f6dmkodxdpd7a7eka7ek', '8da7a7gagaj0jm6da7a7c0gaa7a7a7augagagagagagagagagagaa7a7gagagac6lfhlgjh0hvftg7inj07qeth5fdkpijjjgbjpgze7h0iuhaokgph1fkb69vb6gagagaetg6e8g5fzaadygh8aa7f887nvgefqg7g8bvbzb0gfenlsfceueoc2gac2ga'],
+  'cambria': [[0.9502, 0.2222, 0.7778, 0.2222, 0.1724], 0, [0.9502, 0.2222, 0.0], '647yaxh7e2oqj46lamambvfe5p985pdmfefefefefefefefefefe7c7cfefefebqolhbgzfniefzexgzj3908jhhexmnixi5fsi5h9dsghi0gsplfvfuey9qdm9qfeab7xdkf7c9ffdk8fdqfc7q7eek7jn4fierfgf7biby9efce0lidfe0cnar8sarjs', '649bbqh6f3r4kk6zbcbcclgg6g9d6ge1gggggggggggggggggggg7s7sggggggckpli4i3fxjlg2fbhyk29q9hiyfbniivjbh2jbiee9hrishmqph7gsfqa8e1a8ggab7xevgfd1gler92eggl8q8egg8koqgsftglgfctcra5glerm6elerdbax8waxgg'],
+  'candara': [[0.9521, 0.2686, 0.7246, 0.2754, 0.2207], 0, [0.7246, 0.2754, 0.2207], '6170cke0cce0iy729t9te0e07070707ff99qcudietdnfcd5faf87070e0e0e09ts1h4gaf9hvehdlh9i47obkggdmnqiqjafdjagte7e5izfeomfifaef9t7f9te0e07mdnfgckfae99ff0f26262dk6dmrf2fjfgfg9ubn9zewdclae0cxco9t709te0', ''],
+  'franklin gothic book': [[0.9165, 0.2173, 0.7002, 0.1899, 0.1797], 0, [0.9165, 0.2173, 0.0], '6y7h8sgagak0ij518585gaga6y6y6ycmgagagagagagagagagaga6y6ygagagae1kpewgsg3hzf8e4hzhv6yaehgdmmii9hjfjhjh1ftdhguexmpege6eh85cm85dwdwdwepexcyezeh8cdnf06d6ddx6emmf2egeuew96cw8kf2ciigbsbjbr85dw85ga', ''],
+  'arial narrow': [[0.9219, 0.2104, 0.728, 0.2104, 0.1313], 0, [0.9355, 0.2119, 0.0], '6c6c83cocok9f74d7l7l8vdb6c7l6c6ccocococococococococo6c6cdbdbdbcon4f7f7ggggf7dxhqgg6cbef7coizgghqf7hqggf7dxggf7lif7f7dx6c6c6capco7lcocobecoco6ccoco5252be52izcocococo7lbe6ccobeggbebebe7m5x7mdb', ''],
+  'comic sans ms': [[1.1021, 0.2915, 0.7998, 0.2754, 0.0], 0, [1.1021, 0.2915, 0.0], '', ''],
+  'sakkal majalla': [[0.8838, 0.5127, 0.6812, 0.3188, 0.3477], 0, [0.8838, 0.5127, 0.0], '', ''],
+  'symbol': [[1.0054, 0.2197, 0.6934, 0.2158, 0.1499], 0, [1.0054, 0.2197, 0.0], '', ''],
+  'wingdings': [[0.8989, 0.2109, 0.6934, 0.2158, 0.1499], 0, [0.8989, 0.2109, 0.0], '', ''],
+  'dubai': [[1.129, 0.559, 0.758, 0.246, 0.2], 0, [1.129, 0.559, 0.0], '', ''],
+};
+const cache = new Map();
+/** null for a font whose own numbers are here already (Calibri, Arial, Times New Roman and others have exact twins). */
+export function realFont(name, bold) {
+  const key = (name || '').toLowerCase().trim(), id = key + (bold ? '|b' : '|r');
+  if (!cache.has(id)) {
+    const f = FONTS[key], w = f && (bold ? f[4] || f[3] : f[3]);
+    cache.set(id, f ? { win: f[0].slice(0, 2), typo: f[0].slice(2), useTypo: !!f[1], hhea: f[2], widths: w ? Array.from({ length: 95 }, (_, i) => parseInt(w.slice(i * 2, i * 2 + 2), 36) / 1000) : null } : null);
+  }
+  return cache.get(id);
+}
