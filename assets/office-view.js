@@ -43,6 +43,26 @@ function linesOf(runs, room, wrap) {
   return lines;
 }
 
+/** The rows of each printed page: as in the PDF, and never more pages than the PDF has. */
+function printedPages(sheet, Y, room) {
+  const last = sheet.heights.length - 1;
+  if (!(sheet.pages > 1)) return [[0, last]];
+  if (sheet.breaks?.length) return [0, ...sheet.breaks].map((from, k) => [from, (sheet.breaks[k] ?? last + 1) - 1]).filter(([a, b]) => b >= a);
+  for (;; room *= 1.02) {
+    const pages = [];
+    let from = 0;
+    for (let r = 0; r <= last; r++) if (r > from && Y[r + 1] - Y[from] > room) { pages.push([from, r - 1]); from = r; }
+    pages.push([from, last]);
+    if (pages.length <= sheet.pages) return pages;
+  }
+}
+/** The rows a to b of a sheet as a sheet of their own. */
+function rowsOf(sheet, a, b) {
+  return { ...sheet, rows: sheet.rows.slice(a, b + 1), heights: sheet.heights.slice(a, b + 1), pages: 1, breaks: [], head: -1,
+    merges: sheet.merges.filter(m => m[2] >= a && m[0] <= b).map(m => [Math.max(m[0], a) - a, m[1], Math.min(m[2], b) - a, m[3]]).filter(m => m[2] > m[0] || m[3] > m[1]),
+    pictures: sheet.pictures.filter(p => p.row >= a && p.row <= b).map(p => ({ ...p, row: p.row - a })) };
+}
+
 /** Excel, "Same as the PDF": the sheets as printed pages. */
 export function sheetViews(sheets) {
   const views = [];
@@ -50,13 +70,10 @@ export function sheetViews(sheets) {
     const { widths, heights, paper } = sheet, X = [0], Y = [0];
     widths.forEach(w => X.push(X.at(-1) + w)); heights.forEach(h => Y.push(Y.at(-1) + h));
     const wide = X.at(-1), k = wide / Math.max(60, paper.width - paper.left - paper.right), left = paper.left * k, top = paper.top * k, width = wide + (paper.left + paper.right) * k;
-    const height = sheet.pages > 1 ? paper.height * k : Math.max(paper.height * k, Y.at(-1) + top), room = height - top - Math.min(36, paper.bottom) * k;
-    const pages = [];
-    let from = 0;
-    for (let r = 0; r < heights.length; r++) if (sheet.pages > 1 && r > from && Y[r + 1] - Y[from] > room) { pages.push([from, r - 1]); from = r; }
-    pages.push([from, heights.length - 1]);
+    const total = Y.at(-1), height = sheet.pages > 1 ? paper.height * k : Math.max(paper.height * k, total + top), room = height - top - Math.min(36, paper.bottom) * k;
+    const pages = printedPages(sheet, Y, room);
     const joined = new Map(sheet.merges.map(m => [m[0] + ':' + m[1], m]));
-    pages.forEach(([a, b], page) => views.push({ width, height, name: pages.length === 1 ? sheet.name : (sheets.length > 1 ? sheet.name + ' · ' : 'Page ') + (page + 1), draw: () => {
+    pages.forEach(([a, b], page) => views.push({ width, height: Math.max(height, Y[b + 1] - Y[a] + top), part: () => rowsOf(sheet, a, b), name: pages.length === 1 ? sheet.name : (sheets.length > 1 ? sheet.name + ' · ' : 'Page ') + (page + 1), draw: () => {
       const back = [], lines = [], words = [], ox = left, oy = top - Y[a];
       for (let r = a; r <= b; r++) sheet.rows[r].forEach((cell, c) => {
         if (!cell) return;

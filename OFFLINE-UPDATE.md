@@ -1,3 +1,10 @@
+# QdotPDF Stage 1.59, test copy, not published
+
+To test: double-click Start-QdotPDF.cmd in this folder.
+
+- PDF to Excel: the Excel file prints on no more pages than the PDF has. A 2-page list no longer runs on to a third page. Paper size, direction and margins come from the PDF. With "Tables only", more pages are used only when the text would become too small to read.
+- PDF to Excel and PDF to Word: every page on the finished page has a download button, which saves only that page as an Excel or Word file.
+
 # QdotPDF Stage 1.58 (28 Dec 2026): Word to PDF, Convert menu, how-to videos and smaller header buttons
 
 To test: double-click Start-QdotPDF.cmd in this folder. Open "Word to PDF" from the Convert menu, or drop a Word file on the homepage.

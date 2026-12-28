@@ -1,8 +1,8 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { layoutSheets } from './office-grid.js?v=stage-1-54g';
-import { WIDTHS } from './office-fonts.js?v=stage-1-54g';
-import { NUMERIC } from './office-reader.js?v=stage-1-54g';
+import { layoutSheets } from './office-grid.js?v=stage-1-59x';
+import { WIDTHS } from './office-fonts.js?v=stage-1-59x';
+import { NUMERIC } from './office-reader.js?v=stage-1-59x';
 
 const enc = new TextEncoder();
 const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
@@ -62,7 +62,8 @@ const LINE = { Calibri: 1.22, Cambria: 1.17, Arial: 1.15, 'Times New Roman': 1.1
 const RISE = { Calibri: 0.952, Cambria: 0.95, Arial: 0.905, 'Times New Roman': 0.891, 'Courier New': 0.833, Verdana: 1.005, Tahoma: 1, Georgia: 0.917, 'Segoe UI': 1.079, 'Arial Black': 1.1 };
 const DRAWN = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
 
-export async function makeWord({ pages, running }, title) {
+/** `at`: this is one page of a longer document, its place counted from 0. */
+export async function makeWord({ pages, running, at = 0 }, title) {
   const rels = [], media = [], links = new Map(), store = new Map();
   let ids = 0, usesList = false;
   const rel = (type, target, external) => { const id = 'rId' + (rels.length + 10); rels.push({ id, type, target, external }); return id; };
@@ -397,8 +398,8 @@ export async function makeWord({ pages, running }, title) {
       m[where] = Math.max(12, y);
     }
     const numbered = [...running.header, ...running.footer].find(r => r.number >= 0);
-    if (numbered && numbered.offset !== 1) m.start = numbered.offset;
-    m.first = !running.first;
+    if (numbered && numbered.offset + at !== 1) m.start = numbered.offset + at;
+    m.first = !running.first && !at;
   }
   const sectXml = (m, columns, type, opening) => '<w:sectPr>' + (opening ? marks : '') + '<w:type w:val="' + type + '"/><w:pgSz w:w="' + tw(m.width) + '" w:h="' + tw(m.height) + '"' + (m.width > m.height ? ' w:orient="landscape"' : '') + '/><w:pgMar w:top="' + tw(m.top) + '" w:right="' + tw(m.width - m.right) + '" w:bottom="' + tw(m.foot) + '" w:left="' + tw(m.left) + '" w:header="' + tw(m.header || 20) + '" w:footer="' + tw(m.footer || 20) + '" w:gutter="0"/>'
     + (opening && m.start != null ? '<w:pgNumType w:start="' + Math.max(0, m.start) + '"/>' : '')
@@ -661,6 +662,7 @@ export function makeSheets({ pages }, { everything = false, single = false, join
     const again = b => { const at = page.blocks.indexOf(b); return at >= 0 && (at < firstTable && earlier?.has(mark(b, i)) || at > lastTable && later?.has(mark(b, i))); };
     const sheet = single ? (one ||= add('PDF data')) : goes ? sheets.at(-1) : add('Page ' + page.number);
     if (goes) { sheet.from ||= pages[i - 1].number; sheet.name = 'Pages ' + sheet.from + '-' + page.number; }
+    sheet.pages = (sheet.pages || 0) + 1; sheet.paper ||= page;
     const left = page.box.x0, wide = Math.max(1, page.box.x1 - left), main = tablesOf(page.blocks).sort((a, b) => b.xs.length - a.xs.length)[0];
     let shots = (page.shots || []).filter(s => s.x1 - s.x0 > 10 && s.y1 - s.y0 > 10 && (s.x1 - s.x0) * (s.y1 - s.y0) < page.width * page.height * 0.6).sort((a, b) => a.y0 - b.y0);
     const inBox = (s, b) => { const x = (s.x0 + s.x1) / 2, y = (s.y0 + s.y1) / 2; return x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1; };
@@ -811,7 +813,7 @@ export async function makeExcel(sheets, title) {
     const inch = points => Math.max(0.1, Math.min(1.5, points / 72)).toFixed(2), sizes = [[595, 842, 9], [842, 1191, 8], [612, 792, 1], [612, 1008, 5], [420, 595, 11]];
     const low = Math.min(paper.width, paper.height), tall = Math.max(paper.width, paper.height), size = sizes.find(([w, h]) => Math.abs(w - low) < 6 && Math.abs(h - tall) < 6)?.[2] || 9;
     const bottom = Math.min(paper.bottom, 36), breaks = sheet.breaks || [];
-    let fit = '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>', setup = 'fitToWidth="1" fitToHeight="' + (sheet.pages > 1 ? 0 : 1) + '"/>';
+    let fit = '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>', setup = 'fitToWidth="1" fitToHeight="' + sheet.pages + '"/>'; // never more printed pages than the PDF has
     if (breaks.length) { // every page of the PDF is printed on a page of its own; Excel follows such breaks only with a fixed scale
       const total = list => list.reduce((n, v) => n + v, 0), ends = [0, ...breaks, heights.length], highest = Math.max(...ends.slice(1).map((end, k) => total(heights.slice(ends[k], end))));
       const across = paper.width - 72 * (+inch(paper.left) + +inch(paper.right)), down = paper.height - 72 * (+inch(paper.top) + +inch(bottom));
@@ -830,6 +832,7 @@ export async function makeExcel(sheets, title) {
       return Math.min(60, Math.max(9, Math.min(longest * 1.15 + 2, Math.max(sheet.widths[c] || 0, 14, r1(longest)))));
     });
     if (sheet.pictures?.length) drawings.push([sheets.indexOf(sheet) + 1, drawingOf(sheet, widths)]);
+    let tall = 0;
     const rows = sheet.rows.map((row, r) => {
       const cells = row.map((cell, c) => {
         if (!cell) return '';
@@ -839,11 +842,15 @@ export async function makeExcel(sheets, title) {
       }).join('');
       const lines = Math.max(1, ...row.map((cell, c) => !cell || cell.loose ? 1 : (cell.raw || '').split('\n').reduce((n, s) => n + Math.max(1, Math.ceil(s.length * 1.05 / widths[c])), 0)));
       const high = Math.max(row.high || 0, lines > 1 ? Math.min(400, lines * 15) : 0);
+      tall += high || 15;
       return cells || high ? '<row r="' + (r + 1) + '"' + (high ? ' ht="' + high.toFixed(1) + '" customHeight="1"' : '') + '>' + cells + '</row>' : '';
     }).join('');
+    // Printed one page wide, and on no more pages than the PDF has, unless the words would become too small to read.
+    const total = widths.reduce((a, b) => a + b, 0), turned = total > 105 || sheet.paper && sheet.paper.width > sheet.paper.height, [w, h] = turned ? [784, 523] : [537, 770];
+    const fits = sheet.pages && tall * 0.5 <= h * sheet.pages && total * 5.25 * 0.4 <= w ? sheet.pages : 0;
     return XML + '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="' + REL + '"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetFormatPr defaultRowHeight="15"/><cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w.toFixed(1) + '" customWidth="1"/>').join('') + '</cols><sheetData>' + rows + '</sheetData>'
       + (sheet.merges.length ? '<mergeCells count="' + sheet.merges.length + '">' + sheet.merges.map(([a, b, c, d]) => '<mergeCell ref="' + columnName(b) + (a + 1) + ':' + columnName(d) + (c + 1) + '"/>').join('') + '</mergeCells>' : '')
-      + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="' + (widths.reduce((a, b) => a + b, 0) > 105 ? 'landscape' : 'portrait') + '" fitToWidth="1" fitToHeight="0"/>' // prints one page wide
+      + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="' + (sheet.paper && Math.abs(Math.min(sheet.paper.width, sheet.paper.height) - 612) < 6 ? 1 : 9) + '" orientation="' + (turned ? 'landscape' : 'portrait') + '" fitToWidth="1" fitToHeight="' + fits + '"/>'
       + (sheet.pictures?.length ? '<drawing r:id="rId1"/>' : '') + '</worksheet>';
   });
   // The heading row of a long list is printed again on every page.

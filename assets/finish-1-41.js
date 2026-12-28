@@ -71,7 +71,7 @@
     const plain = link && page === 'redact-pdf.html' && !v.preview.querySelector('figure') && v.drawn !== link.href; // Redact draws no preview of its own
     if (!plain && !v.preview.querySelector('figure:not([data-fp])')) return;
     if (plain) v.drawn = link.href;
-    pagesKit ||= import('./finish-pages.js?v=stage-1-55q');
+    pagesKit ||= import('./finish-pages.js?v=stage-1-59x');
     pagesKit.then((kit) => { kit.prepare(v.done, v.preview); if (plain) return kit.drawPages(v.done, v.preview); }).catch(() => {});
   };
 
