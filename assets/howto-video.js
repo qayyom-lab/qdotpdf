@@ -7,7 +7,9 @@
     'sign-pdf': 'NmDTfWqE3Yo', 'fill-pdf-forms': 'f-k9E4OhEq4', 'create-pdf': 'oAk0pTTjhC0', 'jpg-to-pdf': '2SsS6e4sEC8',
     'ocr-pdf': '5soNRLnQmnA', 'redact-pdf': 'lmxivgYWLyA', 'delete-pdf-pages': '3hxqk725hi0',
     // Second set, 27 Dec 2026. A tool without an id here simply shows no YouTube link.
-    'pdf-to-word': 'n5zoVkS0m4Y', 'unlock-pdf': 'l5mTAzwgSnI', 'watermark-pdf': 'NbF5LNHifvk'
+    'pdf-to-word': 'n5zoVkS0m4Y', 'unlock-pdf': 'l5mTAzwgSnI', 'watermark-pdf': 'NbF5LNHifvk',
+    'pdf-to-excel': 'OFdFMDqfqKc', 'protect-pdf': 'k7r5OE5u26c', 'add-page-numbers-to-pdf': 'kX7QPZ3Wz6E',
+    'organize-pdf': 'UBpuaPKdOS4', 'crop-pdf': '7Hs41CE2lZE'
   };
   function youtubeLink(src) {
     const id = YOUTUBE[/([\w-]+)\.webm/.exec(src || '')?.[1]];
