@@ -61,7 +61,7 @@ function reader(theme) {
     for (const n of node.children) {
       const v = attr(n, 'val');
       switch (n.localName) {
-        case 'rFonts': put('name', fontName(n, 'ascii', 'asciiTheme') || fontName(n, 'hAnsi', 'hAnsiTheme')); put('csName', fontName(n, 'cs', 'cstheme')); put('hint', attr(n, 'hint')); break;
+        case 'rFonts': put('name', fontName(n, 'ascii', 'asciiTheme') || fontName(n, 'hAnsi', 'hAnsiTheme')); put('csName', fontName(n, 'cs', 'cstheme')); if (attr(n, 'cstheme') || attr(n, 'cs')) out.csTheme = !!attr(n, 'cstheme'); put('hint', attr(n, 'hint')); break;
         case 'sz': put('size', numAttr(n, 'val', 20) / 2); break; case 'szCs': put('csSize', numAttr(n, 'val', 20) / 2); break;
         case 'b': case 'i': case 'bCs': case 'iCs': case 'caps': case 'smallCaps': case 'strike': case 'dstrike': case 'vanish': case 'rtl': case 'cs': case 'outline': case 'shadow': case 'emboss': case 'imprint': case 'webHidden': out[n.localName] = v === null || !/^(0|false|off)$/.test(v); break;
         case 'u': out.u = v === 'none' ? '' : v || 'single'; out.uColor = color(n, 'color'); break;
@@ -71,6 +71,8 @@ function reader(theme) {
         case 'vertAlign': out.vert = v; break; case 'position': out.rise = numAttr(n, 'val', 0) / 2; break;
         case 'spacing': out.gap = tw(n, 'val', 0); break; case 'w': out.wide = numAttr(n, 'val', 100) / 100; break; case 'kern': out.kern = numAttr(n, 'val', 0) / 2; break;
         case 'rStyle': out.style = v; break;
+        case 'ligatures': out.liga = /standard|all/i.test(v || ''); break;
+        case 'textOutline': { const c = kid(n, 'solidFill'); out.edge = c && color(kids(c)[0]) ? { color: color(kids(c)[0]), width: Math.max(.25, numAttr(n, 'w', 9525) / 12700) } : null; break; }
       }
     }
     return out;
@@ -196,6 +198,7 @@ export async function openDocument(bytes, { pause = async () => {}, say = () => 
     theme, notes: new Set(), mode, tab: tw(kid(settings, 'defaultTabStop'), 'val', 36) || 36, evenOdd: !!flag(settings, 'evenAndOddHeaders'), mirror: !!flag(settings, 'mirrorMargins'), keepShift: !!flag(compat, 'doNotExpandShiftReturn'), arts: [], fonts: new Set(), arabic: false, cjk: false, signs: false,
     sections: [], footnotes: new Map(), endnotes: new Map(), notePr: { foot: {}, end: {} }, title: ''
   };
+  if (flag(compat, 'doNotUseHTMLParagraphAutoSpacing')) book.addSpaces = true; // otherwise the larger of two spaces counts
   if (flag(settings, 'autoHyphenation')) book.notes.add('hyphenation');
   // Looks are shared objects: the same look is always the same object, so the fonts are measured once.
   const looks = new Map(), fonts = new Map();
@@ -203,8 +206,8 @@ export async function openDocument(bytes, { pause = async () => {}, say = () => 
   book.fontOf = fontOf;
   function finish(r, extra) {
     const size = r.size || 10, scripted = r.vert === 'superscript' || r.vert === 'subscript', k = scripted ? .65 : 1, name = r.name || 'Times New Roman', back = r.highlight || r.shade || null;
-    const out = { f: fontOf(name, size * k, !!r.b, !!r.i), big: fontOf(name, size, !!r.b, !!r.i), fc: fontOf(r.csName || name, (r.csSize || size) * k, !!r.bCs, !!r.iCs), color: r.color && r.color !== 'auto' ? r.color : (back || extra.shade) && dark(back || extra.shade) ? 'FFFFFF' : '000000', u: r.u || '', uColor: r.uColor || null, strike: r.strike ? 1 : r.dstrike ? 2 : 0, caps: !!r.caps, small: !!r.smallCaps && !r.caps, back, box: r.box && !r.box.none ? r.box : null, rise: (r.rise || 0) + (r.vert === 'superscript' ? size * .36 : r.vert === 'subscript' ? -size * .087 : 0), gap: r.gap || 0, wide: r.wide || 1, hidden: !!r.vanish, complex: !!(r.rtl || r.cs), rtl: !!r.rtl, kern: !!r.kern && r.kern <= size, outline: !!r.outline, link: extra.link || null, script: scripted };
-    const key = [fontKey(out.f), fontKey(out.fc), out.color, out.u, out.uColor, out.strike, out.caps, out.small, out.back, out.box && JSON.stringify(out.box), out.rise, out.gap, out.wide, out.hidden, out.complex, out.rtl, out.kern, out.outline, out.link && (out.link.url || '#' + out.link.to), out.script].join('|');
+    const out = { f: fontOf(name, size * k, !!r.b, !!r.i), big: fontOf(name, size, !!r.b, !!r.i), fc: fontOf(r.csName || name, (r.csSize || size) * k, !!r.bCs, !!r.iCs), fd: r.csTheme && name !== r.csName ? fontOf(name, (r.csSize || size) * k, !!r.bCs, !!r.iCs) : null, color: r.color && r.color !== 'auto' ? r.color : (back || extra.shade) && dark(back || extra.shade) ? 'FFFFFF' : '000000', u: r.u || '', uColor: r.uColor || null, strike: r.strike ? 1 : r.dstrike ? 2 : 0, caps: !!r.caps, small: !!r.smallCaps && !r.caps, back, box: r.box && !r.box.none ? r.box : null, rise: (r.rise || 0) + (r.vert === 'superscript' ? size * .36 : r.vert === 'subscript' ? -size * .087 : 0), gap: r.gap || 0, wide: r.wide || 1, hidden: !!r.vanish, complex: !!(r.rtl || r.cs), rtl: !!r.rtl, kern: !!r.kern && r.kern <= size, liga: !!r.liga, edge: r.edge || null, outline: !!r.outline, link: extra.link || null, script: scripted };
+    const key = [fontKey(out.f), fontKey(out.fc), out.fd && fontKey(out.fd), out.color, out.u, out.uColor, out.strike, out.caps, out.small, out.back, out.box && JSON.stringify(out.box), out.rise, out.gap, out.wide, out.hidden, out.complex, out.rtl, out.kern, out.liga, out.edge && out.edge.color + out.edge.width, out.outline, out.link && (out.link.url || '#' + out.link.to), out.script].join('|');
     if (!looks.has(key)) looks.set(key, out); return looks.get(key);
   }
   const fontKey = f => f.name + f.size + f.bold + f.italic;
@@ -277,7 +280,7 @@ export async function openDocument(bytes, { pause = async () => {}, say = () => 
     if (!(mark.vanish && !kids(n).some(c => c.localName === 'r'))) out.label = label(shaded, p, mark);
     const direct = new Map(), lookFor = (rPr, link) => { const key = rPr ? rPr.outerHTML : ''; const id = key + '|' + (link?.url || link?.to || ''); if (!direct.has(id)) { const r = letters(shaded, p, rPr ? read.run(rPr) : null); direct.set(id, finish(r, { shade: shaded.shade, link })); } return direct.get(id); };
     const fields = []; // open fields, innermost last
-    const put = item => { const f = fields[fields.length - 1]; if (f && !f.shown) return; if (fields.some(x => x.live && x.shown)) { const live = fields.find(x => x.live); live.look ||= item.r; return; } items.push(item); };
+    const put = item => { const f = fields[fields.length - 1]; if (f && !f.shown) return; if (fields.some(x => x.live && x.shown)) { const live = fields.find(x => x.live); live.look ||= item.r; if (item.k === 't' && live.was !== undefined) live.was += item.t; return; } items.push(item); };
     async function inline(node, link) {
       for (const c of kids(node)) {
         switch (c.localName) {
@@ -297,10 +300,11 @@ export async function openDocument(bytes, { pause = async () => {}, say = () => 
     function decode(f) {
       const name = (FIELD.exec(f.code)?.[1] || '').toUpperCase(), fmt = /\\\*\s*(\w+)/.exec(f.code.replace(/\\\*\s*MERGEFORMAT/i, ''))?.[1];
       if (['PAGE', 'NUMPAGES', 'SECTIONPAGES', 'SECTION'].includes(name)) { f.live = name; f.fmt = fmt; }
+      if (name === 'PAGEREF') { const to = /PAGEREF\s+"?([^\s"\\]+)/i.exec(f.code)?.[1]; if (to && !/\\p\b/.test(f.code)) { f.live = name; f.to = to; f.fmt = fmt; f.was = ''; } }
       if (name === 'HYPERLINK') { const to = /\\l\s+"([^"]+)"/.exec(f.code)?.[1], url = /HYPERLINK\s+"([^"]+)"/i.exec(f.code)?.[1]; f.link = url && /^(https?|mailto):/i.test(url) ? { url } : to ? { to } : null; }
       if (name === 'FORMCHECKBOX') f.box = true;
     }
-    function close() { const f = fields.pop(); if (!f) return; if (f.live) put({ k: 'field', name: f.live, fmt: f.fmt, r: f.look || lookFor(f.pr || null) }); if (f.box) put({ k: 't', t: f.on ? '☒' : '☐', r: f.look || lookFor(f.pr || null) }); }
+    function close() { const f = fields.pop(); if (!f) return; if (f.live) put({ k: 'field', name: f.live, fmt: f.fmt, to: f.to, was: f.was, r: f.look || lookFor(f.pr || null) }); if (f.box) put({ k: 't', t: f.on ? '☒' : '☐', r: f.look || lookFor(f.pr || null) }); }
     async function run(r, link) {
       const rPr = kid(r, 'rPr'), l = [...fields].reverse().find(f => f.link)?.link || link; let look = lookFor(rPr, l);
       if (look.hidden) { for (const c of kids(r)) if (c.localName === 'fldChar' || c.localName === 'instrText') await piece(c, r, rPr, look, l); return; }

@@ -156,11 +156,12 @@ export class Pen {
     if (turn) this.pop(); this.pop();
   }
   /** One stretch of text with one look; x, y = left end on the baseline. Returns its width. rtl: the direction of the line. */
-  async text(text, f, x, y, { size = f.size, color = '000000', stretch = 1, rtl, base, space = 0, gap: letter = 0 } = {}) {
+  async text(text, f, x, y, { size = f.size, color = '000000', stretch = 1, rtl, base, space = 0, gap: letter = 0, edge = null } = {}) {
     if (!text) return 0;
     const v = face(f), wide = v.stretch * stretch, out = this.out;
     this.color(color);
     const start = (key) => { this.used.Font.set(this.book.names.get(key), this.book.fonts.get(key)); return '/' + this.book.names.get(key) + ' ' + n2(size) + ' Tf'; };
+    if (edge) { this.color(edge.color, true); out.push(n2(edge.width) + ' w 2 Tr'); }
     const open = 'BT ' + n2(wide * 100) + ' Tz 1 0 0 -1 ' + n2(x) + ' ' + n2(y) + ' Tm ';
     if (hasRtl(text)) {
       const line = await layoutLine([{ t: text, name: v.main.key }], async key => (await loadFont(key)).font, missing, base);
@@ -182,7 +183,7 @@ export class Pen {
         } else made += '<' + this.hex(piece.t, key, font) + '> Tj ';
         at += piece.width;
       }
-      out.push(made + 'ET');
+      out.push(made + (edge ? '0 Tr ' : '') + 'ET');
       return at * size * wide;
     }
     // Ordinary text: signs that the font lacks come from the wide fallback font.
@@ -200,7 +201,7 @@ export class Pen {
       at += a;
     }
     await flush();
-    out.push(made + 'ET');
+    out.push(made + (edge ? '0 Tr ' : '') + 'ET');
     return at * size * wide;
   }
   hex(text, key, font) {

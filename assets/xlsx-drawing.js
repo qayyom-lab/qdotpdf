@@ -184,6 +184,24 @@ function outline(d, x, y, w, h) {
   }
   return box(x, y, w, h);
 }
+/** Where a shape keeps its words, as parts of its width and height from the left, top, right and bottom. */
+function inside(d, w, h) {
+  const s = Math.min(w, h), a = (name, other) => (d.adj[name] ?? other) / 1e5, both = (x, y = x) => [x, y, x, y]; if (d.custom.length || !(s > 0)) return both(0);
+  switch (d.geom) {
+    case 'roundRect': case 'flowChartAlternateProcess': { const k = Math.min(.5, a('adj', 16667)) * s * .29289; return both(k / w, k / h); }
+    case 'ellipse': case 'flowChartConnector': return both(.14645);
+    case 'diamond': case 'flowChartDecision': return both(.25);
+    case 'triangle': { const k = a('adj', 5e4); return [k / 2, .5, 1 - (k / 2 + .5), 0]; }
+    case 'flowChartExtract': return [.25, .5, .25, 0]; case 'rtTriangle': return [1 / 12, 7 / 12, 5 / 12, 1 / 12];
+    case 'hexagon': { const k = a('adj', 25000), q = -.25 * w / s, wide = k + q > 0, q6 = (k + (wide ? q : 0)) / q; return both(((wide ? 4 : 2) - q6 * (wide ? 3 : 2)) / 24); }
+    case 'octagon': { const k = a('adj', 29289) * s / 2; return both(k / w, k / h); }
+    case 'plus': return both(0, a('adj', 25000) * s / h);
+    case 'rightArrow': case 'leftArrow': { const t = (1 - a('adj1', 5e4)) / 2, tip = a('adj2', 5e4) * s / w * 2 * t; return d.geom === 'rightArrow' ? [0, t, tip, t] : [tip, t, 0, t]; }
+    case 'downArrow': case 'upArrow': { const t = (1 - a('adj1', 5e4)) / 2, tip = a('adj2', 5e4) * s / h * 2 * t; return d.geom === 'downArrow' ? [t, 0, t, tip] : [t, tip, t, 0]; }
+    case 'homePlate': return [0, 0, a('adj', 5e4) * s / w / 2, 0]; case 'chevron': return both(a('adj', 5e4) * s / w, 0);
+  }
+  return both(0);
+}
 const isOpen = d => /^(line|straightConnector1|bentConnector\d|curvedConnector\d)$/.test(d.geom) && !d.custom.length;
 export async function drawArt(pen, d, x, y, w, h, s) {
   if (d.type === 'chart') { await drawChart(pen, d.chart, x, y, w, h, s); return; }
@@ -207,7 +225,7 @@ export async function drawArt(pen, d, x, y, w, h, s) {
       if (pts.length > 1 && (none || isOpen(d))) { if (d.line.tail && d.line.tail !== 'none') tip(pts[pts.length - 2], pts[pts.length - 1]); if (d.line.head && d.line.head !== 'none') tip(pts[1], pts[0]); }
     }
   }
-  if (d.box) await s.paintBox(pen, d.box, x, y, w, h); else if (d.text) await paintText(pen, d.text, x, y, w, h);
+  if (d.box) { const [l, t, r, b] = inside(d, w, h); await s.paintBox(pen, d.box, x + l * w, y + t * h, w * (1 - l - r), h * (1 - t - b)); } else if (d.text) await paintText(pen, d.text, x, y, w, h);
   while (popped-- > 0) pen.pop();
 }
 export function drawSpark(pen, k, values, x, y, w, h) {

@@ -4,7 +4,7 @@ import bidiFactory from './vendor/bidi.min.mjs';
 import { Book, face, hasRtl, loadFonts, measure, readable } from './xlsx-pen.js?v=stage-1-59';
 import { drawArt } from './xlsx-drawing.js?v=stage-1-59';
 import { countAs } from './docx-open.js?v=stage-1-59';
-import { realFont } from './docx-widths.js?v=stage-1-59';
+import { arabicWidth, realFont } from './docx-widths.js?v=stage-1-59';
 
 const EPS = .02, SPACE = /[ \u2000-\u200a\u3000]/, RTL_CHAR = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 const CJK = /[\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
@@ -16,18 +16,21 @@ const wides = new Map();
 function wide(text, f) {
   if (!text) return 0;
   const real = realFont(f.name, f.bold)?.widths;
+  if (hasRtl(text)) { const w = arabicWidth(text, f.name, f.bold, c => measure(c, f) / f.size); return w === null ? measure(text, f) : w * f.size; }
   if (!real) return measure(text, f);
-  if (hasRtl(text)) return measure(text, f);
   let w = 0; for (const c of text) { const i = c.charCodeAt(0) - 32; w += i >= 0 && i < 95 ? real[i] * f.size : i === 128 ? real[0] * f.size : i === 0x2019 - 32 || i === 0x2018 - 32 ? real[12] * f.size : i === 0x2013 - 32 ? real[16] * f.size : measure(c, f); }
   return w;
 }
-/** How much closer the letters of a word stand when a Word file asks for kerning. */
+/** How much closer the letters of a word stand when a Word file asks for kerning or for joined letters (fi, ti, tt). */
 const kerned = new Map();
-function kerning(text, f) {
-  if (text.length < 2 || realFont(f.name, f.bold)?.widths || hasRtl(text)) return 0; const { real, key } = face(f).main, id = key + text; let k = kerned.get(id);
-  if (k === undefined) { try { k = real.layout(text, { kern: true, liga: false, clig: false, calt: false }).advanceWidth; for (const g of real.glyphsForString(text)) k -= g.advanceWidth; k /= real.unitsPerEm; } catch { k = 0; } if (kerned.size > 60000) kerned.clear(); kerned.set(id, k); }
+function kerning(text, f, kern, liga) {
+  if (text.length < 2 || realFont(f.name, f.bold)?.widths || hasRtl(text)) return 0; const { real, key } = face(f).main, id = key + (kern ? 'k' : '') + (liga ? 'l' : '') + text; let k = kerned.get(id);
+  if (k === undefined) { try { k = real.layout(text, { kern, liga, clig: liga, calt: false }).advanceWidth; for (const g of real.glyphsForString(text)) k -= g.advanceWidth; k /= real.unitsPerEm; } catch { k = 0; } if (kerned.size > 60000) kerned.clear(); kerned.set(id, k); }
   return k * f.size;
 }
+/** Arabic letters of Word's fonts are smaller than those of our Arabic font: draw ours a little smaller, the same for every word, instead of only narrower. */
+const sizes = new Map(), SAMPLE = 'السادة شركة المثال للتجارة العامة';
+function smaller(f) { const id = f.name + (f.bold ? '|b' : ''); if (!sizes.has(id)) sizes.set(id, Math.min(1, Math.max(.7, Math.sqrt(wide(SAMPLE, f) / measure(SAMPLE, f))))); return sizes.get(id); }
 /** Height above and below the baseline of one line of a font, with the gap that Word adds. */
 function lineOf(f) {
   let v = wides.get(f); if (v) return v;
@@ -42,7 +45,7 @@ const atomsOf = new WeakMap();
 function cut(par, book) {
   if (atomsOf.has(par)) return atomsOf.get(par);
   const out = []; let open = true; // may the line break before the next word?
-  const word = (t, r, f) => { const w = (wide(t, f) + (r.kern ? kerning(t, f) : 0)) * r.wide + r.gap * [...t].length; out.push({ k: 'w', t, r, f, w, brk: open }); open = false; };
+  const word = (t, r, f) => { const w = (wide(t, f) + (r.kern || r.liga && !r.gap ? kerning(t, f, r.kern, r.liga && !r.gap) : 0)) * r.wide + r.gap * [...t].length; out.push({ k: 'w', t, r, f, w, brk: open }); open = false; };
   const text = (t, r, f) => {
     for (const part of t.match(/[ \u2000-\u200a\u3000]+|[^ \u2000-\u200a\u3000]+/g) || []) {
       if (SPACE.test(part[0])) { out.push({ k: 's', t: part, r, f, w: wide(part, f) * r.wide + r.gap * part.length }); open = true; continue; }
@@ -56,7 +59,7 @@ function cut(par, book) {
   for (const it of par.items) {
     if (it.k === 't') {
       const { r } = it; let t = readable(it.t, r.f.name); if (r.caps) t = t.toUpperCase();
-      const parts = r.complex ? [[t, r.fc]] : hasRtl(t) ? (t.match(/[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]+(?:[\s\u0660-\u0669]+(?=[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]))*|[^\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]+/g) || []).map(x => [x, RTL_CHAR.test(x) ? r.fc : r.f]) : [[t, r.f]];
+      const parts = r.complex ? r.fd ? (t.match(/[0-9A-Za-z][0-9A-Za-z.,:\/%-]*[0-9A-Za-z]|[0-9A-Za-z]|[^0-9A-Za-z]+/g) || []).map(x => [x, /[0-9A-Za-z]/.test(x) ? r.fd : r.fc]) : [[t, r.fc]] : hasRtl(t) ? (t.match(/[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]+(?:[\s\u0660-\u0669]+(?=[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]))*|[^\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]+/g) || []).map(x => [x, RTL_CHAR.test(x) ? r.fc : r.f]) : [[t, r.f]];
       for (const [x, f] of parts) {
         if (r.small) { const low = book.fontOf(f.name, f.size * .8, f.bold, f.italic); for (const y of x.match(/[\p{Ll}]+|[^\p{Ll}]+/gu) || []) text(y.toUpperCase(), r, /\p{Ll}/u.test(y) ? low : f); }
         else text(x, r, f);
@@ -77,15 +80,16 @@ const visible = l => l && !l.none ? l : null;
 
 /* ---------- Pages ---------- */
 export function plan(book, choice = {}) {
-  let total = book.pagesInWord || 1, early = new Map(), made;
+  let total = book.pagesInWord || 1, early = new Map(), known = new Map(), numbers = [], made;
   for (let turn = 0; turn < 4; turn++) {
-    made = lay(book, choice, total, early);
+    made = lay(book, choice, total, early, known, numbers);
     const again = made.again, off = made.pages.length !== total; total = made.pages.length; early = made.early;
-    if (!again && !(off && made.usesTotal)) break;
+    const now = made.pages.map(p => countAs(p.number, p.env.numberFmt || 'decimal')), moved = made.usesMarks && (now.join() !== numbers.join() || [...made.marks].some(([k, v]) => known.get(k)?.page !== v.page)); known = made.marks; numbers = now;
+    if (!again && !(off && made.usesTotal) && !moved) break;
   }
   return made;
 }
-function lay(book, choice, total, early) {
+function lay(book, choice, total, early, known, pages_) {
   const pages = [], marks = new Map(), heads = [], later = new Map(), state = { usesTotal: false, again: false };
   for (const [k, v] of early) later.set(k, v);
 
@@ -96,12 +100,13 @@ function lay(book, choice, total, early) {
     if (a.name === 'PAGE') return countAs(env.number ?? 1, ({ roman: 'lowerRoman', ROMAN: 'upperRoman', alphabetic: 'lowerLetter', ALPHABETIC: 'upperLetter' })[a.fmt] || env.numberFmt || 'decimal');
     if (a.name === 'NUMPAGES') { state.usesTotal = true; return countAs(total, ({ roman: 'lowerRoman', ROMAN: 'upperRoman' })[a.fmt] || 'decimal'); }
     if (a.name === 'SECTIONPAGES') { state.usesTotal = true; return String(env.sectionPages ? env.sectionPages() : total); }
+    if (a.name === 'PAGEREF') { state.usesMarks = true; const at = marks.get(a.to) || known.get(a.to); return at && pages_[at.page] !== undefined ? pages_[at.page] : a.was || '1'; }
     if (a.name === 'SECTION') return String((env.section ?? 0) + 1);
     return '';
   };
   const { numbers } = book, noteNumber = a => numbers.get(a.id + (a.end ? 'e' : 'f')) || '';
-  const nextStop = (p, at) => {
-    const own = p.tabs?.find(t => t.at > at + .05 && t.kind !== 'bar' && t.kind !== 'num'), hang = p.left > at + .05 && p.first < 0 ? { at: p.left, kind: 'left' } : null;
+  const nextStop = (p, at, label) => {
+    const own = p.tabs?.find(t => t.at > at + .05 && t.kind !== 'bar' && (label || t.kind !== 'num')), hang = p.left > at + .05 && p.first < 0 ? { at: p.left, kind: 'left' } : null;
     if (own && (!hang || own.at <= hang.at)) return own; if (hang) return hang;
     return { at: (Math.floor(at / book.tab + 1e-3) + 1) * book.tab, kind: 'left', auto: true };
   };
@@ -123,7 +128,7 @@ function lay(book, choice, total, early) {
       const l = par.label, t = readable(l.look.caps ? l.text.toUpperCase() : l.text, l.look.f.name), f = hasRtl(t) || l.look.complex ? l.look.fc : l.look.f, w = wide(t, f) * l.look.wide;
       if (l.align === 'right' || l.align === 'end') cur -= w; else if (l.align === 'center') cur -= w / 2;
       if (t) { placed.push({ a: { k: 'w', t, r: l.look, f }, x: cur, w }); cur += w; }
-      if (l.after === 'tab') { const s = nextStop(p, cur), w2 = s.at - cur; placed.push({ a: { k: 's', t: '', r: l.look, f }, x: cur, w: w2, fixed: true }); cur += w2; }
+      if (l.after === 'tab') { const s = nextStop(p, cur, true), w2 = s.at - cur; placed.push({ a: { k: 's', t: '', r: l.look, f }, x: cur, w: w2, fixed: true }); cur += w2; }
       else if (l.after === 'space') { const w2 = wide(' ', f); placed.push({ a: { k: 's', t: ' ', r: l.look, f }, x: cur, w: w2, fixed: true }); cur += w2; }
     }
     const least = placed.length;
@@ -157,7 +162,7 @@ function lay(book, choice, total, early) {
     const add = (f, rise = 0) => { const v = lineOf(f); up = Math.max(up, v.up + v.gap + rise); down = Math.max(down, v.down - rise); any = true; };
     for (const s of segs) for (const { a } of s.placed) {
       if (a.k === 'art') { const e = a.art.edge, h = a.art.h + (e ? e.t + e.b : 0); artUp = Math.max(artUp, h + a.r.rise); any = true; }
-      else if (a.r && (a.k !== 'br' || !any)) { if (a.k === 'w' && !a.t) continue; add(a.r.script ? a.r.big : a.f || a.r.f, a.r.script ? 0 : a.r.rise); }
+      else if (a.r && (a.k !== 'br' || !any)) { if (a.k === 'w' && !a.t) continue; add(a.r.script ? a.r.big : a.f || a.r.f, a.r.script ? 0 : a.r.rise); if (a.r.fd && a.r.complex) add(a.r.fd); }
     }
     if (!any) add(end.f); // the paragraph mark counts only on an empty line
     const natural = up + down; let h, base;
@@ -181,7 +186,7 @@ function lay(book, choice, total, early) {
       const next = []; for (const [a, b] of free) { if (f.x1 <= a || f.x0 >= b) { next.push([a, b]); continue; } const l = [a, f.x0], r = [f.x1, b], big = f.x0 - x0 >= x1 - f.x1; if (f.side !== 'right' && (f.side !== 'largest' || big) && l[1] - l[0] > 0) next.push(l); if (f.side !== 'left' && (f.side !== 'largest' || !big) && r[1] - r[0] > 0) next.push(r); }
       free = next;
     }
-    const enough = down === Infinity ? free : free.filter(([a, b]) => b - a >= 72 || b - a >= (x1 - x0) * .6); return { free: enough, down };
+    const enough = down === Infinity ? free : free.filter(([a, b]) => b - a >= (book.mode >= 15 ? 15 : 56.7) || b - a >= (x1 - x0) * .6); return { free: enough, down };
   };
   const place = (S, art, x0, w, y, lineX) => { // where an anchored drawing stands
     const g = S.geo, H = { page: [0, g.w], margin: [g.left, g.w - g.left - g.right], column: [x0, w], character: [lineX, 0], leftMargin: [0, g.left], insideMargin: [0, g.left], rightMargin: [g.w - g.right, g.right], outsideMargin: [g.w - g.right, g.right] }, V = { page: [0, g.h], margin: [g.top, g.h - g.top - g.bottom], paragraph: [y, 0], line: [y, 0], topMargin: [0, g.top], insideMargin: [0, g.top], bottomMargin: [g.h - g.bottom, g.bottom], outsideMargin: [g.h - g.bottom, g.bottom] };
@@ -210,15 +215,20 @@ function lay(book, choice, total, early) {
     if (!b) return 0; const p = b.p, before = p.beforeAuto ? (a ? 14 : 0) : p.before; if (!a) return before;
     if (a.kind !== 'p') return before; const q = a.p, same = q.style === p.style, after = q.afterAuto ? 14 : q.after;
     const x = q.contextualSpacing && same ? 0 : after, y = p.contextualSpacing && same ? 0 : before;
-    return p.beforeAuto || q.afterAuto ? Math.max(x, y) : x + y;
+    return p.beforeAuto || q.afterAuto || !book.addSpaces ? Math.max(x, y) : x + y; // Word takes the larger one, as web pages do
   };
+  const firstOf = b => { while (b?.kind === 'table') b = b.rows[0]?.cells[0]?.blocks[0]; return b; };
+  /** Space between a paragraph and the table below it. */
+  const spaceUnder = (a, t) => a.p.contextualSpacing && firstOf(t)?.p?.style === a.p.style ? 0 : a.p.afterAuto ? 14 : a.p.after;
+  /** Width of the next word: a gap beside a picture that is narrower stays empty. */
+  const firstWord = (par, st, env) => { let w = st.first && par.label ? wide(readable(par.label.text, par.label.look.f.name), par.label.look.f) : 0, any = false; for (const a of cut(par, book).slice(st.i, st.i + 40)) { if (a.k === 's' || a.k === 'tab' || a.k === 'br') { if (any) break; continue; } if (a.k === 'float' || a.k === 'mark' || a.k === 'was') continue; if (any && a.brk) break; any = true; w += a.live ? wide(liveText(a, env), a.f) : a.w; } return w; };
   /** One row of text at y: usually one stretch, more when a picture stands in the middle. */
   function rowAt(S, par, st, y, x0, w, env) {
     const { p } = par, edge = p.lines, l = visible(edge?.left), r = visible(edge?.right); void l; void r;
     const guess = st.guess || lineOf(par.end.f).up + lineOf(par.end.f).down, first = st.first ? p.first : 0, from = p.left + first, to = w - p.right; let free, start = y;
     for (let n = 0; n < 60; n++) {
       const v0 = p.bidi ? x0 + w - to : x0 + Math.min(from, p.left), v1 = p.bidi ? x0 + w - Math.min(from, p.left) : x0 + to, hole = S.floats.length ? holes(S, y, guess, v0, Math.max(v1, v0 + 1)) : { free: [[v0, v1]] };
-      if (hole.free.length) { free = hole.free; break; } y = hole.down;
+      const fits = hole.down === Infinity ? hole.free : hole.free.filter(([a, b]) => b - a >= Math.min(firstWord(par, st, env), v1 - v0)); if (fits.length) { free = fits; break; } y = hole.down;
     }
     free ||= [[x0 + p.left, x0 + to]];
     const segs = []; let now = st;
@@ -259,10 +269,10 @@ function lay(book, choice, total, early) {
     };
     if (!rtl) { for (const q of group) push(q, text(q), at(q), q.w, 0); return; }
     bidi ??= bidiFactory();
-    const all = group.map(text).join(''), { levels } = bidi.getEmbeddingLevels(all, p.bidi ? 'rtl' : 'ltr'), bits = []; let c = 0;
+    const all = group.map(q => q.a.r?.rtl ? text(q).replace(/(\d)\/(?=\d)/g, '$1|') : text(q)).join('') /* Word turns 28/12/2026 round in right-to-left text */, { levels } = bidi.getEmbeddingLevels(all, p.bidi ? 'rtl' : 'ltr'), bits = []; let c = 0;
     for (const q of group) {
-      const t = text(q); let from = 0; const forced = q.a.r?.rtl && !/[\p{L}\p{N}]/u.test(t);
-      for (let k = 1; k <= t.length; k++) if (k === t.length || levels[c + k] !== levels[c + from]) { const s = t.slice(from, k); bits.push({ q, t: s, level: forced ? 1 : levels[c + from], w: t.length === s.length ? q.w : wide(s, q.a.f) * q.a.r.wide }); from = k; }
+      const t = text(q); let from = 0; 
+      for (let k = 1; k <= t.length; k++) if (k === t.length || levels[c + k] !== levels[c + from]) { const s = t.slice(from, k); bits.push({ q, t: s, level: levels[c + from], w: t.length === s.length ? q.w : wide(s, q.a.f) * q.a.r.wide }); from = k; }
       c += t.length;
     }
     const top = Math.max(...bits.map(b => b.level)); for (let level = top; level > 0; level--) for (let i = 0; i < bits.length; i++) { if (bits[i].level < level) continue; let e = i; while (e + 1 < bits.length && bits[e + 1].level >= level) e++; bits.splice(i, e - i + 1, ...bits.slice(i, e + 1).reverse()); i = e; }
@@ -291,7 +301,7 @@ function lay(book, choice, total, early) {
       const par = blocks[b], next = blocks[b + 1];
       if (par.kind === 'table') {
         if (par.t.float) { const g = tableSize(par, w, env), rows = tableRows(par, g, env), H = rows.reduce((n, r) => n + r.h, 0), f = par.t.float, art = tableArt(f, g.w, H), at = place(S, art, x0, w, y, x0); S.floats.push({ x0: at.x - f.left, x1: at.x + g.w + f.right, y0: at.y - f.top, y1: at.y + H + f.bottom }); let ty = at.y; const items = []; rows.forEach((r, i) => { items.push(...drawTableRow(par, g, rows, i, at.x, ty, r.h, r.cells.map(c => c.pieces), true, i === rows.length - 1)); ty += r.h; }); pieces.push({ y: at.y, h: 0, items }); continue; }
-        if (prev?.kind === 'p') y += prev.p.afterAuto ? 14 : prev.p.after;
+        if (prev?.kind === 'p') y += spaceUnder(prev, par);
         const g = tableSize(par, w, env), rows = tableRows(par, g, env); rows.forEach((r, i) => { pieces.push({ y, h: r.h, items: drawTableRow(par, g, rows, i, x0 + g.x, y, r.h, r.cells.map(c => c.pieces), i === 0, i === rows.length - 1) }); y += r.h; }); prev = par; continue;
       }
       if (par.p.frame && par.p.frame.wrap !== 'none' || par.p.frame?.drop) { const got = framed(S, blocks, b, x0, w, y + gapBetween(prev, par), env); pieces.push({ y, h: 0, items: got.items }); b += got.n - 1; continue; }
@@ -308,8 +318,8 @@ function lay(book, choice, total, early) {
   /** Paragraphs in a frame: big first letters and older "framed" text. */
   function framed(S, blocks, b, x0, w, y, env) {
     const f = blocks[b].p.frame, key = JSON.stringify(f), list = []; while (blocks[b + list.length]?.kind === 'p' && JSON.stringify(blocks[b + list.length].p.frame) === key) list.push(blocks[b + list.length]);
-    const plain = list.map(q => ({ ...q, p: { ...q.p, frame: null } })), wd = Math.min(w, f.w || Math.max(...plain.map(q => widths(q).most)) + .5), got = stack(plain, 0, wd, 0, S.geo, env, true); let x, top, h = f.hRule === 'exact' && f.h ? f.h : Math.max(got.h, f.h || 0);
-    if (f.drop) { const host = blocks[b + list.length], one = host?.kind === 'p' ? high(host, [{ placed: [], last: true, kind: 'end' }], env).h : 14; h = Math.max(1, f.lines) * one; x = f.drop === 'margin' ? x0 - wd : x0; top = y; move(got.pieces.flatMap(q => q.items), 0, 0); }
+    const plain = list.map(q => ({ ...q, p: { ...q.p, frame: null } })), wd = Math.min(w, f.w || Math.max(...plain.map(q => widths(q).most - cut(q, book).reduce((n, a) => n + (a.live ? wide('00', a.f) - wide(liveText(a, env), a.f) : 0), 0))) + .05), got = stack(plain, 0, wd, 0, S.geo, env, true); let x, top, h = f.hRule === 'exact' && f.h ? f.h : Math.max(got.h, f.h || 0);
+    if (f.drop) { const host = blocks[b + list.length], one = host?.kind === 'p' ? high(host, [{ placed: [], last: true, kind: 'end' }], env).h : 14; h = plain[0].p.rule === 'exact' ? got.h : Math.max(1, f.lines) * one; x = f.drop === 'margin' ? x0 - wd : x0; top = y; move(got.pieces.flatMap(q => q.items), 0, 0); }
     else { const at = place(S, tableArt({ hAnchor: f.hAnchor, vAnchor: f.vAnchor, x: f.x, y: f.y, xAlign: f.xAlign, yAlign: f.yAlign }, wd, h), x0, w, y, x0); x = at.x; top = at.y; }
     const items = move(got.pieces.flatMap(q => q.items), x, top); if (f.drop !== 'margin') S.floats.push({ x0: x - f.hSpace, x1: x + wd + f.hSpace, y0: top - f.vSpace, y1: top + h - (f.drop ? 1 : 0) + f.vSpace, side: 'bothSides' });
     return { items, n: list.length };
@@ -371,7 +381,7 @@ function lay(book, choice, total, early) {
         const x = g.rtl ? g.w - g.edges[c.at + c.span] : g.edges[c.at], turned = /^(btLr|tbRl|tbRlV|tbLrV)$/.test(c.turn || ''), inner = Math.max(1, cw - pad.left - pad.right);
         if (c.merge === 'continue') return { c, x, w: cw, pad, line, pieces: [], h: 0 };
         if (turned) { const long = r.height?.h ? r.height.h - pad.top - pad.bottom : Math.min(400, Math.max(...c.blocks.map(b => widths(b).most)) + 2), got = stack(c.blocks, 0, long, 0, env.geo, env, true); return { c, x, w: cw, pad, line, turned, long, got, pieces: [], h: r.height ? 0 : long + pad.top + pad.bottom }; }
-        const got = stack(c.blocks, 0, inner, 0, env.geo, env, true); return { c, x, w: cw, pad, line, pieces: got.pieces, text: got.h, h: got.bottom + pad.top + pad.bottom };
+        const got = stack(c.blocks, 0, inner, 0, env.geo, env, true); return { c, x, w: cw, pad, line, pieces: got.pieces, text: got.h, tail: got.pieces.length ? Math.max(0, got.h - got.pieces.at(-1).y - got.pieces.at(-1).h) : 0, h: got.bottom + pad.top + pad.bottom };
       });
       const line = Math.max(0, ...cells.map(c => c.line)), need = Math.max(0, ...cells.filter(c => c.c.merge !== 'restart').map(c => c.h)), told = r.height; let h = need; if (told) h = told.rule === 'exact' ? told.h : Math.max(need, told.h); h += line; const under = ri === t.rows.length - 1 ? Math.max(0, ...r.cells.map(c => visible(edgeOf(t, ri, c, 'bottom'))?.width || 0)) : 0;
       return { r, cells, h: h + under, line, under, exact: told?.rule === 'exact' };
@@ -380,7 +390,7 @@ function lay(book, choice, total, early) {
     rows.forEach((row, i) => { for (const c of row.cells) if (c.c.merge === 'restart') { let e = i; while (e + 1 < rows.length && rows[e + 1].cells.some(o => o.c.at === c.c.at && o.c.merge === 'continue')) e++; c.until = e; let sum = 0; for (let k = i; k <= e; k++) sum += rows[k].h; if (c.h + row.line > sum + .01 && !rows[e].exact) rows[e].h += c.h + row.line - sum; } });
     rowCache.set(t, { g, rows }); return rows;
   }
-  function drawTableRow(t, g, rows, i, x0, y, h, texts, top, bottom, spanRoom) {
+  function drawTableRow(t, g, rows, i, x0, y, h, texts, top, bottom, spanRoom, above = i - 1) {
     const row = rows[i], out = [], last = i === rows.length - 1;
     for (const [k, cell] of row.cells.entries()) {
       const { c, x, w, pad } = cell, shadeH = h;
@@ -401,7 +411,7 @@ function lay(book, choice, total, early) {
       for (let n = 0; n < t.cols; n++) { const over = a >= 0 ? cellAt(t, a, n) : null, under = b < t.rows.length ? cellAt(t, b, n) : null, joined = over && under && under.merge === 'continue' && (over.merge === 'restart' || over.merge === 'continue'), l = joined ? null : stronger(over && edgeOf(t, a, over, 'bottom'), under && edgeOf(t, b, under, 'top')); if (run && l && run.l.width === l.width && run.l.kind === l.kind && run.l.color === l.color) run.to = n + 1; else { flush(); if (l) run = { from: n, to: n + 1, l }; } }
       flush();
     };
-    across(y, i - 1, i); if (bottom || last) across(y + h - (last ? row.under : 0), i, i + 1); void top;
+    across(y, above, i); if (bottom || last) across(y + h - (last ? row.under : 0), i, i + 1); void top;
     return out;
   }
   const copy = list => list.map(i => ({ ...i }));
@@ -451,7 +461,7 @@ function lay(book, choice, total, early) {
     if (p.pageBreakBefore && !(atTop && hardTop && page.items.length === 0 && page.lines.length === 0)) { breakPage(); prev = null; }
     if (p.frame && (p.frame.drop || p.frame.wrap !== 'none')) { const got = framed(S(), blocks, i, column().x, column().w, y + gapBetween(prev, par), page.env); page.items.push(...got.items); return got.n; }
     if (atTop && !hardTop) prev = null;
-    const up = joins(prev, par), dn = joins(par, next); let gap = atTop ? hardTop ? (p.beforeAuto || p.pageBreakBefore && page.index ? 0 : p.before) : topGap(p) : gapBetween(prev, par);
+    const up = joins(prev, par), dn = joins(par, next); let gap = atTop ? hardTop ? (p.beforeAuto || p.pageBreakBefore && page.index ? 0 : Math.max(0, p.before - (book.addSpaces ? 0 : over))) : topGap(p) : gapBetween(prev, par);
     if (p.keepNext && !atTop && next) { const need = gap + startNeed(blocks, i); if (y + need > floor() + .1 && need < page.bottom - page.colTop) { nextColumn(); gap = topGap(p); } }
     let st = { i: 0, first: true }, part = 0;
     for (;;) {
@@ -484,7 +494,7 @@ function lay(book, choice, total, early) {
 
   function putTable(blocks, i, prev) {
     const t = blocks[i], env = page.env;
-    if (prev?.kind === 'p' && !atTop) y += prev.p.afterAuto ? 14 : prev.p.after;
+    if (prev?.kind === 'p' && !atTop) y += spaceUnder(prev, t);
     if (t.t.float) {
       const { x, w } = column(), g = tableSize(t, w, env), rows = tableRows(t, g, env), H = rows.reduce((n, r) => n + r.h, 0), f = t.t.float;
       if (H < page.bottom - page.top) { let at = place(S(), tableArt(f, g.w, H), x, w, y, x); if (f.vAnchor === 'text' && at.y + H > floor() && !atTop) { nextColumn(); at = place(S(), tableArt(f, g.w, H), column().x, w, y, x); }
@@ -494,8 +504,10 @@ function lay(book, choice, total, early) {
     if (page.floats.length) { const first = rows[0]?.h || 12; for (let n = 0; n < 20; n++) { const hole = holes(S(), y, first, x + g.x, x + g.x + g.w); if (hole.free.some(([a, b]) => b - a >= g.w - 1)) break; if (hole.down === Infinity) break; y = hole.down; } }
     const top = rows.slice(0, headN).map(r => r.cells.map(c => copyPieces(c.pieces))); // kept aside, because drawing a row moves its lines to their place
     const headH = rows.slice(0, headN).reduce((n, r) => n + r.h, 0);
-    const again = () => { nextColumn(); ({ x, w } = column()); if (headN) for (let k = 0; k < headN; k++) { page.items.push(...drawTableRow(t, g, rows, k, x + g.x, y, rows[k].h, top[k].map(copyPieces), k === 0, false)); y += rows[k].h; } fresh = true; };
-    let fresh = atTop;
+    const again = () => { nextColumn(); ({ x, w } = column()); if (headN) for (let k = 0; k < headN; k++) { page.items.push(...drawTableRow(t, g, rows, k, x + g.x, y, rows[k].h, top[k].map(copyPieces), k === 0, false)); y += rows[k].h; } fresh = true; if (headN) lift = true; };
+    let fresh = atTop, lift = false;
+    /** The first row under repeated header rows starts below their bottom line, which can be thicker than its own top line. */
+    const under = (k, h) => { if (!lift) return [rows, h, undefined]; lift = false; const row = rows[k], line = Math.max(0, ...row.cells.map(c => stronger(edgeOf(t, headN - 1, cellAt(t, headN - 1, c.c.at) || c.c, 'bottom'), edgeOf(t, k, c.c, 'top'))?.width || 0)), more = Math.max(0, line - row.line), list = rows.slice(); list[k] = { ...row, line: row.line + more, h: row.h + more }; return [list, h + more, headN - 1]; };
     for (let k = 0; k < rows.length; k++) {
       const row = rows[k], kept = row.r.cells.some(c => c.blocks[0]?.kind === 'p' && c.blocks[0].p.keepNext && c.blocks.every(b => b.kind === 'p')); let h = row.h, texts = row.cells.map(c => c.pieces), notes = texts.flat().flatMap(q => q.notes || []);
       let need = h + extraNotes(notes); if ((kept || k < headN) && k + 1 < rows.length) { let n = k; let sum = 0; while (n < rows.length && n < k + 30 && (n < headN || rows[n].r.cells.some(c => c.blocks[0]?.kind === 'p' && c.blocks[0].p.keepNext))) sum += rows[n++].h; if (n < rows.length) sum += rows[n].h; if (sum < page.bottom - page.colTop - headH) need = Math.max(need, sum); }
@@ -504,12 +516,12 @@ function lay(book, choice, total, early) {
         let parts = canCut ? cutRow(row, floor() - y) : null;
         if (!parts && !fresh) { again(); if (y + h > floor() + .1 && !row.exact) parts = cutRow(row, floor() - y); }
         while (parts) {
-          page.items.push(...drawTableRow(t, g, rows, k, x + g.x, y, parts.h, parts.head, false, true, parts.h)); takeNotes(parts.head.flat().flatMap(q => q.notes || [])); y += parts.h; page.lines.push({ x, w, y: y - parts.h, h: parts.h }); atTop = false; again();
+          { const [list, tall, above] = under(k, parts.h); parts.h = tall; page.items.push(...drawTableRow(t, g, list, k, x + g.x, y, parts.h, parts.head, false, true, parts.h, above)); } takeNotes(parts.head.flat().flatMap(q => q.notes || [])); y += parts.h; page.lines.push({ x, w, y: y - parts.h, h: parts.h }); atTop = false; again();
           texts = parts.rest; h = parts.restH; parts = y + h > floor() + .1 ? cutRow({ ...row, cells: row.cells.map((c, n) => ({ ...c, pieces: texts[n] })) }, floor() - y) : null;
         }
       }
       notes = texts.flat().flatMap(q => q.notes || []); takeNotes(notes);
-      page.items.push(...drawTableRow(t, g, rows, k, x + g.x, y, h, texts, false, k === rows.length - 1 || nextBreaks(rows, k, y + h))); page.lines.push({ x, w, y, h }); y += h; atTop = false; fresh = false; page.maxY = Math.max(page.maxY, y);
+      const [list, tall, above] = under(k, h); h = tall; page.items.push(...drawTableRow(t, g, list, k, x + g.x, y, h, texts, false, k === rows.length - 1 || nextBreaks(rows, k, y + h), undefined, above)); page.lines.push({ x, w, y, h }); y += h; atTop = false; fresh = false; page.maxY = Math.max(page.maxY, y);
     }
   }
   const nextBreaks = (rows, k, at) => at + rows[k + 1].h > floor() + .1;
@@ -521,7 +533,7 @@ function lay(book, choice, total, early) {
       const free = room - row.line - c.pad.top - c.pad.bottom; let n = 0; while (n < c.pieces.length && c.pieces[n].y + c.pieces[n].h <= free + .1) n++;
       const real = c.pieces.filter(q => q.h > 0).length; if (n === 0 && real) stuck = true; if (n > 0 && n < c.pieces.length) { if (c.pieces.length - n === 1 && n > 1 && !c.pieces[n - 1].ends) n--; if (n === 1 && c.pieces.length > 2 && !c.pieces[0].ends) { n = 0; stuck = true; } }
       const a = c.pieces.slice(0, n), b = c.pieces.slice(n), from = b[0]?.y || 0; if (b.length) any = true; head.push(a); rest.push(b.map(q => ({ ...q, y: q.y - from, items: move(copy(q.items), 0, -from) })));
-      if (a.length) h = Math.max(h, a[a.length - 1].y + a[a.length - 1].h + c.pad.top + c.pad.bottom); if (b.length) { const e = b[b.length - 1]; restH = Math.max(restH, e.y + e.h - from + c.pad.top + c.pad.bottom); }
+      if (a.length) h = Math.max(h, a[a.length - 1].y + a[a.length - 1].h + c.pad.top + c.pad.bottom); if (b.length) { const e = b[b.length - 1]; restH = Math.max(restH, e.y + e.h - from + (c.tail || 0) + c.pad.top + c.pad.bottom); }
     }
     if (stuck || !any || h <= 0) return null; return { head, rest, h: Math.min(room, h + row.line), restH: restH + row.line };
   }
@@ -534,19 +546,19 @@ function lay(book, choice, total, early) {
   }
   const snap = () => ({ n: pages.length, page, items: page.items.length, floats: page.floats.length, lines: page.lines.length, notes: page.notes.length, noteH: page.noteH, maxY: page.maxY, y, col, atTop, hardTop, number, marks: new Map(marks), heads: heads.length, colTop: page.colTop });
   const back = s => { pages.length = s.n; page = s.page; page.items.length = s.items; page.floats.length = s.floats; page.lines.length = s.lines; page.notes.length = s.notes; ({ y, col, atTop, hardTop, number } = s); page.noteH = s.noteH; page.maxY = s.maxY; page.colTop = s.colTop; marks.clear(); for (const [k, v] of s.marks) marks.set(k, v); heads.length = s.heads; for (const m of [rowCache]) m.clear(); };
-  let before = null;
+  let before = null, over = 0; // over: the space under the last paragraph of the section before
   book.sections.forEach((s, index) => {
     const old = sec; sec = s; secIndex = index;
     const same = old && old.w === s.w && old.h === s.h, flow = s.type === 'continuous' && page && (same || choice.paper);
     if (!flow) { newPage(); if ((s.type === 'oddPage' && number % 2 === 0 || s.type === 'evenPage' && number % 2 === 1) && s.start === null) { page.blank = true; page.sec = old || s; newPage(); page.first = true; Object.assign(page, headOf(s, true, number)); } }
     else { if (before?.kind === 'p' && !atTop) page.maxY = Math.max(page.maxY, y); y = page.maxY = Math.max(page.maxY, y); if (before?.kind === 'p' && !atTop) y += before.p.after; page.colTop = y; page.cols = colsOf(s, page.geo); col = 0; page.sec = page.first && page.items.length === 0 ? s : page.sec; if (s.start !== null && atTop) page.number = number = s.start; }
-    const next = book.sections[index + 1], start = snap(); before = putBlocks(s.blocks);
+    over = before?.kind === 'p' ? before.p.after || 0 : 0; const next = book.sections[index + 1], start = snap(); before = putBlocks(s.blocks);
     if (s.cols.n > 1 && next?.type === 'continuous' && page.cols.length > 1) { // columns of equal height before the text goes on below
       const last = page.index, top = page.colTop; let lowH = 10, highH = page.bottom - top; const most = highH;
       for (let n = 0; n < 9; n++) { const mid = (lowH + highH) / 2; back(start); limit = { page: last, h: mid }; before = putBlocks(s.blocks); if (page.index > last) lowH = mid; else highH = mid; }
       back(start); limit = highH < most ? { page: last, h: highH + .2 } : null; before = putBlocks(s.blocks); limit = null; page.maxY = Math.max(page.maxY, y); y = page.maxY; col = 0;
     }
-    if (s.cols.line && s.cols.n > 1) for (const pg of pages.slice(start.n - 1)) if (pg.cols.length > 1) for (let c = 1; c < pg.cols.length; c++) { const cx = (pg.cols[c - 1].x + pg.cols[c - 1].w + pg.cols[c].x) / 2; pg.items.push({ k: 'edge', z: 1, x: cx, y: pg.colTop, x2: cx, y2: pg.maxY, line: { kind: 'single', width: .5, color: '000000' } }); }
+    if (s.cols.line && s.cols.n > 1) for (const pg of pages.slice(start.n - 1)) if (pg.cols.length > 1) for (let c = 1; c < pg.cols.length; c++) { if (!pg.lines.some(l => l.y >= pg.colTop - .1 && l.x >= pg.cols[c].x - .1)) break; const cx = (pg.cols[c - 1].x + pg.cols[c - 1].w + pg.cols[c].x) / 2; pg.items.push({ k: 'edge', z: 1, x: cx, y: pg.colTop, x2: cx, y2: pg.maxY, line: { kind: 'single', width: .5, color: '000000' } }); }
   });
   // Endnotes stand after the text.
   const ends = book.order.filter(a => a.end && book.endnotes.has(a.id)); if (ends.length) { if (y + 30 > floor()) nextColumn(); else y += (before?.p?.after || 0) + 8; page.items.push({ k: 'rect', z: 1, x: column().x, y: y - 3, w: 144, h: .5, color: '000000' }); for (const a of ends) { const env = page.env; page.env = { ...env, noteNo: noteNumber(a) }; const keep = page; putBlocks(book.endnotes.get(a.id).blocks.map(b => b)); keep.env = env; } }
@@ -563,7 +575,7 @@ function lay(book, choice, total, early) {
       line(e.top, box[0], box[1], box[2], box[1]); line(e.bottom, box[0], box[3], box[2], box[3]); line(e.left, box[0], box[1], box[0], box[3]); line(e.right, box[2], box[1], box[2], box[3]);
     }
   }
-  return { pages, marks, heads, early: later, again: state.again, usesTotal: state.usesTotal, stack };
+  return { pages, marks, heads, early: later, again: state.again, usesTotal: state.usesTotal, usesMarks: state.usesMarks, stack };
 }
 
 /* ---------- Drawing one page ---------- */
@@ -588,10 +600,11 @@ async function draw(pen, items, ctx) {
   for (const i of list) {
     if (i.k === 'rect') pen.rect(i.x, i.y, i.w, i.h, i.color);
     else if (i.k === 'edge') edge(pen, i);
+    else if (i.k === 'text' && i.t === '•' && /^symbol$/i.test(i.f.name)) await pen.text('•', i.f, i.x, i.y + i.f.size * .1, { color: i.r.color, size: i.f.size * 1.3 }); // a larger dot than in other fonts
     else if (i.k === 'text') {
       const { r, f } = i, natural = measure(i.t, f) + 0, spaces = i.space ? (i.t.match(/ /g) || []).length : 0, letters = r.gap && !i.rtl ? [...i.t].length : 0, target = i.w - i.space * spaces - letters * r.gap, color = r.color;
       if (r.back) { const v = lineOf(f); pen.rect(i.x, i.y - v.up, i.w, v.up + v.down, r.back); }
-      if (!(i.gapOnly && !i.t.trim() && !r.u && !r.strike && i.rtl) && natural > 0) await pen.text(i.t, f, i.x, i.y, { color, stretch: natural ? target / natural : 1, base: i.level & 1 ? true : undefined, space: i.space, gap: r.gap && !i.rtl ? r.gap : 0 });
+      if (!(i.gapOnly && !i.t.trim() && !r.u && !r.strike && i.rtl) && natural > 0) await pen.text(i.t, f, i.x, i.y, { color, size: f.size * (i.rtl ? smaller(f) : 1), stretch: natural ? target / natural / (i.rtl ? smaller(f) : 1) : 1, base: i.level & 1 ? true : undefined, space: i.space, gap: r.gap && !i.rtl ? r.gap : 0, edge: r.edge });
       if (r.u && !(r.u === 'words' && !i.t.trim())) under(pen, r.u, i.x, i.y, i.w, r.f, inkOf(r.uColor || color));
       if (r.strike) { const t = Math.max(.4, f.size * .05); if (r.strike === 1) pen.rect(i.x, i.y - f.size * .27, i.w, t, color); else { pen.rect(i.x, i.y - f.size * .31, i.w, t, color); pen.rect(i.x, i.y - f.size * .21, i.w, t, color); } }
       if (r.box) { const v = lineOf(f); for (const e of [[i.x, i.y - v.up, i.x + i.w, i.y - v.up], [i.x, i.y + v.down, i.x + i.w, i.y + v.down], [i.x, i.y - v.up, i.x, i.y + v.down], [i.x + i.w, i.y - v.up, i.x + i.w, i.y + v.down]]) edge(pen, { x: e[0], y: e[1], x2: e[2], y2: e[3], line: r.box }); }
