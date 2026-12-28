@@ -20,6 +20,8 @@ const FONTS = {
   'arial narrow': [[0.9219, 0.2104, 0.728, 0.2104, 0.1313], 0, [0.9355, 0.2119, 0.0], '7L7L9UfyfyoRiE5m9j9jaRgl7L9j7L7Lfyfyfyfyfyfyfyfyfyfy7L7LglglglfysoiEiEkckciEh6lLkc7Le0iEfynjkclLiElLkciEh6kciEqpiEiEh67L7L7Ld8fy9jfyfye0fyfy7Lfyfy6d6de06dnjfyfyfyfy9je07Lfye0kce0e0e09l7g9lgl', '7L9jdhfyfyoRkc6D9j9jaRgl7L9j7L7Lfyfyfyfyfyfyfyfyfyfy9j9jglglglh6rikckckckciEh6lLkc7Lfykch6njkclLiElLkciEh6kciEqpiEiEh69j7L9jglfy9jfyh6fyh6fy9jh6h67L7Lfy7LoRh6h6h6h6aRfy9jh6fylLfyfye0aR7PaRgl'],
   'comic sans ms': [[1.1021, 0.2915, 0.7998, 0.2754, 0.0], 0, [1.1021, 0.2915, 0.0], '', ''],
   'sakkal majalla': [[0.8838, 0.5127, 0.6812, 0.3188, 0.3477], 0, [0.8838, 0.5127, 0.0], '', ''],
+  'traditional arabic': [[0.9941, 0.5005, 0.9941, 0.5005, 0.0], 0, [0.9941, 0.5005, 0.0], '', ''],
+  'simplified arabic': [[1.1797, 0.478, 1.1797, 0.478, 0.0], 0, [1.1797, 0.478, 0.0], '', ''],
   'symbol': [[1.0054, 0.2197, 0.6934, 0.2158, 0.1499], 0, [1.0054, 0.2197, 0.0], '', ''],
   'wingdings': [[0.8989, 0.2109, 0.6934, 0.2158, 0.1499], 0, [0.8989, 0.2109, 0.0], '', ''],
   'dubai': [[1.129, 0.559, 0.758, 0.246, 0.2], 0, [1.129, 0.559, 0.0], '', ''],
@@ -47,16 +49,40 @@ const ARABIC = {
 for (const same of ['times new roman', 'simplified arabic', 'simplified arabic fixed', 'courier new', 'microsoft sans serif']) ARABIC[same] = ARABIC.arial;
 // Letter: its first form in the table, and whether it joins the next letter (2), only the one before (1) or none (0).
 const LETTERS = { 0x621: [0, 0], 0x622: [1, 1], 0x623: [3, 1], 0x624: [5, 1], 0x625: [7, 1], 0x626: [9, 2], 0x627: [13, 1], 0x628: [15, 2], 0x629: [19, 1], 0x62a: [21, 2], 0x62b: [25, 2], 0x62c: [29, 2], 0x62d: [33, 2], 0x62e: [37, 2], 0x62f: [41, 1], 0x630: [43, 1], 0x631: [45, 1], 0x632: [47, 1], 0x633: [49, 2], 0x634: [53, 2], 0x635: [57, 2], 0x636: [61, 2], 0x637: [65, 2], 0x638: [69, 2], 0x639: [73, 2], 0x63a: [77, 2], 0x641: [81, 2], 0x642: [85, 2], 0x643: [89, 2], 0x644: [93, 2], 0x645: [97, 2], 0x646: [101, 2], 0x647: [105, 2], 0x648: [109, 1], 0x649: [111, 1], 0x64a: [113, 2] }, SIGNS = { 0x640: 125, 0x60c: 126, 0x61b: 127, 0x61f: 128 }, LAM_ALEF = { 0x622: 117, 0x623: 119, 0x625: 121, 0x627: 123 }, MARK = /[\u064b-\u065f\u0670]/;
+// Where Word sets letters closer, in thousandths of the size: after waw, after ra, kaf before a tall or round letter, lam + meem at the start, jeem or hah + meem,
+// a tooth + hah at the start, kaf + waw, kaf + taa marbuta, teeth + noon at the end, fa or qaf + yeh at the end, a tooth + heh, the word Allah, a tooth + hah at the end. Regular, bold.
+const CLOSER = {
+  'calibri': [[52, 130, 97, 0, 0, 0, -30, 145, 82, 275, 0, 25, -175], [52, 110, 80, 0, 0, 0, -30, 160, 88, 287, 0, 9, -198]],
+  'sakkal majalla': [[68, 113, 0, 297, 0, 0, 0, 0, 94, 230, 178, 157], [68, 113, 0, 310, 0, 0, 0, 0, 101, 240, 175, 184]],
+  'traditional arabic': [[71, 120, 0, 310, 298, 260, 180, 200, 19, 166, 0, 151], [71, 92, 0, 270, 258, 278, 180, 156, 76, 215, 0, 219]],
+  'dubai': [[0, 25, 16, 0, 0, 0, 0, 0, 0, 413, 0, 0], [0, 22, 12, 0, 0, 0, 0, 0, 0, 439, 0, 0]]
+};
+function closer(list, i, joined, rule) {
+  const c = String.fromCharCode(list[i]), n = String.fromCharCode(list[i + 1] || 32), last = !LETTERS[list[i + 2]], tooth = 'بتثنيئ'.includes(c); if (!LETTERS[list[i + 1]]) return 0;
+  if ('وؤ'.includes(c)) return rule[0]; if ('رز'.includes(c)) return rule[1];
+  if (c === 'ك') return ('كلدمهةو'.includes(n) ? rule[2] : 0) + ('وؤ'.includes(n) ? rule[6] : n === 'ة' ? rule[7] : 0);
+  if (c === 'ل' && n === 'م' && !joined) return rule[3]; if ('جحخ'.includes(c) && n === 'م') return rule[4];
+  if (tooth && 'جحخ'.includes(n)) return last ? rule[12] || 0 : joined ? 0 : rule[5]; if (tooth && n === 'ن' && last) return rule[8]; if ('فق'.includes(c) && 'يى'.includes(n) && last) return rule[9]; if (tooth && n === 'ه') return rule[10];
+  return 0;
+}
+// Latin signs of the Arabic fonts that have no twin here: space, digits and brackets, and how wide the letters are beside those of the stand-in font.
+const LATIN = { 'sakkal majalla': [.1514, .404, .246], 'traditional arabic': [.2441, .489, .303], 'simplified arabic': [.3174, .528, .251], 'dubai': [.24, .538, .361] }, NAMES = { 'sakkal majalla': [4.45, 'Sakkal Majalla'], 'traditional arabic': [7.239, 'Traditional Arabic'], 'simplified arabic': [6.774, 'Simplified Arabic'], 'dubai': [2.386, 'Dubai'] };
+/** The same for a Latin sign or word in such a font; null when the font has a twin. `measure` measures in the stand-in font, for size 1. */
+export function latinWidth(text, name, measure) {
+  const key = (name || '').toLowerCase().trim(), l = LATIN[key]; if (!l) return null; const scale = (l.scale ||= NAMES[key][0] / measure(NAMES[key][1]));
+  let sum = 0; for (const c of text) sum += c === ' ' || c === '\u00a0' ? l[0] : c >= '0' && c <= '9' ? l[1] : /[()[\]]/.test(c) ? l[2] : measure(c) * scale; return sum;
+}
 /** Width of an Arabic word in its Word font, for size 1. Null when the font or a letter is not known; `other` measures signs that are not Arabic. */
 export function arabicWidth(text, name, bold, other) {
   const f = ARABIC[(name || '').toLowerCase().trim()]; if (!f) return null;
-  const list = [...text].filter(c => !MARK.test(c)).map(c => c.charCodeAt(0)), w = bold && f[2] || f[1], at = i => (DIGITS.indexOf(w[i * 2]) * 60 + DIGITS.indexOf(w[i * 2 + 1])) / f[0]; let sum = 0, joined = false;
+  const list = [...text].filter(c => !MARK.test(c)).map(c => c.charCodeAt(0)), rule = CLOSER[(name || '').toLowerCase().trim()]?.[bold ? 1 : 0], w = bold && f[2] || f[1], at = i => (DIGITS.indexOf(w[i * 2]) * 60 + DIGITS.indexOf(w[i * 2 + 1])) / f[0]; let sum = 0, joined = false;
   for (let i = 0; i < list.length; i++) {
     const c = list[i], l = LETTERS[c];
     if (!l) { if (c === 0x640) { sum += at(125); joined = true; continue; } joined = false; if (SIGNS[c]) sum += at(SIGNS[c]); else if (c >= 0x660 && c <= 0x669) sum += at(c - 0x660 + 129); else if (c >= 0x600 && c < 0x700) return null; else sum += other(String.fromCharCode(c)); continue; }
     if (c === 0x644 && LAM_ALEF[list[i + 1]]) { sum += at(LAM_ALEF[list[i + 1]] + (joined ? 1 : 0)); i++; joined = false; continue; }
     const next = list[i + 1], on = l[1] === 2 && (next === 0x640 || !!LETTERS[next]?.[1]); // alone, end, start, middle
-    const form = l[1] === 0 ? 0 : joined ? on ? 3 : 1 : on ? 2 : 0; let v = at(l[0] + form); if (!v) v = at(l[0] + (form === 0 ? 1 : form === 1 ? 0 : 5 - form)) || .5; sum += v; joined = on;
+    const form = l[1] === 0 ? 0 : joined ? on ? 3 : 1 : on ? 2 : 0; let v = at(l[0] + form); if (!v) v = at(l[0] + (form === 0 ? 1 : form === 1 ? 0 : 5 - form)) || .5; sum += v; if (rule) sum -= closer(list, i, joined, rule) / 1000; joined = on;
   }
+  if (rule && text.replace(/[^\u0621-\u064a]/g, '') === 'الله') sum -= rule[11] / 1000;
   return sum;
 }

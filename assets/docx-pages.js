@@ -4,7 +4,7 @@ import bidiFactory from './vendor/bidi.min.mjs';
 import { Book, face, hasRtl, loadFonts, measure, readable } from './xlsx-pen.js?v=stage-1-59';
 import { drawArt } from './xlsx-drawing.js?v=stage-1-59';
 import { countAs } from './docx-open.js?v=stage-1-59';
-import { arabicWidth, realFont } from './docx-widths.js?v=stage-1-59';
+import { arabicWidth, latinWidth, realFont } from './docx-widths.js?v=stage-1-59';
 
 const EPS = .02, SPACE = /[ \u2000-\u200a\u3000]/, RTL_CHAR = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 const CJK = /[\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
@@ -16,8 +16,8 @@ const wides = new Map();
 function wide(text, f) {
   if (!text) return 0;
   const real = realFont(f.name, f.bold)?.widths;
-  if (hasRtl(text)) { const w = arabicWidth(text, f.name, f.bold, c => measure(c, f) / f.size); return w === null ? measure(text, f) : w * f.size; }
-  if (!real) return measure(text, f);
+  if (hasRtl(text)) { const w = arabicWidth(text, f.name, f.bold, c => wide(c, f) / f.size); return w === null ? measure(text, f) : w * f.size; }
+  if (!real) { const w = latinWidth(text, f.name, t => measure(t, f) / f.size); return w === null ? measure(text, f) : w * f.size; }
   let w = 0; for (const c of text) { const i = c.charCodeAt(0) - 32; w += i >= 0 && i < 95 ? real[i] * f.size : i === 128 ? real[0] * f.size : i === 0x2019 - 32 || i === 0x2018 - 32 ? real[12] * f.size : i === 0x2013 - 32 ? real[16] * f.size : measure(c, f); }
   return w;
 }
@@ -30,7 +30,7 @@ function kerning(text, f, kern, liga) {
 }
 /** Arabic letters of Word's fonts are smaller than those of our Arabic font: draw ours a little smaller, the same for every word, instead of only narrower. */
 const sizes = new Map(), SAMPLE = 'السادة شركة المثال للتجارة العامة';
-function smaller(f) { const id = f.name + (f.bold ? '|b' : ''); if (!sizes.has(id)) sizes.set(id, Math.min(1, Math.max(.7, Math.sqrt(wide(SAMPLE, f) / measure(SAMPLE, f))))); return sizes.get(id); }
+function smaller(f) { const id = f.name + (f.bold ? '|b' : ''); if (!sizes.has(id)) sizes.set(id, Math.min(1.12, Math.max(.7, Math.sqrt(wide(SAMPLE, f) / measure(SAMPLE, f))))); return sizes.get(id); }
 /** Height above and below the baseline of one line of a font, with the gap that Word adds. */
 function lineOf(f) {
   let v = wides.get(f); if (v) return v;
@@ -40,6 +40,14 @@ function lineOf(f) {
   v = { up: up * f.size, down: down * f.size, gap: gap * f.size }; wides.set(f, v); return v;
 }
 
+/** The text of a line for putting right-to-left words in order: a slash between two numbers counts as a plain sign, as in Word. */
+const turned = list => { const all = list.map(l => l[0]).join(''), own = list.flatMap(([t, rtl]) => Array(t.length).fill(rtl)); return all.replace(/\//g, (c, i) => own[i] && /\d/.test(all[i - 1] || '') && /\d/.test(all[i + 1] || '') ? '|' : c); };
+/** Right-to-left text in pieces: numbers take the font of Latin text in Word, except those that belong to Latin words (QP-2026). */
+function digits(t) {
+  const out = []; let latin = false;
+  for (const part of t.match(/\d+(?:[.,:]\d+)*|\D+/g) || []) { const number = /\d/.test(part[0]); if (number) { out.push([part, !latin]); continue; } const strong = part.match(/[A-Za-z\u00c0-\u024f]|[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/g); if (strong) latin = !hasRtl(strong[strong.length - 1]); out.push([part, false]); }
+  return out;
+}
 /* ---------- A paragraph cut into words, gaps, tabs and pictures ---------- */
 const atomsOf = new WeakMap();
 function cut(par, book) {
@@ -59,7 +67,7 @@ function cut(par, book) {
   for (const it of par.items) {
     if (it.k === 't') {
       const { r } = it; let t = readable(it.t, r.f.name); if (r.caps) t = t.toUpperCase();
-      const parts = r.complex ? r.fd ? (t.match(/[0-9A-Za-z][0-9A-Za-z.,:\/%-]*[0-9A-Za-z]|[0-9A-Za-z]|[^0-9A-Za-z]+/g) || []).map(x => [x, /[0-9A-Za-z]/.test(x) ? r.fd : r.fc]) : [[t, r.fc]] : hasRtl(t) ? (t.match(/[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]+(?:[\s\u0660-\u0669]+(?=[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]))*|[^\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]+/g) || []).map(x => [x, RTL_CHAR.test(x) ? r.fc : r.f]) : [[t, r.f]];
+      const parts = r.complex ? r.fd ? digits(t).map(([x, own]) => [x, own ? r.fd : r.fc]) : [[t, r.fc]] : hasRtl(t) ? (t.match(/[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]+(?:[\s\u0660-\u0669]+(?=[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]))*|[^\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]+/g) || []).map(x => [x, RTL_CHAR.test(x) ? r.fc : r.f]) : [[t, r.f]];
       for (const [x, f] of parts) {
         if (r.small) { const low = book.fontOf(f.name, f.size * .8, f.bold, f.italic); for (const y of x.match(/[\p{Ll}]+|[^\p{Ll}]+/gu) || []) text(y.toUpperCase(), r, /\p{Ll}/u.test(y) ? low : f); }
         else text(x, r, f);
@@ -138,7 +146,7 @@ function lay(book, choice, total, early, known, pages_) {
         let w = a.w; if (a.live) { a.now = liveText(a, env); w = wide(a.now, a.f) * a.r.wide; }
         if (a.k === 'art') w = Math.min(w, Math.max(hi - lo, 1e3)); if (a.k === 'art' && a.art.item.rule && !a.w) w = hi - lo;
         if (a.brk && body) good = { n: placed.length, i, cur, pend: pend && { ...pend } };
-        if (endOf(w) - (squeeze ? gaps * .2 : 0) > Math.max(hi, pend && pend.kind !== 'left' ? pend.at : 0) + EPS) {
+        if (endOf(w) - (squeeze ? gaps / 6 : 0) > Math.max(hi, pend && pend.kind !== 'left' ? pend.at : 0) + EPS) {
           if (good) { placed.length = good.n; i = good.i; cur = good.cur; pend = good.pend; kind = 'wrap'; break; }
           if (a.k === 'w' && [...a.t].length > 1) { // one long word: cut between letters
             const chars = [...a.t]; let n = 0, sum = 0; for (; n < chars.length; n++) { const one = wide(chars[n], a.f) * a.r.wide + a.r.gap; if (endOf(sum + one) > hi + EPS) break; sum += one; }
@@ -162,7 +170,7 @@ function lay(book, choice, total, early, known, pages_) {
     const add = (f, rise = 0) => { const v = lineOf(f); up = Math.max(up, v.up + v.gap + rise); down = Math.max(down, v.down - rise); any = true; };
     for (const s of segs) for (const { a } of s.placed) {
       if (a.k === 'art') { const e = a.art.edge, h = a.art.h + (e ? e.t + e.b : 0); artUp = Math.max(artUp, h + a.r.rise); any = true; }
-      else if (a.r && (a.k !== 'br' || !any)) { if (a.k === 'w' && !a.t) continue; add(a.r.script ? a.r.big : a.f || a.r.f, a.r.script ? 0 : a.r.rise); if (a.r.fd && a.r.complex) add(a.r.fd); }
+      else if (a.r && (a.k !== 'br' || !any)) { if (a.k === 'w' && !a.t) continue; add(a.r.script ? a.r.big : a.f || a.r.f, a.r.script ? 0 : a.r.rise); }
     }
     if (!any) add(end.f); // the paragraph mark counts only on an empty line
     const natural = up + down; let h, base;
@@ -201,6 +209,7 @@ function lay(book, choice, total, early, known, pages_) {
   function float(S, art, x0, w, y, lineX) {
     const at = place(S, art, x0, w, y, lineX), item = { k: 'art', z: art.behind ? -2 : 3, order: art.order || 0, art, ...at };
     if (S.page && !fixedY(art) && at.y + at.h > S.geo.h - 4 && at.h < S.geo.h) item.y = at.y = Math.max(0, S.geo.h - at.h - 4); // stays on its page
+    const known = S.page && (later.get(S.page.index) || []).find(f => f.art === art); if (known) { item.x = at.x = known.x0 + art.dist.l; item.y = at.y = known.y0 + art.dist.t; } // Word leaves it there, also when the text then moves down
     const hole = art.wrap === 'none' ? null : { x0: at.x - art.dist.l, x1: at.x + at.w + art.dist.r, y0: at.y - art.dist.t, y1: at.y + at.h + art.dist.b, rows: art.wrap === 'rows', side: art.side, art };
     if (hole && !S.floats.some(f => f.art === art)) {
       S.floats.push(hole);
@@ -234,6 +243,7 @@ function lay(book, choice, total, early, known, pages_) {
     const segs = []; let now = st;
     for (const [a, b] of p.bidi ? free.slice().reverse() : free) {
       const lo = p.bidi ? x0 + w - b : a - x0, hi = p.bidi ? x0 + w - a : b - x0, touches = lo <= Math.min(from, p.left) + .5;
+      if (segs.length && firstWord(par, now, env) > hi - lo) continue; // the next word is too long for this gap
       const seg = fill(par, now, touches ? from : lo + (now.first ? Math.max(0, first) : 0), Math.max(hi, (touches ? from : lo) + 1), env); segs.push(seg); now = { i: seg.to, first: false };
       if (seg.last || ['line', 'page', 'column'].includes(seg.kind)) break;
     }
@@ -246,7 +256,7 @@ function lay(book, choice, total, early, known, pages_) {
     for (const seg of segs) {
       let { placed } = seg, tail = placed.length; while (tail > seg.least && ['s', 'mark', 'was', 'br', 'float'].includes(placed[tail - 1].a.k) && !(placed[tail - 1].a.k === 's' && placed[tail - 1].a.r.u && seg.last)) tail--;
       const body = placed.slice(0, tail), end = body.length ? body[body.length - 1].x + body[body.length - 1].w : seg.lo, room = seg.hi - end; let shift = 0, extra = 0;
-      const both = /^(both|distribute|thaiDistribute|(low|medium|high)Kashida)$/.test(p.align), stretch = both && (room > 0 || seg.kind !== 'end' && room < -EPS) && (seg.kind === 'wrap' || seg.kind === 'line' && !book.keepShift || p.align === 'distribute');
+      const both = /^(both|distribute|thaiDistribute|(low|medium|high)Kashida)$/.test(p.align), stretch = both && (room < -EPS || room > 0 && (seg.kind === 'wrap' || seg.kind === 'line' && !book.keepShift || p.align === 'distribute'));
       if (p.align === 'center') shift = room / 2; else if (p.align === 'right' || p.align === 'end') shift = room;
       let firstWord = seg.least; for (let k = body.length - 1; k >= 0; k--) if (body[k].a.k === 'tab') { firstWord = Math.max(firstWord, k + 1); break; }
       if (stretch) { let n = 0; for (let k = firstWord; k < body.length; k++) if (body[k].a.k === 's') n += body[k].a.t.length; if (n) { extra = room / n; let add = 0; for (let k = firstWord; k < body.length; k++) { body[k].x += add; if (body[k].a.k === 's') { const more = extra * body[k].a.t.length; body[k].w += more; add += more; } } } }
@@ -269,7 +279,7 @@ function lay(book, choice, total, early, known, pages_) {
     };
     if (!rtl) { for (const q of group) push(q, text(q), at(q), q.w, 0); return; }
     bidi ??= bidiFactory();
-    const all = group.map(q => q.a.r?.rtl ? text(q).replace(/(\d)\/(?=\d)/g, '$1|') : text(q)).join('') /* Word turns 28/12/2026 round in right-to-left text */, { levels } = bidi.getEmbeddingLevels(all, p.bidi ? 'rtl' : 'ltr'), bits = []; let c = 0;
+    const all = turned(group.map(q => [text(q), !!q.a.r?.rtl])) /* Word turns 28/12/2026 round in right-to-left text */, { levels } = bidi.getEmbeddingLevels(all, p.bidi ? 'rtl' : 'ltr'), bits = []; let c = 0;
     for (const q of group) {
       const t = text(q); let from = 0; 
       for (let k = 1; k <= t.length; k++) if (k === t.length || levels[c + k] !== levels[c + from]) { const s = t.slice(from, k); bits.push({ q, t: s, level: levels[c + from], w: t.length === s.length ? q.w : wide(s, q.a.f) * q.a.r.wide }); from = k; }
@@ -604,7 +614,7 @@ async function draw(pen, items, ctx) {
     else if (i.k === 'text') {
       const { r, f } = i, natural = measure(i.t, f) + 0, spaces = i.space ? (i.t.match(/ /g) || []).length : 0, letters = r.gap && !i.rtl ? [...i.t].length : 0, target = i.w - i.space * spaces - letters * r.gap, color = r.color;
       if (r.back) { const v = lineOf(f); pen.rect(i.x, i.y - v.up, i.w, v.up + v.down, r.back); }
-      if (!(i.gapOnly && !i.t.trim() && !r.u && !r.strike && i.rtl) && natural > 0) await pen.text(i.t, f, i.x, i.y, { color, size: f.size * (i.rtl ? smaller(f) : 1), stretch: natural ? target / natural / (i.rtl ? smaller(f) : 1) : 1, base: i.level & 1 ? true : undefined, space: i.space, gap: r.gap && !i.rtl ? r.gap : 0, edge: r.edge });
+      if (!(i.gapOnly && !i.t.trim() && !r.u && !r.strike && i.rtl) && natural > 0) { const small = i.rtl ? smaller(f) : 1, full = target / natural / small, stretch = i.rtl && !i.gapOnly ? Math.min(1.1, full) : full; /* a word is not drawn much wider than its letters: it stands in the middle of its place */ await pen.text(i.t, f, i.x + (full - stretch) * natural * small / 2, i.y, { color, size: f.size * small, stretch, base: i.level & 1 ? true : undefined, space: i.space, gap: r.gap && !i.rtl ? r.gap : 0, edge: r.edge }); }
       if (r.u && !(r.u === 'words' && !i.t.trim())) under(pen, r.u, i.x, i.y, i.w, r.f, inkOf(r.uColor || color));
       if (r.strike) { const t = Math.max(.4, f.size * .05); if (r.strike === 1) pen.rect(i.x, i.y - f.size * .27, i.w, t, color); else { pen.rect(i.x, i.y - f.size * .31, i.w, t, color); pen.rect(i.x, i.y - f.size * .21, i.w, t, color); } }
       if (r.box) { const v = lineOf(f); for (const e of [[i.x, i.y - v.up, i.x + i.w, i.y - v.up], [i.x, i.y + v.down, i.x + i.w, i.y + v.down], [i.x, i.y - v.up, i.x, i.y + v.down], [i.x + i.w, i.y - v.up, i.x + i.w, i.y + v.down]]) edge(pen, { x: e[0], y: e[1], x2: e[2], y2: e[3], line: r.box }); }
@@ -612,7 +622,7 @@ async function draw(pen, items, ctx) {
     } else if (i.k === 'lead') {
       const color = i.r.color; if (i.r.back) { const v = lineOf(i.f); pen.rect(i.x, i.y - v.up, i.w, v.up + v.down, i.r.back); }
       if (i.lead === 'underscore' || i.lead === 'heavy') pen.rect(i.x, i.y + i.f.size * .1, i.w, i.lead === 'heavy' ? 1 : .5, color);
-      else if (i.lead && i.lead !== 'none') { const c = i.lead === 'hyphen' ? '-' : i.lead === 'middleDot' ? '·' : '.', one = wide(c, i.f), n = Math.floor((i.w - one * .5) / one); if (n > 0) await pen.text(c.repeat(n), i.f, i.x + i.w - n * one, i.y, { color, stretch: one / measure(c, i.f) }); }
+      else if (i.lead && i.lead !== 'none') { const c = i.lead === 'hyphen' ? '-' : i.lead === 'middleDot' ? '·' : '.', one = wide(c, i.f), n = Math.floor(i.w / one - .7); if (n > 0) await pen.text(c.repeat(n), i.f, i.x + i.w - (n + .5) * one, i.y, { color, stretch: one / measure(c, i.f) }); }
       if (i.r.u) under(pen, i.r.u, i.x, i.y, i.w, i.f, inkOf(i.r.uColor || color));
       if (i.r.link) ctx.link(i.r.link, i.x, i.y - i.f.size * .8, i.w, i.f.size * 1.05);
     } else if (i.k === 'art') {
@@ -628,8 +638,10 @@ async function draw(pen, items, ctx) {
 }
 /** Letters pulled to the size of a box: the "DRAFT" across a page. */
 async function wordart(pen, d, i) {
-  const f = { ...d.font }; await loadFonts([f]); const w = measure(d.text, f), v = lineOf(f), up = v.up * .78, sx = i.w / w, sy = i.h / up; if (!(sx > 0 && sy > 0)) return;
-  pen.turn(d.turn || 0, i.x + i.w / 2, i.y + i.h / 2); pen.push(); pen.fade(d.alpha ?? 1); const size = f.size * sy; await pen.text(d.text, f, -i.w / 2, i.h / 2, { size, color: d.color, stretch: sx / sy }); pen.pop(); pen.pop();
+  const f = { ...d.font }; await loadFonts([f]); const { real } = face(f).main, v = lineOf(f); let ink = null, first = 0; try { const b = real.layout(d.text).bbox, em = real.unitsPerEm / f.size; if (b.maxX > b.minX && b.maxY > b.minY) { first = b.minX / em * face(f).stretch; if (d.trim) ink = { l: first, r: b.maxX / em * face(f).stretch, up: b.maxY / em, down: -b.minY / em }; } } catch { /* the whole line then */ }
+  const o = real['OS/2'], size = f.size / real.unitsPerEm; ink ||= { l: first, r: first + measure(d.text, f), up: (o?.typoAscender * size || v.up) + f.size * .046, down: (-o?.typoDescender * size || v.down) - f.size * .046 }; // without "trim" the box holds the font's whole height, not only these letters (measured in Word)
+  const sx = i.w / (ink.r - ink.l), sy = i.h / (ink.up + ink.down); if (!(sx > 0 && sy > 0)) return;
+  pen.turn(d.turn || 0, i.x + i.w / 2, i.y + i.h / 2); pen.push(); pen.fade(d.alpha ?? 1); await pen.text(d.text, f, -i.w / 2 - ink.l * sx, i.h / 2 - ink.down * sy, { size: f.size * sy, color: d.color, stretch: sx / sy, edge: d.line ? { color: d.line.hex, width: d.line.width } : null }); pen.pop(); pen.pop();
 }
 export async function paintPage(out, page, info) {
   const pen = out.page(page.paper.w, page.paper.h), { made, book } = info, inner = [];
