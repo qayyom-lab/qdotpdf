@@ -561,10 +561,17 @@ export async function paintPage(book, page, info) {
     paintBorders(pen, s, X, Y, lookOf, scale);
     // 5. Pictures, shapes and charts
     if (s.art.length) {
-      const { drawArt } = await import('./xlsx-drawing.js?v=stage-1-57c'), sx = s.x[cols[0]] + (cols[2] || 0), sy = s.y[rows[0]] + (rows[2] || 0), bw = W - X.from, bh = H - Y.from;
-      pen.clip(X.from - 1, Y.from - 1, bw + 2, bh + 2);
-      for (const a of s.art) { if (a.x > sx + bw || a.x + a.w < sx || a.y > sy + bh || a.y + a.h < sy) continue; const x = X.from + a.x - sx; await drawArt(pen, a.d, sheet.rtl ? W + heads.w - x - a.w : x, Y.from + a.y - sy, a.w, a.h, s); }
-      pen.pop();
+      const { drawArt } = await import('./xlsx-drawing.js?v=stage-1-57c');
+      // The page itself and, as in Excel, the repeated rows and columns with the pictures that stand in them.
+      const across = [{ p: X.from, n: W - X.from, at: s.x[cols[0]] + (cols[2] || 0) }], down = [{ p: Y.from, n: H - Y.from, at: s.y[rows[0]] + (rows[2] || 0) }];
+      if (X.head) across.push({ p: heads.w, n: X.from - heads.w, at: s.x[tc.from] });
+      if (Y.head) down.push({ p: heads.h, n: Y.from - heads.h, at: s.y[tr.from] });
+      for (const v of down) for (const h of across) {
+        const list = s.art.filter(a => a.x <= h.at + h.n && a.x + a.w >= h.at && a.y <= v.at + v.n && a.y + a.h >= v.at); if (!list.length) continue;
+        pen.clip((sheet.rtl ? W + heads.w - h.p - h.n : h.p) - 1, v.p - 1, h.n + 2, v.n + 2);
+        for (const a of list) { const x = h.p + a.x - h.at; await drawArt(pen, a.d, sheet.rtl ? W + heads.w - x - a.w : x, v.p + a.y - v.at, a.w, a.h, s); }
+        pen.pop();
+      }
     }
     for (const l of sheet.links) { const g = l.r2 - l.r1 < 5000 && l.c2 - l.c1 < 500 && spread(l); if (g) { const x = Math.max(0, g.x), y = Math.max(0, g.y); pen.link(l.url, x, y, Math.min(W, g.x + g.w) - x, Math.min(H, g.y + g.h) - y); } }
     if (heads.w) {
