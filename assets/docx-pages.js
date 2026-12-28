@@ -146,7 +146,7 @@ function lay(book, choice, total, early, known, pages_) {
         let w = a.w; if (a.live) { a.now = liveText(a, env); w = wide(a.now, a.f) * a.r.wide; }
         if (a.k === 'art') w = Math.min(w, Math.max(hi - lo, 1e3)); if (a.k === 'art' && a.art.item.rule && !a.w) w = hi - lo;
         if (a.brk && body) good = { n: placed.length, i, cur, pend: pend && { ...pend } };
-        if (endOf(w) - (squeeze ? gaps * .175 : 0) > Math.max(hi, pend && pend.kind !== 'left' ? pend.at : 0) + EPS) {
+        if (endOf(w) - (squeeze ? gaps * .171 : 0) > Math.max(hi, pend && pend.kind !== 'left' ? pend.at : 0) + EPS) {
           if (good) { placed.length = good.n; i = good.i; cur = good.cur; pend = good.pend; kind = 'wrap'; break; }
           if (a.k === 'w' && [...a.t].length > 1) { // one long word: cut between letters
             const chars = [...a.t]; let n = 0, sum = 0; for (; n < chars.length; n++) { const one = wide(chars[n], a.f) * a.r.wide + a.r.gap; if (endOf(sum + one) > hi + EPS) break; sum += one; }

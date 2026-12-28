@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
@@ -26,7 +27,7 @@ const notFound = async response => {
   } catch { response.writeHead(404).end(); }
 };
 
-createServer(async (request, response) => {
+const server = createServer(async (request, response) => {
   try {
     const path = decodeURIComponent(request.url.split('?')[0]);
     const localPath = path === '/' ? 'index.html' : path.slice(1);
@@ -43,4 +44,12 @@ createServer(async (request, response) => {
   } catch {
     await notFound(response);
   }
-}).listen(port, '127.0.0.1', () => console.log('QdotPDF.com is available at http://127.0.0.1:' + port));
+});
+// An older copy may still use this address: then the next free one is taken, so that the new copy opens and not the old one.
+let at = Number(port), tries = 0;
+server.on('error', error => { if (error.code === 'EADDRINUSE' && tries++ < 30) server.listen(++at, '127.0.0.1'); else { console.error('QdotPDF could not start: ' + error.message); process.exit(1); } });
+server.on('listening', () => {
+  const address = 'http://127.0.0.1:' + at + '/'; console.log('QdotPDF is running at ' + address + ' Keep this window open while using QdotPDF.');
+  if (process.argv.includes('open')) spawn('cmd', ['/c', 'start', '', address], { stdio: 'ignore', windowsHide: true }).on('error', () => {});
+});
+server.listen(at, '127.0.0.1');
