@@ -1,3 +1,16 @@
+# QdotPDF Stage 1.59 test copy: Convert menu in the header
+
+To test: double-click Start-QdotPDF.cmd in this folder and click "Convert" at the top.
+
+- New "Convert" menu on every page: PDF to Word, Excel, JPG, PNG and Text, and Excel, JPG, images and text to PDF. "See all conversion tools" goes to the Convert list on the homepage.
+- PDF to Word and PDF to Excel moved from the header into this menu. Edit, Merge, Split and Compress stay one click away.
+- On a conversion page, "Convert" is underlined and the tool you are on is marked in the menu.
+- It closes when you click elsewhere, choose a tool or press Escape. It also works with the keyboard.
+- Phones and tablets: a new "All tools" button beside Guides, in place of the menu. The smallest phones have no room for it.
+- Word to PDF joins the menu when that tool is ready.
+
+New file: assets/convert-menu-icons.svg. No new outside library.
+
 # QdotPDF Stage 1.58 test copy: how-to videos on nine tool pages
 
 To test: double-click Start-QdotPDF.cmd in this folder, open a tool below and press "Watch how it works".
