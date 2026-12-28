@@ -1,4 +1,4 @@
-# QdotPDF Stage 1.59 test copy: Word to PDF, and the Convert menu in the header
+# QdotPDF Stage 1.58 (28 Dec 2026): Word to PDF, Convert menu, how-to videos and smaller header buttons
 
 To test: double-click Start-QdotPDF.cmd in this folder. Open "Word to PDF" from the Convert menu, or drop a Word file on the homepage.
 
@@ -23,9 +23,7 @@ Convert menu:
 
 New files: word-to-pdf.html, assets/word-to-pdf.js, assets/docx-open.js, assets/docx-pages.js, assets/docx-vml.js, assets/docx-widths.js, assets/convert-menu-icons.svg. No new outside library.
 
-# QdotPDF Stage 1.58 test copy: how-to videos on nine tool pages
-
-To test: double-click Start-QdotPDF.cmd in this folder, open a tool below and press "Watch how it works".
+How-to videos, header buttons and small changes (test: open a tool below and press "Watch how it works"):
 
 - New "Watch how it works" video on eight pages: PDF to Word, PDF to Excel, Protect PDF, Unlock PDF, Watermark, Page numbers, Organize PDF and Crop PDF.
 - Compress PDF has a new video that shows its present page.
