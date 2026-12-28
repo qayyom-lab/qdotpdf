@@ -98,7 +98,7 @@ function showPage() {
   clearTimeout(wait);
   previous.disabled = job.page <= 0; next.disabled = job.page >= total - 1;
   $('print-preview-number').textContent = 'Page ' + (job.page + 1) + ' of ' + total; markPage();
-  $('xl-scale').textContent = !wanted().includes(job.page) ? 'This page is not in your PDF.' : paper.value === 'file' && margins.value === 'file' ? 'Paper and margins as in your Word file.' : 'The text is laid out again for the new page.';
+  const use = wanted(); $('xl-scale').textContent = !use.length ? 'Type the pages you want.' : !use.includes(job.page) ? 'This page is not in your PDF.' : paper.value === 'file' && margins.value === 'file' ? 'Paper and margins as in your Word file.' : 'The text is laid out again for the new page.';
   stage.style.setProperty('--shape', page.paper.w / page.paper.h); applyZoom();
   stage.classList.add('waiting');
   wait = setTimeout(() => void draw(page, version), 40);

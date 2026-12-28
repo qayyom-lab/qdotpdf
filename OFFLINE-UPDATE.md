@@ -1,15 +1,26 @@
-# QdotPDF Stage 1.59 test copy: Convert menu in the header
+# QdotPDF Stage 1.59 test copy: Word to PDF, and the Convert menu in the header
 
-To test: double-click Start-QdotPDF.cmd in this folder and click "Convert" at the top.
+To test: double-click Start-QdotPDF.cmd in this folder. Open "Word to PDF" from the Convert menu, or drop a Word file on the homepage.
 
-- New "Convert" menu on every page: PDF to Word, Excel, JPG, PNG and Text, and Excel, JPG, images and text to PDF. "See all conversion tools" goes to the Convert list on the homepage.
+Word to PDF (new tool):
+
+- Turns .docx and .docm files into PDF in the browser. Nothing is uploaded.
+- The preview shows the real pages, with small pictures of all pages below it.
+- Settings: all pages or chosen pages, paper size, margins, and bookmarks from the headings. Without any change the pages stay as in the Word file.
+- Kept: fonts of the same width, lists, tables, pictures, text boxes, shapes, charts, watermarks, headers, footers, page numbers, footnotes, columns, landscape pages, links, table of contents, Arabic.
+- Not possible yet: old .doc files, files with a password, pictures in the old Windows formats EMF and WMF. Equations are written on one line. The finish page says when something was left out.
+- Homepage: Word to PDF in All tools with "New", 39 tools, search and the drop window know Word files. Sentences saying "Word to PDF is not available yet" are corrected.
+- Excel to PDF: same results as before.
+
+Convert menu:
+
+- New "Convert" menu on every page: PDF to Word, Excel, JPG, PNG and Text, and Word, Excel, JPG, images and text to PDF. "See all conversion tools" goes to the Convert list on the homepage.
 - PDF to Word and PDF to Excel moved from the header into this menu. Edit, Merge, Split and Compress stay one click away.
 - On a conversion page, "Convert" is underlined and the tool you are on is marked in the menu.
 - It closes when you click elsewhere, choose a tool or press Escape. It also works with the keyboard.
 - Phones and tablets: a new "All tools" button beside Guides, in place of the menu. The smallest phones have no room for it.
-- Word to PDF joins the menu when that tool is ready.
 
-New file: assets/convert-menu-icons.svg. No new outside library.
+New files: word-to-pdf.html, assets/word-to-pdf.js, assets/docx-open.js, assets/docx-pages.js, assets/docx-vml.js, assets/docx-widths.js, assets/convert-menu-icons.svg. No new outside library.
 
 # QdotPDF Stage 1.58 test copy: how-to videos on nine tool pages
 
