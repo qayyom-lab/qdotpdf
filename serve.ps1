@@ -74,7 +74,7 @@ while ($listener.IsListening) {
   $local = ''
   try {
     $response.AddHeader('X-Content-Type-Options', 'nosniff')
-    $response.AddHeader('Cache-Control', 'no-cache')
+    $response.AddHeader('Cache-Control', 'no-store')
     $method = $request.HttpMethod
     if ($method -ne 'GET' -and $method -ne 'HEAD') {
       $response.StatusCode = 405
