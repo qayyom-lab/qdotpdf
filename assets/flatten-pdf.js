@@ -10,25 +10,34 @@ const frame = $('fl-page'), canvas = $('print-preview'), marks = $('fl-marks'), 
 const vendor = new URL('./vendor/', import.meta.url);
 const viewing = { isEvalSupported: false, cMapPacked: true, cMapUrl: new URL('cmaps/', vendor).href, standardFontDataUrl: new URL('standard_fonts/', vendor).href };
 const many = (n, one, more = one + 's') => n + ' ' + (n === 1 ? one : more);
-const withComments = () => $('f-what').value !== 'fields';
+const asPicture = () => $('fl-how').value === 'picture';
+const withComments = () => !$('fl-keep').checked;
 let open = null; // the PDF on show and what was found on its pages
 
-const wanted = item => !item.hidden && (item.kind !== 'comment' || withComments());
+const wanted = item => !item.hidden && !asPicture() && (item.kind !== 'comment' || withComments());
+const names = { field: ['form field', 'form fields'], comment: ['comment', 'comments'], signature: ['signature', 'signatures'] };
 const count = (items, kind) => items.filter(item => item.kind === kind).length;
 function sum(items) {
-  const parts = [];
-  if (count(items, 'field')) parts.push(many(count(items, 'field'), 'form field'));
-  if (count(items, 'signature')) parts.push(many(count(items, 'signature'), 'signature box', 'signature boxes'));
-  if (count(items, 'comment')) parts.push(many(count(items, 'comment'), 'comment or mark', 'comments and marks'));
+  const parts = Object.keys(names).filter(kind => count(items, kind)).map(kind => many(count(items, kind), ...names[kind]));
   return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts[0] || '';
 }
 function words() {
+  for (const row of document.querySelectorAll('.fl-row')) {
+    const input = row.querySelector('input');
+    input.checked = input.value === $('fl-how').value;
+    row.classList.toggle('on', input.checked);
+  }
   if (!open) return;
-  const all = open.found.flat(), now = all.filter(wanted), other = all.filter(item => item.kind === 'comment' && !item.hidden).length;
-  $('fl-found').textContent = sum(all.filter(item => !item.hidden)) || 'No form fields or comments in this PDF.';
-  $('fl-summary').textContent = now.length ? sum(now) + ' will become part of the page' : all.length && other ? 'No form fields here. Pick “Everything” to lock the comments' : 'Nothing to flatten: your PDF stays as it is';
-  $('fl-fill').hidden = !count(all, 'field');
-  $('fl-hint').textContent = now.length ? 'The framed parts get locked. The page looks the same.' : 'Nothing on these pages can be changed as a form.';
+  const all = open.found.flat().filter(item => !item.hidden), now = all.filter(wanted), comments = count(all, 'comment');
+  for (const kind of Object.keys(names)) {
+    const n = count(all, kind), chip = $('fl-n-' + kind);
+    chip.querySelector('b').textContent = n ? many(n, ...names[kind]) : 'No ' + names[kind][1];
+    chip.classList.toggle('no', !n);
+  }
+  $('fl-change').hidden = !count(all, 'field');
+  $('fl-keep-row').hidden = !comments || asPicture();
+  $('fl-summary').textContent = asPicture() ? (open.found.length === 1 ? 'The page becomes a picture' : 'All ' + open.found.length + ' pages become pictures')
+    : now.length ? sum(now) + ' will be locked' : comments ? 'Nothing to lock while the comments stay' : 'Nothing to lock in this PDF. It can still be turned into pictures';
 }
 function mark(number) {
   marks.replaceChildren();
@@ -64,7 +73,7 @@ async function showPage(job, number) {
 function tags() {
   for (const [i, tile] of open.tiles.entries()) {
     const n = open.found[i].filter(wanted).length;
-    tile.tag.textContent = n ? many(n, 'item') : 'No change'; tile.tag.classList.toggle('chg', !!n);
+    tile.tag.textContent = asPicture() ? 'Picture' : n ? many(n, 'item') : 'No change'; tile.tag.classList.toggle('chg', asPicture() || !!n);
     tile.button.setAttribute('aria-label', 'Page ' + (i + 1) + ', ' + tile.tag.textContent.toLowerCase());
   }
 }
@@ -115,16 +124,36 @@ function alike(one, two) {
   return far <= 1;
 }
 const listPages = list => (list.length === 1 ? 'page ' : 'pages ') + (list.length > 12 ? list.slice(0, 12).join(', ') + '…' : list.join(', ').replace(/, (\d+)$/, ' and $1'));
+/** Every page as one picture in a new, empty PDF: nothing of the old file comes along. */
+async function pictures(job, stage, say) {
+  const total = job.pdf.numPages, out = await PDFLib.PDFDocument.create(), sheet = document.createElement('canvas');
+  let links = false;
+  for (let n = 1; n <= total; n++) {
+    say('Making a picture of page ' + n + ' of ' + total + '…', n - 1); await stageYield(); checkStageCancel(stage);
+    const page = await job.pdf.getPage(n), base = page.getViewport({ scale: 1 });
+    links ||= (await page.getAnnotations()).some(item => item.subtype === 'Link');
+    await draw(page, Math.min(200 / 72, Math.sqrt(12e6 / (base.width * base.height)), 6000 / Math.max(base.width, base.height)), sheet);
+    const data = await new Promise((resolve, reject) => sheet.toBlob(blob => blob ? resolve(blob) : reject(Error('This browser could not make a picture of page ' + n + '.')), 'image/jpeg', .9));
+    const image = await out.embedJpg(new Uint8Array(await data.arrayBuffer()));
+    out.addPage([base.width, base.height]).drawImage(image, { x: 0, y: 0, width: base.width, height: base.height });
+    page.cleanup();
+  }
+  sheet.width = sheet.height = 0;
+  let title; try { title = job.doc?.getTitle(); } catch { /* unreadable title */ }
+  if (title) out.setTitle(title);
+  return { bytes: await out.save(), pages: total, pictures: total, note: 'The text on the pages can no longer be selected or searched.' + (links ? ' Links in the PDF no longer work.' : '') };
+}
 async function build(job, setup, progress) {
   const total = job.pdf.numPages, stage = beginStageProgress('Preparing pages…', { cancelAction: () => {} });
   const say = (text, n) => { progress(text); stage.set(text, n, total); };
   try {
+    const heading = $('finish-done').querySelector('h2'), save = $('print-download');
+    heading.textContent = 'PDF ready!'; save.textContent = 'Download PDF';
+    if (setup.how === 'picture') return await pictures(job, stage, say);
     const step = async i => { if (i % 5 === 0) { say('Preparing page ' + (i + 1) + ' of ' + total + '…', i * .6); await stageYield(); checkStageCancel(stage); } };
     const original = new Uint8Array(await job.file.arrayBuffer());
-    const { bytes, count: n, changed } = await flatten(original, { comments: setup.what !== 'fields', step });
-    const heading = $('finish-done').querySelector('h2'), save = $('print-download');
-    heading.textContent = bytes ? 'PDF ready!' : 'No change needed';
-    save.textContent = bytes ? 'Download PDF' : 'Download Original PDF';
+    const { bytes, count: n, changed } = await flatten(original, { comments: !setup.keep, step });
+    if (!bytes) { heading.textContent = 'No change needed'; save.textContent = 'Download Original PDF'; }
     if (!bytes) return { bytes: original, pages: total, fixed: 0, name: job.file.name, note: 'There was nothing to flatten, so your file was kept as it was.' };
     const task = pdfjs.getDocument({ data: bytes.slice(), ...viewing }), different = [];
     try {
@@ -146,8 +175,8 @@ async function build(job, setup, progress) {
   } finally { stage.end(); }
 }
 
-// The cards set the list behind them, which "Reset" and "settings used last time" also use.
-$('print-form').addEventListener('change', event => { if (event.target.name === 'fl-pick') $('f-what').value = event.target.value; }, true);
+// The rows set the list behind them, which "Reset" puts back. The choice is not kept for next time: each PDF starts with the gentle one.
+$('print-form').addEventListener('change', event => { if (event.target.name === 'fl-pick') $('fl-how').value = event.target.value; words(); }, true);
 $('fl-fill').addEventListener('click', async () => {
   if (!open) return;
   try { await sendToTool(open.file, 'edit-pdf.html', 'fill=1'); }
@@ -156,6 +185,6 @@ $('fl-fill').addEventListener('click', async () => {
 startPrintTool({
   view, build, countPreview: job => job.pdf.numPages, resultLabel: 'Page',
   filename: file => 'flattened_' + fileStem(file) + '.pdf',
-  countResultLabel: out => many(out.pages, 'page') + (out.fixed ? ' · ' + many(out.fixed, 'item') + ' locked into the page' : ''),
+  countResultLabel: out => many(out.pages, 'page') + (out.pictures ? ' · now pictures' : out.fixed ? ' · ' + many(out.fixed, 'item') + ' locked into the page' : ''),
   describe: (_job, _setup, index, total) => ({ label: 'Page ' + index + ' of ' + total })
 });
