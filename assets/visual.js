@@ -5053,7 +5053,9 @@ $('run').onclick = () => task(runJob);
 async function runJob(reviewedBlankPages) {
   let list = pages;
   if (mode === 'extract' || mode === 'delete') {
-    if (!reviewedBlankPages) requireSelection();
+    // Pages already taken out with × or “Delete selected”: the button then makes the PDF from what is left.
+    const taken = mode === 'delete' && pages.length > 0 && !!startingPages?.pages.some(page => !pages.includes(page));
+    if (!reviewedBlankPages && !taken) requireSelection();
     const chosen = reviewedBlankPages ?? selection;
     list = pages.filter(page => chosen.has(page.id) === (mode === 'extract'));
   }

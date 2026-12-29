@@ -14,6 +14,7 @@ To test: double-click Start-QdotPDF.cmd in this folder.
 - Fill PDF Forms: answers keep the letter size and colour of the form in more files.
 - Fill PDF Forms: in a box for several lines without a fixed letter size, the letters have a normal size (12 or smaller) and every line fits. Before, they could be very large and the last line was cut a little.
 - Merge, Organize, Rotate, Delete, Extract and Add blank pages: a page that takes long to draw, such as a big technical drawing, says "Loading…" until its picture is there. Before, it said "Preview unavailable" and kept saying so after the picture had come.
+- Delete PDF pages: after removing pages with × or "Delete selected", the "Delete pages" button makes the PDF. Before, it asked to select pages again.
 - Compare PDF: the "Loading your files" box now goes away once both files are open. Before, it stayed on the screen.
 - "Watch on YouTube" is there for Word to PDF. Excel to PDF gets it when its video is on YouTube. The links work for visitors only when the videos are Public.
 
