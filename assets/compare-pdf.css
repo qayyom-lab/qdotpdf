@@ -115,3 +115,7 @@
   .compare-picker { gap: 7px; }
   .compare-controls button { padding-inline: 8px; }
 }
+/* Stage 1.59: how-to video card, gone once two files are compared */
+.compare-video { display: flex; justify-content: center; margin-top: 18px; }
+.compare-video .howto-watch { width: 100%; max-width: 420px; }
+.compare-result:not([hidden]) ~ .compare-video { display: none; }

@@ -8,6 +8,8 @@ To test: double-click Start-QdotPDF.cmd in this folder.
 - PDF to Word, "Easy to edit": a coloured heading bar inside a table keeps its full length, and short Arabic lines that begin at the left edge stay on the left.
 - Finished page of every tool: each page picture has the same two buttons, enlarge and download. On phones and tablets both are always visible.
 - Word to PDF and Excel to PDF: new "Watch how it works" video on both pages. It loads only when it is opened.
+- Seventeen more tools have a "Watch how it works" video: PDF to JPG, PDF to PNG, PDF to WebP, PDF to Text, Text to PDF, Images to PDF, PNG to PDF, WebP to PDF, Rotate, Extract pages, Add blank pages, Resize, Grayscale, Booklet, Multiple pages per sheet, PDF Metadata and Compare PDF. Their "Watch on YouTube" links follow when the videos are on YouTube. Flatten PDF has no video yet.
+- Compare PDF: the "Loading your files" box now goes away once both files are open. Before, it stayed on the screen.
 - "Watch on YouTube" is there for Word to PDF. Excel to PDF gets it when its video is on YouTube. The links work for visitors only when the videos are Public.
 
 New files: assets/video/ (a video, a still picture and a small picture for each tool). No new outside library.
