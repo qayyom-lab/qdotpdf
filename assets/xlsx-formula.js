@@ -1,7 +1,7 @@
 // Excel to PDF: a small formula reader. Excel saves the results of formulas in the file, and those are used as they are.
 // This is only for two cases: conditional formatting rules, and files made by other programs that carry no saved results.
-import { range, colNumber, MAX_ROW, MAX_COL } from './xlsx-open.js?v=stage-1-59z';
-import { cleanText, dateParts, formatValue, longNumber } from './xlsx-format.js?v=stage-1-59z';
+import { range, colNumber, MAX_ROW, MAX_COL } from './xlsx-open.js?v=stage-1-59z2';
+import { cleanText, dateParts, formatValue, longNumber } from './xlsx-format.js?v=stage-1-59z2';
 
 export class Unknown extends Error {}
 class Fault { constructor(code) { this.code = code; } }

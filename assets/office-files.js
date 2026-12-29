@@ -1,8 +1,8 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { layoutSheets } from './office-grid.js?v=stage-1-59z';
-import { WIDTHS } from './office-fonts.js?v=stage-1-59z';
-import { NUMERIC } from './office-reader.js?v=stage-1-59z';
+import { layoutSheets } from './office-grid.js?v=stage-1-59z2';
+import { WIDTHS } from './office-fonts.js?v=stage-1-59z2';
+import { NUMERIC } from './office-reader.js?v=stage-1-59z2';
 
 const enc = new TextEncoder();
 const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
@@ -293,7 +293,7 @@ export async function makeWord({ pages, running, at = 0 }, title) {
         if (cell.noBottom) borders += '<w:bottom w:val="nil"/>'; else if (under) borders += '<w:bottom ' + thin + '/>';
         }
         if (borders) pr += '<w:tcBorders>' + borders + '</w:tcBorders>';
-        if (cell.fill) pr += '<w:shd w:val="clear" w:color="auto" w:fill="' + cell.fill + '"/>';
+        if (cell.fill && !cell.drawn) pr += '<w:shd w:val="clear" w:color="auto" w:fill="' + cell.fill + '"/>';
         const x0 = cell.box.x0 + 2, x1 = cell.box.x1 - 2;
         // Numbers and short single lines never wrap onto a second line because of a slightly wider font.
         // A cell with pictures keeps the exact heights of the page: "in the middle" would move the words and pictures against each other.
