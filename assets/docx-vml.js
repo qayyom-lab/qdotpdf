@@ -1,5 +1,5 @@
 // Word to PDF: older drawings inside Word files (VML): pictures, text boxes, lines and the usual "DRAFT" watermark.
-import { attr, kid, kids, relAttr } from './xlsx-open.js?v=stage-1-59z2';
+import { attr, kid, kids, relAttr } from './xlsx-open.js?v=stage-1-59z3';
 
 const NAMED = { black: '000000', white: 'FFFFFF', red: 'FF0000', green: '008000', blue: '0000FF', yellow: 'FFFF00', silver: 'C0C0C0', gray: '808080', maroon: '800000', navy: '000080', teal: '008080', purple: '800080', lime: '00FF00', aqua: '00FFFF', fuchsia: 'FF00FF', olive: '808000' };
 const color = (text, other) => { const t = (text || '').split(' ')[0].toLowerCase(), h = /^#([0-9a-f]{6}|[0-9a-f]{3})$/.exec(t)?.[1]; return h ? (h.length === 3 ? [...h].map(c => c + c).join('') : h).toUpperCase() : NAMED[t] || other; };

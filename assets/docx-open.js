@@ -1,8 +1,8 @@
 // Word to PDF: opens a .docx file (a ZIP with XML inside) and turns it into plain lists of paragraphs, tables and pictures.
 // Own code, no library: nothing here leaves the browser. Sizes are in points.
-import { Zip, attr, kid, kids, numAttr, onAttr, relAttr, relations, readTheme, val } from './xlsx-open.js?v=stage-1-59z2';
-import { artReader } from './xlsx-drawing.js?v=stage-1-59z2';
-import { vmlReader } from './docx-vml.js?v=stage-1-59z2';
+import { Zip, attr, kid, kids, numAttr, onAttr, relAttr, relations, readTheme, val } from './xlsx-open.js?v=stage-1-59z3';
+import { artReader } from './xlsx-drawing.js?v=stage-1-59z3';
+import { vmlReader } from './docx-vml.js?v=stage-1-59z3';
 
 const TW = 20; // twentieths of a point
 const tw = (node, name, other = null) => { // "240", or newer files "12pt", "1.5in"
@@ -195,7 +195,7 @@ export async function openDocument(bytes, { pause = async () => {}, say = () => 
   const read = reader(theme), styles = readStyles(await load(zip, of('styles')), read), settings = await load(zip, of('settings')), lists = readLists(of('numbering') && await load(zip, of('numbering')), read, styles);
   const compat = kid(settings, 'compat'), mode = numAttr(kids(compat, 'compatSetting').find(n => attr(n, 'name') === 'compatibilityMode'), 'val', 12);
   const book = {
-    theme, notes: new Set(), mode, tab: tw(kid(settings, 'defaultTabStop'), 'val', 36) || 36, evenOdd: !!flag(settings, 'evenAndOddHeaders'), mirror: !!flag(settings, 'mirrorMargins'), keepShift: !!flag(compat, 'doNotExpandShiftReturn'), arts: [], fonts: new Set(), arabic: false, cjk: false, signs: false,
+    theme, notes: new Set(), mode, tab: tw(kid(settings, 'defaultTabStop'), 'val', 36) || 36, evenOdd: !!flag(settings, 'evenAndOddHeaders'), mirror: !!flag(settings, 'mirrorMargins'), edgeIn: { head: !!flag(settings, 'bordersDoNotSurroundHeader'), foot: !!flag(settings, 'bordersDoNotSurroundFooter') }, keepShift: !!flag(compat, 'doNotExpandShiftReturn'), arts: [], fonts: new Set(), arabic: false, cjk: false, signs: false,
     sections: [], footnotes: new Map(), endnotes: new Map(), notePr: { foot: {}, end: {} }, title: ''
   };
   if (flag(compat, 'doNotUseHTMLParagraphAutoSpacing')) book.addSpaces = true; // otherwise the larger of two spaces counts
@@ -362,7 +362,7 @@ export async function openDocument(bytes, { pause = async () => {}, say = () => 
     book.arts.push(art); const e = kid(n, 'effectExtent'), dist = k => numAttr(n, k, 0) / E;
     if (n.localName === 'inline') { art.inline = true; art.edge = e ? { l: numAttr(e, 'l', 0) / E, t: numAttr(e, 't', 0) / E, r: numAttr(e, 'r', 0) / E, b: numAttr(e, 'b', 0) / E } : null; return art; }
     const where = (node, simple, key) => { if (onAttr(n, 'simplePos')) return { from: 'page', at: numAttr(simple, key, 0) / E }; const at = kid(node, 'posOffset'), pct = kids(node).find(x => /^pctPos/.test(x.localName)); return { from: attr(node, 'relativeFrom') || 'column', align: kid(node, 'align')?.textContent.trim() || null, at: at ? +at.textContent / E : 0, pct: pct ? +pct.textContent / 1e5 : null }; };
-    const wrap = kids(n).find(x => /^wrap/.test(x.localName)); Object.assign(art, { x: where(kid(n, 'positionH'), kid(n, 'simplePos'), 'x'), y: where(kid(n, 'positionV'), kid(n, 'simplePos'), 'y'), wrap: wrap?.localName === 'wrapNone' || !wrap ? 'none' : wrap.localName === 'wrapTopAndBottom' ? 'rows' : 'square', side: attr(wrap, 'wrapText') || 'bothSides', behind: onAttr(n, 'behindDoc'), order: numAttr(n, 'relativeHeight', 0), inCell: onAttr(n, 'layoutInCell', true), overlap: onAttr(n, 'allowOverlap', true), dist: { l: dist('distL'), r: dist('distR'), t: dist('distT'), b: dist('distB') } });
+    const wrap = kids(n).find(x => /^wrap/.test(x.localName)); Object.assign(art, { x: where(kid(n, 'positionH'), kid(n, 'simplePos'), 'x'), y: where(kid(n, 'positionV'), kid(n, 'simplePos'), 'y'), wrap: wrap?.localName === 'wrapNone' || !wrap ? 'none' : wrap.localName === 'wrapTopAndBottom' ? 'rows' : 'square', side: attr(wrap, 'wrapText') || 'bothSides', behind: onAttr(n, 'behindDoc'), order: numAttr(n, 'relativeHeight', 0), inCell: onAttr(n, 'layoutInCell', true), overlap: onAttr(n, 'allowOverlap', true), dist: { l: dist('distL'), r: dist('distR'), t: dist('distT'), b: dist('distB') }, under: numAttr(e, 'b', 0) / E });
     const rw = kid(n, 'sizeRelH'), rh = kid(n, 'sizeRelV'), part = (node, key) => { const v = +(kid(node, key)?.textContent || 0); return v > 0 ? { from: attr(node, 'relativeFrom'), k: v / 1e5 } : null; }; art.relW = part(rw, 'pctWidth'); art.relH = part(rh, 'pctHeight');
     return art;
   }

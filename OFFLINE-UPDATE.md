@@ -6,6 +6,7 @@ To test: double-click Start-QdotPDF.cmd in this folder.
 - Excel to PDF: the "Date style" choice is gone. Dates keep the format they have in the file. Only Excel's own "Short Date", which has no fixed look in the file, follows the country of the browser, for example 31/12/2026.
 - PDF to Excel and PDF to Word: every page on the finished page has a download button, which saves only that page as an Excel or Word file.
 - PDF to Word, "Easy to edit": a coloured heading bar inside a table keeps its full length, and short Arabic lines that begin at the left edge stay on the left.
+- Word to PDF: tables in a header or footer stand in their right place, with all their text and logos. Before, their contents were shifted or missing. Page numbers in such tables count on every page, and a page border goes around the header and footer as in Word.
 - Finished page of every tool: each page picture has the same two buttons, enlarge and download. On phones and tablets both are always visible.
 - Word to PDF and Excel to PDF: new "Watch how it works" video on both pages. It loads only when it is opened.
 - Eighteen more tools have a "Watch how it works" video: PDF to JPG, PDF to PNG, PDF to WebP, PDF to Text, Text to PDF, Images to PDF, PNG to PDF, WebP to PDF, Rotate, Extract pages, Add blank pages, Resize, Grayscale, Booklet, Multiple pages per sheet, PDF Metadata, Compare PDF and Flatten PDF. Their "Watch on YouTube" links follow when the videos are on YouTube.
