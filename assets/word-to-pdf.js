@@ -24,7 +24,7 @@ function script(src) {
 }
 const loadKit = () => kit ||= (async () => {
   if (!window.PDFLib) await script('assets/vendor/pdf-lib.min.js');
-  const [office, open, pages, pen, pdfjs] = await Promise.all([import('./xlsx-open.js?v=stage-1-59x'), import('./docx-open.js?v=stage-1-59x'), import('./docx-pages.js?v=stage-1-59x'), import('./xlsx-pen.js?v=stage-1-59x'), import('./vendor/pdf.min.mjs')]);
+  const [office, open, pages, pen, pdfjs] = await Promise.all([import('./xlsx-open.js?v=stage-1-59z'), import('./docx-open.js?v=stage-1-59z'), import('./docx-pages.js?v=stage-1-59z'), import('./xlsx-pen.js?v=stage-1-59z'), import('./vendor/pdf.min.mjs')]);
   const vendor = new URL('./vendor/', import.meta.url);
   pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
   const view = bytes => pdfjs.getDocument({ data: bytes, isEvalSupported: false, cMapPacked: true, cMapUrl: new URL('cmaps/', vendor).href, standardFontDataUrl: new URL('standard_fonts/', vendor).href }).promise;

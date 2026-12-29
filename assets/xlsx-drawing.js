@@ -1,7 +1,7 @@
 // Excel to PDF: pictures, shapes, text boxes and charts that stand on a sheet.
-import { attr, kid, kids, numAttr, onAttr, relAttr, relations, tinted, val, toHsl, fromHsl, rgbOf, hexOf } from './xlsx-open.js?v=stage-1-59x';
-import { cleanText, formatValue, general } from './xlsx-format.js?v=stage-1-59x';
-import { hasRtl, isRtlLine, lineHeight, loadFonts, measure, face, readable } from './xlsx-pen.js?v=stage-1-59x';
+import { attr, kid, kids, numAttr, onAttr, relAttr, relations, tinted, val, toHsl, fromHsl, rgbOf, hexOf } from './xlsx-open.js?v=stage-1-59z';
+import { cleanText, formatValue, general } from './xlsx-format.js?v=stage-1-59z';
+import { hasRtl, isRtlLine, lineHeight, loadFonts, measure, face, readable } from './xlsx-pen.js?v=stage-1-59z';
 
 const EMU = 12700;
 const box = (x, y, w, h) => [['M', x, y], ['L', x + w, y], ['L', x + w, y + h], ['L', x, y + h], ['Z']];

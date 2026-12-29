@@ -1,9 +1,9 @@
 // Excel to PDF: turns sheets into pages. Column widths, row heights, page breaks and scaling follow Excel's own rules;
 // the pages are drawn with real text, lines and fills.
-import { areas, colName, tinted, hexOf, rgbOf } from './xlsx-open.js?v=stage-1-59x';
-import { FILL, cleanText, formatValue, general, isDateCode, longNumber } from './xlsx-format.js?v=stage-1-59x';
-import { calculator } from './xlsx-formula.js?v=stage-1-59x';
-import { Book, digitWidth, hasRtl, isExactFont, isRtlLine, lineHeight, loadFonts, measure, readable, face, printWidth, printHeight } from './xlsx-pen.js?v=stage-1-59x';
+import { areas, colName, tinted, hexOf, rgbOf } from './xlsx-open.js?v=stage-1-59z';
+import { FILL, cleanText, formatValue, general, isDateCode, longNumber } from './xlsx-format.js?v=stage-1-59z';
+import { calculator } from './xlsx-formula.js?v=stage-1-59z';
+import { Book, digitWidth, hasRtl, isExactFont, isRtlLine, lineHeight, loadFonts, measure, readable, face, printWidth, printHeight } from './xlsx-pen.js?v=stage-1-59z';
 
 const PX = .75; // Excel counts in pixels of 1/96 inch
 /** Paper sizes in points, by Excel's number. */
@@ -500,7 +500,7 @@ async function paintBand(pen, s, page, text, top, info, without) {
 }
 export async function paintPage(book, page, info) {
   const { s, scale, paper, m, rows, cols, tr, tc, heads } = page, { sheet } = s, pen = book.page(paper.w, paper.h);
-  if (page.chart) { const { drawArt } = await import('./xlsx-drawing.js?v=stage-1-59x'); await drawArt(pen, page.chart.d, m.left, m.top, paper.w - m.left - m.right, paper.h - m.top - m.bottom, s); }
+  if (page.chart) { const { drawArt } = await import('./xlsx-drawing.js?v=stage-1-59z'); await drawArt(pen, page.chart.d, m.left, m.top, paper.w - m.left - m.right, paper.h - m.top - m.bottom, s); }
   // Where every column and row of this page stands, in sheet points.
   const line = (sums, sizes, repeat, [a, b, skip, only], start) => { const out = []; let p = start; if (repeat) for (let i = repeat.from; i <= repeat.to; i++) if (sizes[i] > 0) { out.push({ i, p, n: sizes[i] }); p += sizes[i]; } const head = out.length; if (skip || only) { out.push({ i: a, p: p - skip, n: sizes[a] }); return { out, end: p + (only ?? sizes[a] - skip), head, from: p }; } const from = p; for (let i = a; i <= b; i++) if (sizes[i] > 0) { out.push({ i, p, n: sizes[i] }); p += sizes[i]; } return { out, end: p, head, from }; };
   const X = line(s.x, s.width, tc, cols, heads.w), Y = line(s.y, s.height, tr, rows, heads.h), W = X.end, H = Y.end;
@@ -540,7 +540,7 @@ export async function paintPage(book, page, info) {
       const inside = (c, look, show, g) => paintInside(pen, s, r.i, c, look, show, g);
       for (const c of X.out) {
         const key = at(r.i, c.i); if (s.merged.has(key)) continue;
-        const spark = sparks?.get(key); if (spark) { const { drawSpark } = await import('./xlsx-drawing.js?v=stage-1-59x'); drawSpark(pen, spark, s.calc.list(spark.from, sheet), c.p, r.p, c.n, r.n); }
+        const spark = sparks?.get(key); if (spark) { const { drawSpark } = await import('./xlsx-drawing.js?v=stage-1-59z'); drawSpark(pen, spark, s.calc.list(spark.from, sheet), c.p, r.p, c.n, r.n); }
         if (!row?.cells.has(c.i)) continue;
         const look = lookOf(r.i, c.i), show = s.show(r.i, c.i, look); if (!show && !look.bar && !look.icon) continue;
         const g = { x: c.p, y: r.p, w: c.n, h: r.n };
@@ -561,7 +561,7 @@ export async function paintPage(book, page, info) {
     paintBorders(pen, s, X, Y, lookOf, scale);
     // 5. Pictures, shapes and charts
     if (s.art.length) {
-      const { drawArt } = await import('./xlsx-drawing.js?v=stage-1-59x');
+      const { drawArt } = await import('./xlsx-drawing.js?v=stage-1-59z');
       // The page itself and, as in Excel, the repeated rows and columns with the pictures that stand in them.
       const across = [{ p: X.from, n: W - X.from, at: s.x[cols[0]] + (cols[2] || 0) }], down = [{ p: Y.from, n: H - Y.from, at: s.y[rows[0]] + (rows[2] || 0) }];
       if (X.head) across.push({ p: heads.w, n: X.from - heads.w, at: s.x[tc.from] });
@@ -640,6 +640,4 @@ export function plan(ready, chosen, settings) {
 }
 /** Does the file carry its own print settings for this sheet? */
 export const hasPrintSetup = sheet => !!(sheet.setup.fit || sheet.colBreaks.length || sheet.defined?.area);
-/** Dates whose look depends on the computer: Excel's own short date, and every "/" in a date format. */
-export function usesLocalDates(book) { return book.styles.xfs.some(x => /SHORTDATE/.test(x.code) || x.code.replace(/\\./g, '').includes('/') && isDateCode(x.code)); }
 export { Book, cleanText, isDateCode, longNumber };

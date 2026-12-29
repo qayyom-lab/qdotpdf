@@ -3,6 +3,7 @@
 To test: double-click Start-QdotPDF.cmd in this folder.
 
 - PDF to Excel: the Excel file prints on no more pages than the PDF has. A 2-page list no longer runs on to a third page. Paper size, direction and margins come from the PDF. With "Tables only", more pages are used only when the text would become too small to read.
+- Excel to PDF: the "Date style" choice is gone. Dates keep the format they have in the file. Only Excel's own "Short Date", which has no fixed look in the file, follows the country of the browser, for example 31/12/2026.
 - PDF to Excel and PDF to Word: every page on the finished page has a download button, which saves only that page as an Excel or Word file.
 - Word to PDF and Excel to PDF: new "Watch how it works" video on both pages. It loads only when it is opened.
 - "Watch on YouTube" is there for Word to PDF. Excel to PDF gets it when its video is on YouTube. The links work for visitors only when the videos are Public.
