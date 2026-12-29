@@ -13,6 +13,7 @@ To test: double-click Start-QdotPDF.cmd in this folder.
 - Flatten PDF: new page in the same design as the other tools. It shows the page with a frame around every answer that will be locked, and "Download PDF" now gives the locked copy straight away. People choose between two locks: "Lock answers and comments" (text can still be copied) and "Turn every page into a picture" (text can no longer be edited, selected or searched). It also locks comments, highlights, stamps and signatures, and it takes forms that were refused before. "Open in Fill PDF Forms" takes the file along to change an answer first.
 - Fill PDF Forms: answers keep the letter size and colour of the form in more files.
 - Fill PDF Forms: in a box for several lines without a fixed letter size, the letters have a normal size (12 or smaller) and every line fits. Before, they could be very large and the last line was cut a little.
+- Merge, Organize, Rotate, Delete, Extract and Add blank pages: a page that takes long to draw, such as a big technical drawing, says "Loading…" until its picture is there. Before, it said "Preview unavailable" and kept saying so after the picture had come.
 - Compare PDF: the "Loading your files" box now goes away once both files are open. Before, it stayed on the screen.
 - "Watch on YouTube" is there for Word to PDF. Excel to PDF gets it when its video is on YouTube. The links work for visitors only when the videos are Public.
 
