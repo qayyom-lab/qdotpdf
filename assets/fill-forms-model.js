@@ -200,6 +200,14 @@ export async function exportForm(bytes, edits) {
   return doc.save({ updateFieldAppearances: false });
 }
 
+// Stage 1.59: pdf-lib can't read font size and colour when a file writes them with escapes ("\\057Helv"), so they are written plainly first.
+function plainLook(field) {
+  for (const { dict } of [field.acroField, ...field.acroField.getWidgets()]) {
+    const look = dict.lookup(pdfName('DA'));
+    if (look instanceof PDFLib.PDFString && look.asString().includes('\\')) dict.set(pdfName('DA'), PDFLib.PDFString.of(look.decodeText().replace(/[\\()]/g, '\\$&')));
+  }
+}
+
 /** Stage 1.46f: writes the values into the real fields of an open pdf-lib document (used by Edit PDF's fill mode too). */
 export async function applyEdits(doc, edits) {
   const form = doc.getForm();
@@ -210,6 +218,7 @@ export async function applyEdits(doc, edits) {
     const field = fields.get(model.name);
     if (!field || field.isReadOnly()) throw Error('The form field “' + model.label + '” is no longer editable.');
     try {
+      plainLook(field);
       if (model.type === 'check') {
         value ? field.check() : field.uncheck();
         // Selecting an existing checkbox state updates the widget without discarding its original art.
@@ -291,4 +300,23 @@ export async function flattenForm(bytes) {
   } catch {
     throw Error(unsupported);
   }
+}
+
+/** Stage 1.59: draws the picture of a field again from its value (Flatten PDF, when the file has no usable picture). */
+export async function redrawField(doc, field, font, fonts) {
+  plainLook(field);
+  if (field instanceof PDFLib.PDFTextField) {
+    const value = normalized(field.getText());
+    if (canEncode(font, value)) field.updateAppearances(font);
+    else await drawValue(doc, field, value, font, fonts);
+  } else if (field instanceof PDFLib.PDFDropdown) {
+    const chosen = field.getSelected(), options = field.acroField.getOptions().map(item => [decode(item.value), decode(item.display || item.value)]);
+    const labels = chosen.map(value => options.find(([key]) => key === value)?.[1] ?? value);
+    if (!labels.every(text => canEncode(font, text))) { await drawValue(doc, field, labels.join(', '), font, fonts); return; }
+    field.updateAppearances(font, (original, widget, own) => {
+      const shown = Object.create(original);
+      shown.getSelected = () => labels;
+      return PDFLib.defaultDropdownAppearanceProvider(shown, widget, own);
+    });
+  } else if (field instanceof PDFLib.PDFOptionList) field.updateAppearances(font);
 }
