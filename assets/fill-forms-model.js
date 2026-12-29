@@ -208,7 +208,7 @@ function plainLook(field) {
   }
 }
 
-/** Stage 1.59: pdf-lib makes the letters of a box for several lines so large that only the first line shows when the form leaves the size open.
+/** Stage 1.59: pdf-lib makes the letters of a box for several lines very large when the form leaves the size open, and can cut the last line.
     Here they start at 12 and get smaller until every line fits. The form itself keeps its open size. */
 function drawText(field, font) {
   const text = field.isMultiline() ? normalized(field.getText()) : '', kept = [];

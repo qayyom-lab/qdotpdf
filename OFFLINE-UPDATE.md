@@ -11,7 +11,7 @@ To test: double-click Start-QdotPDF.cmd in this folder.
 - Eighteen more tools have a "Watch how it works" video: PDF to JPG, PDF to PNG, PDF to WebP, PDF to Text, Text to PDF, Images to PDF, PNG to PDF, WebP to PDF, Rotate, Extract pages, Add blank pages, Resize, Grayscale, Booklet, Multiple pages per sheet, PDF Metadata, Compare PDF and Flatten PDF. Their "Watch on YouTube" links follow when the videos are on YouTube.
 - Flatten PDF: new page in the same design as the other tools. It shows the page with a frame around every answer that will be locked, and "Download PDF" now gives the locked copy straight away. It also locks comments, highlights, stamps and signatures, and it takes forms that were refused before.
 - Fill PDF Forms: answers keep the letter size and colour of the form in more files.
-- Fill PDF Forms: in a box for several lines without a fixed letter size, all lines now show. Before, the letters could be so large that only the first line was visible.
+- Fill PDF Forms: in a box for several lines without a fixed letter size, the letters have a normal size (12 or smaller) and every line fits. Before, they could be very large and the last line was cut a little.
 - Compare PDF: the "Loading your files" box now goes away once both files are open. Before, it stayed on the screen.
 - "Watch on YouTube" is there for Word to PDF. Excel to PDF gets it when its video is on YouTube. The links work for visitors only when the videos are Public.
 
