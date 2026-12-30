@@ -7,7 +7,7 @@ const $ = id => document.getElementById(id);
 const pick = $('pick'), drop = $('drop'), dropTitle = drop.querySelector('.qdot-drop-title'), status = $('finish-status'), filebar = $('print-filebar');
 const work = $('print-workspace'), form = $('print-form'), result = $('finish-done'), run = $('print-run'), download = $('print-download'), output = $('print-output');
 const canvas = $('print-preview'), stage = $('xl-stage'), tabs = $('xl-tabs'), list = $('xl-sheets'), previous = $('print-prev'), next = $('print-next');
-const paper = $('f-paper'), margins = $('f-margins'), dates = $('f-dates'), grid = $('xl-grid'), sides = $('xl-sides'), strip = $('xl-strip');
+const paper = $('f-paper'), margins = $('f-margins'), grid = $('xl-grid'), sides = $('xl-sides'), strip = $('xl-strip');
 const titles = $('f-titles'), rowFrom = $('xl-row-from'), rowTo = $('xl-row-to'), numbers = $('f-numbers'), numberStyle = $('f-number-style');
 const plural = (n, one) => n.toLocaleString('en') + ' ' + one + (n === 1 ? '' : 's');
 const sizeText = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
@@ -24,7 +24,7 @@ function script(src) {
 }
 const loadKit = () => kit ||= (async () => {
   if (!window.PDFLib) await script('assets/vendor/pdf-lib.min.js');
-  const [open, pages, pen, pdfjs] = await Promise.all([import('./xlsx-open.js?v=stage-1-59'), import('./xlsx-pages.js?v=stage-1-59'), import('./xlsx-pen.js?v=stage-1-59'), import('./vendor/pdf.min.mjs')]);
+  const [open, pages, pen, pdfjs] = await Promise.all([import('./xlsx-open.js?v=stage-1-59z3'), import('./xlsx-pages.js?v=stage-1-59z3'), import('./xlsx-pen.js?v=stage-1-59z3'), import('./vendor/pdf.min.mjs')]);
   const vendor = new URL('./vendor/', import.meta.url);
   pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
   const view = bytes => pdfjs.getDocument({ data: bytes, isEvalSupported: false, cMapPacked: true, cMapUrl: new URL('cmaps/', vendor).href, standardFontDataUrl: new URL('standard_fonts/', vendor).href }).promise;
@@ -36,7 +36,16 @@ const loadKit = () => kit ||= (async () => {
 const zone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } })();
 const american = /-US$/i.test(navigator.language || '') && /^(America\/|Pacific\/Honolulu|US\/)/.test(zone);
 const lettersize = american || /-CA$/i.test(navigator.language || '') && /^America\//.test(zone);
-if (american) for (const option of dates.options) option.defaultSelected = option.value === 'm/d/yyyy';
+// Dates look as the file says. Only Excel's own short date leaves its look to each computer: it follows the language and country of the browser.
+const shortDate = (() => {
+  const usual = american ? 'm/d/yyyy' : 'dd/mm/yyyy', language = navigator.language || '';
+  if (/^en(-US)?$/i.test(language)) return usual; // many people outside the United States have a browser in American English
+  try {
+    const parts = new Intl.DateTimeFormat(language + '-u-ca-gregory-nu-latn', { dateStyle: 'short' }).formatToParts(new Date(2026, 0, 2)), sign = parts.find(p => p.type === 'literal')?.value.trim();
+    const look = parts.filter(p => /^(day|month|year)$/.test(p.type)).map(p => p.type === 'year' ? 'yyyy' : p.type[0].repeat(p.value.length)).join(/^[/.-]$/.test(sign) ? sign : '/');
+    return /^(?=.*d)(?=.*m)(?=.*yyyy)/.test(look) ? look : usual;
+  } catch { return usual; }
+})();
 
 // Margins in points. The labels and the four boxes use inches where paper is Letter, millimeters elsewhere.
 const MARGINS = { normal: { left: 50.4, right: 50.4, top: 54, bottom: 54 }, moderate: { left: 36, right: 36, top: 36, bottom: 36 }, narrow: 'narrow', wide: { left: 72, right: 72, top: 72, bottom: 72 } };
@@ -66,7 +75,7 @@ const settings = () => ({ size: radio('xl-size'), turn: radio('xl-turn'), paper:
 const numberChoice = () => numbers.value === 'off' ? null : { top: numbers.value[0] === 't', side: numbers.value[1], text: numberStyle.value };
 /** The number Excel uses for this moment, for a date in the header or footer. */
 const now = () => { const d = new Date(); return (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()) - Date.UTC(1899, 11, 30)) / 864e5; };
-const info = total => ({ total, now: now(), file: job.file.name, options: { date: dates.value }, grid: grid.checked, numbers: numberChoice() });
+const info = total => ({ total, now: now(), file: job.file.name, options: { date: shortDate }, grid: grid.checked, numbers: numberChoice() });
 
 /* ---------- The preview: the page itself, made exactly as in the final PDF ---------- */
 function refresh() {
@@ -256,7 +265,7 @@ function defaults() {
   grid.checked = false;
 }
 async function measure(say) {
-  job.ready = await job.kit.prepare(job.book, { date: dates.value }, { pause: stageYield, say });
+  job.ready = await job.kit.prepare(job.book, { date: shortDate }, { pause: stageYield, say });
 }
 async function load(file) {
   if (!file || running || loading) return;
@@ -280,7 +289,6 @@ async function load(file) {
     $('xl-hidden').hidden = !hidden || !visible.length; $('xl-hidden').textContent = hidden === 1 ? 'One hidden sheet is left out. Tick it to include it.' : 'Hidden sheets are left out. Tick them to include them.';
     if (!book.sheets.some(sheet => sheet.state === 'hidden')) $('xl-hidden').hidden = true;
     form.querySelector('[name=xl-size][value=excel]').closest('label').hidden = !!book.csv;
-    $('xl-dates').hidden = !!book.csv || !tools.usesLocalDates(book);
     grid.closest('label').hidden = !!book.csv;
     paper.options[0].textContent = book.csv ? 'Automatic (' + (lettersize ? 'US Letter' : 'A4') + ')' : 'As in the file'; margins.options[0].textContent = book.csv ? 'Automatic' : 'As in the file';
     listSheets(); defaults();
@@ -368,14 +376,10 @@ function thumbs(pdf) {
 
 /* ---------- Buttons ---------- */
 form.addEventListener('submit', event => { event.preventDefault(); void convert(); });
-form.addEventListener('change', async event => {
+form.addEventListener('change', event => {
   const { target } = event;
   if (target.type === 'radio') setRadio(target.name, target.value);
   if (!job || loading) return;
-  if (target === dates) {
-    loading = true; const progress = beginStageProgress('Reading dates…');
-    try { await measure((text, done, total) => progress.set(text, done, total)); } finally { progress.end(); loading = false; }
-  }
   if (target === margins && margins.value === 'custom' && marginsWere !== 'custom') fillSides();
   if (target === rowFrom || target === rowTo) rowsChanged(target);
   if (target.closest('#xl-sheets')) job.page = job.made.parts.find(p => p.index === +target.value)?.from || 0;
@@ -385,7 +389,7 @@ form.addEventListener('change', async event => {
 for (const boxes of [sides, $('xl-rows')]) boxes.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); event.target.blur(); } });
 function reset() {
   if (running || loading) return;
-  for (const select of [paper, margins, dates, titles, numbers, numberStyle]) select.value = [...select.options].find(o => o.defaultSelected)?.value || select.options[0].value;
+  for (const select of [paper, margins, titles, numbers, numberStyle]) select.value = [...select.options].find(o => o.defaultSelected)?.value || select.options[0].value;
   for (const side of SIDES) { sideBox(side).value = sideBox(side).defaultValue; delete sideBox(side).dataset.last; }
   if (job) { job.page = 0; job.titles = {}; zoom = 1; listSheets(); defaults(); refresh(); setStatus('Settings reset. Your file is still loaded.'); }
 }

@@ -1314,9 +1314,9 @@ async function render() {
   lazyPreviews?.disconnect(); lazyPreviews = undefined;
   // Stage 1.40: page tools (Merge, Organize, Rotate, Delete, Extract, Add blank) draw the first screen of
   // previews now and the rest only as they scroll into view, so big files never lock the page.
-  // A page that takes too long to draw shows a note instead and never holds up the others.
+  // A page that takes too long to draw, such as a big technical drawing, says “Loading…” until its picture is there and never holds up the others.
   const timed = item => Promise.race([paintCard(item), new Promise(resolve => setTimeout(() => {
-    if (!thumbnails.has(item.page)) { item.card.classList.add('preview-error', 'preview-slow'); item.canvas.closest('.thumbnail-preview')?.classList.remove('preview-pending'); }
+    if (!thumbnails.has(item.page) && !item.card.classList.contains('preview-error')) item.canvas.closest('.thumbnail-preview')?.classList.add('preview-pending');
     resolve();
   }, 8000))]);
   let lazy = mode !== 'workspace' && cards.length > 24, stopped = false;
@@ -5053,7 +5053,9 @@ $('run').onclick = () => task(runJob);
 async function runJob(reviewedBlankPages) {
   let list = pages;
   if (mode === 'extract' || mode === 'delete') {
-    if (!reviewedBlankPages) requireSelection();
+    // Pages already taken out with × or “Delete selected”: the button then makes the PDF from what is left.
+    const taken = mode === 'delete' && pages.length > 0 && !!startingPages?.pages.some(page => !pages.includes(page));
+    if (!reviewedBlankPages && !taken) requireSelection();
     const chosen = reviewedBlankPages ?? selection;
     list = pages.filter(page => chosen.has(page.id) === (mode === 'extract'));
   }

@@ -1,10 +1,10 @@
 // Word to PDF: puts the paragraphs, tables and pictures of a Word file on pages, the way Word does, and draws the pages.
 // Points everywhere, y goes down. A page is a list of things to draw; the preview and the PDF use the same list.
 import bidiFactory from './vendor/bidi.min.mjs';
-import { Book, face, hasRtl, loadFonts, measure, readable } from './xlsx-pen.js?v=stage-1-59';
-import { drawArt } from './xlsx-drawing.js?v=stage-1-59';
-import { countAs } from './docx-open.js?v=stage-1-59';
-import { arabicWidth, latinWidth, realFont } from './docx-widths.js?v=stage-1-59';
+import { Book, face, hasRtl, loadFonts, measure, readable } from './xlsx-pen.js?v=stage-1-59z3';
+import { drawArt } from './xlsx-drawing.js?v=stage-1-59z3';
+import { countAs } from './docx-open.js?v=stage-1-59z3';
+import { arabicWidth, latinWidth, realFont } from './docx-widths.js?v=stage-1-59z3';
 
 const EPS = .02, SPACE = /[ \u2000-\u200a\u3000]/, RTL_CHAR = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 const CJK = /[\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
@@ -401,7 +401,7 @@ function lay(book, choice, total, early, known, pages_) {
   /** Heights of all rows, with the text of every cell laid out. */
   const rowCache = new Map(); book.lowRows = false;
   function tableRows(t, g, env) {
-    const saved = rowCache.get(t); if (saved?.g === g) return saved.rows;
+    const saved = rowCache.get(t); if (saved?.g === g && (env.page || saved.env === env)) return saved.rows; // a header is made again for every page: its page number changes
     const rows = t.rows.map((r, ri) => {
       const cells = r.cells.map(c => {
         const pad = padOf(t, c), cw = g.edges[c.at + c.span] - g.edges[c.at], topLine = stronger(edgeOf(t, ri, c, 'top'), ri ? edgeOf(t, ri - 1, cellAt(t, ri - 1, c.at) || c, 'bottom') : null), line = topLine ? topLine.width : 0;
@@ -416,7 +416,7 @@ function lay(book, choice, total, early, known, pages_) {
     });
     // Cells joined downwards: the last row grows when their text needs more.
     rows.forEach((row, i) => { for (const c of row.cells) if (c.c.merge === 'restart') { let e = i; while (e + 1 < rows.length && rows[e + 1].cells.some(o => o.c.at === c.c.at && o.c.merge === 'continue')) e++; c.until = e; let sum = 0; for (let k = i; k <= e; k++) sum += rows[k].h; const want = !rows[e].exact ? c.h : c.words.ink + row.line > sum ? c.words.room : 0; if (want + row.line > sum + .01) { rows[e].h += want + row.line - sum; if (rows[e].exact) { rows[e].exact = false; book.lowRows = true; } } } });
-    rowCache.set(t, { g, rows }); return rows;
+    rowCache.set(t, { g, rows, env }); return rows;
   }
   // How far down the words of a cell reach: ink = the letters of the last line, room = that line with its cell margins.
   function wordsTo(cell) {
@@ -424,6 +424,8 @@ function lay(book, choice, total, early, known, pages_) {
     for (const q of cell.pieces) for (const i of q.items) if (i.k === 'text' && i.t.trim()) { ink = Math.max(ink, cell.pad.top + i.y + i.f.size * .2); room = Math.max(room, cell.pad.top + q.y + q.h + cell.pad.bottom); }
     return { ink, room };
   }
+  /** Word counts a picture in front of the text, tied to a paragraph of the cell, when it puts the cell's contents in the middle or at the bottom. */
+  const artEnd = list => book.mode < 15 ? 0 : Math.max(0, ...list.flatMap(q => q.items).map(i => i.k === 'art' && i.art?.wrap === 'none' && !i.art.behind && i.art.inCell !== false && !fixedY(i.art) ? i.y + i.h + (i.art.under || 0) : 0));
   function drawTableRow(t, g, rows, i, x0, y, h, texts, top, bottom, spanRoom, above = i - 1) {
     const row = rows[i], out = [], last = i === rows.length - 1;
     for (const [k, cell] of row.cells.entries()) {
@@ -432,8 +434,8 @@ function lay(book, choice, total, early, known, pages_) {
       let room = h - (last ? row.under : 0); if (c.merge === 'restart' && cell.until > i) for (let n = i + 1; n <= cell.until; n++) room += rows[n].h; if (spanRoom && c.merge === 'restart') room = Math.min(room, spanRoom);
       if (cell.turned) { out.push({ k: 'turned', z: 1, x: x0 + x, y, w, h: room, turn: /^btLr/.test(c.turn) ? -90 : 90, items: move(cell.got.pieces.flatMap(q => q.items), 0, 0), long: cell.long, text: cell.got.h, pad, align: c.align }); }
       const list = texts[k]; if (list?.length) {
-        const textH = list[list.length - 1].y + list[list.length - 1].h, line = row.line, free = room - line - pad.top - pad.bottom - Math.max(textH, texts === undefined ? 0 : cell.pieces === list ? cell.text : textH), off = c.align === 'center' ? Math.max(0, free / 2) : c.align === 'bottom' ? Math.max(0, free) : 0;
-        const items = (row.exact ? list.filter(q => q.y < room - pad.top - 1) : list).flatMap(q => q.items); out.push(...(cell.pieces === list && !cell.drawn ? (cell.drawn = true, move(items, x0 + x + pad.left, y + line + pad.top + off)) : move(copy(items), x0 + x + pad.left, y + line + pad.top + off)));
+        const textH = list[list.length - 1].y + list[list.length - 1].h, line = row.line, free = room - line - pad.top - pad.bottom - Math.max(textH, texts === undefined ? 0 : cell.pieces === list ? Math.max(cell.text, artEnd(list)) : textH), off = c.align === 'center' ? Math.max(0, free / 2) : c.align === 'bottom' ? Math.max(0, free) : 0;
+        const items = (row.exact ? list.filter(q => q.y < room - pad.top - 1) : list).flatMap(q => q.items); out.push(...move(copy(items), x0 + x + pad.left, y + line + pad.top + off));
       }
     }
     // Lines: every edge once. Left and right of each cell, then above and below.
@@ -600,13 +602,14 @@ function lay(book, choice, total, early, known, pages_) {
 
   // Headers, footers, footnotes and page lines, now that every page knows its number.
   for (const pg of pages) {
-    const { geo: g } = pg, w = g.w - g.left - g.right, env = { ...pg.env, page: null }; pg.under = [];
+    const { geo: g } = pg, w = g.w - g.left - g.right, env = { ...pg.env, page: null }; pg.under = []; let headY, footY; // a page border goes around the header and footer too, unless the file says otherwise
     if (pg.sec.valign !== 'top' && pg.maxY < pg.bottom) { const off = pg.bottom - pg.maxY; if (pg.sec.valign === 'center' || pg.sec.valign === 'bottom') move(pg.items.filter(i => i.k !== 'art' || i.z === 1), 0, pg.sec.valign === 'center' ? off / 2 : off); }
+    if (pg.head && !pg.blank && !book.edgeIn.head) headY = Math.min(g.header, pg.top);
     if (pg.head && !pg.blank) pg.under.push(...stack(pg.head.blocks, g.left, w, g.header, g, env).pieces.flatMap(q => q.items));
-    if (pg.foot && !pg.blank) { const h = stack(pg.foot.blocks, g.left, w, 0, g, env).h; pg.under.push(...stack(pg.foot.blocks, g.left, w, g.h - g.footer - h, g, env).pieces.flatMap(q => q.items)); }
+    if (pg.foot && !pg.blank) { const h = stack(pg.foot.blocks, g.left, w, 0, g, env).h; if (!book.edgeIn.foot) footY = Math.max(pg.bottom, g.h - g.footer); pg.under.push(...stack(pg.foot.blocks, g.left, w, g.h - g.footer - h, g, env).pieces.flatMap(q => q.items)); }
     if (pg.notes.length) { let ny = pg.bottom - pg.noteH; pg.items.push({ k: 'rect', z: 1, x: g.left, y: ny + SEP * .55, w: Math.min(144, w), h: .5, color: '000000' }); ny += SEP; for (const a of pg.notes) { const n = book.footnotes.get(a.id); if (!n) continue; const got = stack(n.blocks, g.left, w, ny, g, { ...env, noteNo: noteNumber(a) }); pg.items.push(...got.pieces.flatMap(q => q.items)); ny += got.h; } }
     const e = pg.sec.edge; if (e && (e.on === 'allPages' || e.on === 'firstPage' && pg.first || e.on === 'notFirstPage' && !pg.first)) {
-      const s = k => e[k]?.space || 0, box = e.from === 'page' ? [s('left'), s('top'), g.w - s('right'), g.h - s('bottom')] : [g.left - s('left'), pg.top - s('top'), g.w - g.right + s('right'), pg.bottom + s('bottom')], line = (l, x, y_, x2, y2) => visible(l) && pg.under.push({ k: 'edge', z: 1, x, y: y_, x2, y2, line: l });
+      const s = k => e[k]?.space || 0, box = e.from === 'page' ? [s('left'), s('top'), g.w - s('right'), g.h - s('bottom')] : [g.left - s('left'), (headY ?? pg.top) - s('top'), g.w - g.right + s('right'), (footY ?? pg.bottom) + s('bottom')], line = (l, x, y_, x2, y2) => visible(l) && pg.under.push({ k: 'edge', z: 1, x, y: y_, x2, y2, line: l });
       line(e.top, box[0], box[1], box[2], box[1]); line(e.bottom, box[0], box[3], box[2], box[3]); line(e.left, box[0], box[1], box[0], box[3]); line(e.right, box[2], box[1], box[2], box[3]);
     }
   }

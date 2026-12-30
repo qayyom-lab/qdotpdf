@@ -38,6 +38,7 @@ const server = createServer(async (request, response) => {
     }
     const data = await readFile(new URL(localPath, root));
     response.writeHead(200, {
+      'Cache-Control': 'no-store', // a test copy never shows files of an older one
       'Content-Type': types[extname(localPath)] || 'application/octet-stream',
       'X-Content-Type-Options': 'nosniff'
     }).end(data);

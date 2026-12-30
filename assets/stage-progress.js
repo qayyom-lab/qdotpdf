@@ -144,12 +144,13 @@ function readStatus(node) {
   return { active, value, main, time: performance.now() };
 }
 function refreshStatus(nodes) {
-  if (current && !current.legacy) return;
+  // Stage 1.59: note every change first, also while a job runs. Otherwise an old "Opening…" comes back after the job and stays.
   const all = [...document.querySelectorAll(selectors)];
   const changed = new Set(nodes);
   for (const node of all) {
     if (!statusState.has(node) || changed.has(node)) statusState.set(node, readStatus(node));
   }
+  if (current && !current.legacy) return;
   const active = all.map(node => statusState.get(node))
     .filter(s => s?.active)
     .sort((a, b) => Number(b.main) - Number(a.main) || b.time - a.time)[0];

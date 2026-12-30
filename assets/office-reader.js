@@ -4,8 +4,8 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51b';
 import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53j';
-import { startOcr } from './office-ocr.js?v=stage-1-54g';
-import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-54g';
+import { startOcr } from './office-ocr.js?v=stage-1-59z3';
+import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-59z3';
 
 const { OPS, Util } = pdfjs;
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g;
@@ -806,6 +806,10 @@ function paragraphs(lines, L, R) {
   }
   const done = out.map(finishParagraph);
   done.forEach((p, i) => { if (i && !p.pitch && !done[i - 1].tabs) p.tight = p.y - done[i - 1].y1; });
+  // Short Arabic lines under each other that all begin at the same left edge are lined up on the left, not on the right.
+  const plain = done.filter(p => p.rtl && p.align === 'right' && !p.tabs && !p.list && !p.number);
+  const mates = plain.filter(p => plain.some(o => o !== p && near(o.edge0, p.edge0, 1.5) && Math.abs(o.edge - p.edge) > 6 && Math.min(Math.abs(o.y - p.y1), Math.abs(p.y - o.y1)) < 1.8 * p.size));
+  for (const p of mates) p.align = 'left';
   return done;
 }
 // Short lines under each other (an address, a list of names) stay separate lines.
@@ -1182,14 +1186,27 @@ function arrange(page, exact) {
   const find = blocks => { for (const b of blocks) { if (b.type === 'table' && !b.ruled) open.push(b); if (b.type === 'columns') b.columns.forEach(c => find(c.blocks)); } };
   find(page.blocks);
   const covered = b => page.pictures.some(i => !i.glass && overlapArea(i, b) > 0.8 * area(b));
+  // A heading bar that ends in the middle of a column: colouring whole cells would make it too short or too long, so Word draws it as it is.
+  const uneven = b => {
+    for (const t of open) for (const c of t.cells) {
+      if (!c.pieces.length || c.fill !== b.color || c.r1 > c.r0 || Math.min(b.y1, c.box.y1) - Math.max(b.y0, c.box.y0) < 0.6 * (b.y1 - b.y0) || Math.min(b.x1, c.box.x1) - Math.max(b.x0, c.box.x0) < 20) continue;
+      const row = t.cells.filter(o => o.r0 <= c.r0 && o.r1 >= c.r0 && (o.fill === b.color || Math.min(b.x1, o.box.x1) - Math.max(b.x0, o.box.x0) > 12));
+      if (row.some(o => o !== c && o.pieces.length)) continue;
+      const filled = row.filter(o => o.fill === b.color), x0 = Math.min(...filled.map(o => o.box.x0)), x1 = Math.max(...filled.map(o => o.box.x1));
+      if (Math.abs(b.x0 - x0) > 12 || Math.abs(b.x1 - x1) > 12) return filled;
+    }
+    return null;
+  };
   for (const f of drawing.fills) {
     const b = { x0: Math.max(0, f.x0), y0: Math.max(0, f.y0), x1: Math.min(width, f.x1), y1: Math.min(height, f.y1), color: f.color };
     const over = loose.filter(p => p.x0 > b.x0 - 1 && p.x1 < b.x1 + 1 && p.y > b.y0 && p.y - p.size * 0.5 < b.y1);
     if (over.length && Math.abs(light(over[0].color) - light(f.color)) < 85) continue; // covered by a colour blend; the words must stay readable
     if (area(b) > 60 && f.color !== 'FFFFFF' && free2(b) && !covered(b)) colours.push(b); // for spreadsheets
+    const bar = area(b) > 60 && f.color !== 'FFFFFF' && b.y1 - b.y0 > 6 && free2(b) && !covered(b) && uneven(b);
+    if (bar) { bar.forEach(c => { c.drawn = true; }); flat.push(b); continue; }
     if (area(b) > 60 && f.color !== 'FFFFFF' && free2(b) && !covered(b) && !open.some(t => t.cells.some(c => c.fill === b.color && (overlapArea(b, c.box) > 0.4 * area(b) || overlapArea(b, c.box) > 0.4 * area(c.box) && t.cells.length > 12)) || t.cells.filter(c => c.fill === b.color).reduce((n, c) => n + overlapArea(b, c.box), 0) > 0.5 * area(b))) flat.push(b);
   }
-  if (flat.length > 120) flat.length = 0;
+  if (flat.length > 120) { flat.length = 0; for (const t of open) for (const c of t.cells) c.drawn = false; }
   const rules = [...free.map(h => ({ x0: h.x0, x1: h.x1, y0: h.y - Math.max(0.5, h.thick || 0.5) / 2, y1: h.y + Math.max(0.5, h.thick || 0.5) / 2, color: h.color, dash: h.dash })),
     ...joinLines(drawing.v, 'x', 'y0', 'y1').filter(v => !tables.some(t => v.x > t.x0 - 3 && v.x < t.x1 + 3 && v.y0 < t.y1 && v.y1 > t.y0)).map(v => ({ x0: v.x - Math.max(0.5, v.thick || 0.5) / 2, x1: v.x + Math.max(0.5, v.thick || 0.5) / 2, y0: v.y0, y1: v.y1, color: v.color, dash: v.dash }))]
     .filter(b => (b.x1 - b.x0 > 20 || b.y1 - b.y0 > 20) && b.color !== 'FFFFFF' && !covered(b) && !open.some(t => t.rowLines.some(y => near(y, b.y0, 2)) && b.x0 < t.x1 && b.x1 > t.x0));

@@ -1,3 +1,25 @@
+# QdotPDF Stage 1.59 (30 Dec 2026): 20 new how-to videos, new Flatten PDF page, better Word to PDF, PDF to Excel and PDF to Word
+
+To test: double-click Start-QdotPDF.cmd in this folder.
+
+- PDF to Excel: the Excel file prints on no more pages than the PDF has. A 2-page list no longer runs on to a third page. Paper size, direction and margins come from the PDF. With "Tables only", more pages are used only when the text would become too small to read.
+- Excel to PDF: the "Date style" choice is gone. Dates keep the format they have in the file. Only Excel's own "Short Date", which has no fixed look in the file, follows the country of the browser, for example 31/12/2026.
+- PDF to Excel and PDF to Word: every page on the finished page has a download button, which saves only that page as an Excel or Word file.
+- PDF to Word, "Easy to edit": a coloured heading bar inside a table keeps its full length, and short Arabic lines that begin at the left edge stay on the left.
+- Word to PDF: tables in a header or footer stand in their right place, with all their text and logos. Before, their contents were shifted or missing. Page numbers in such tables count on every page, and a page border goes around the header and footer as in Word.
+- Finished page of every tool: each page picture has the same two buttons, enlarge and download. On phones and tablets both are always visible.
+- Word to PDF and Excel to PDF: new "Watch how it works" video on both pages. It loads only when it is opened.
+- Eighteen more tools have a "Watch how it works" video: PDF to JPG, PDF to PNG, PDF to WebP, PDF to Text, Text to PDF, Images to PDF, PNG to PDF, WebP to PDF, Rotate, Extract pages, Add blank pages, Resize, Grayscale, Booklet, Multiple pages per sheet, PDF Metadata, Compare PDF and Flatten PDF. "Watch on YouTube" is there for PDF to JPG, Rotate, Extract pages and Images to PDF; the others follow when their videos are on YouTube.
+- Flatten PDF: new page in the same design as the other tools. It shows the page with a frame around every answer that will be locked, and "Download PDF" now gives the locked copy straight away. People choose between two locks: "Lock answers and comments" (text can still be copied) and "Turn every page into a picture" (text can no longer be edited, selected or searched). It also locks comments, highlights, stamps and signatures, and it takes forms that were refused before. "Open in Fill PDF Forms" takes the file along to change an answer first.
+- Fill PDF Forms: answers keep the letter size and colour of the form in more files.
+- Fill PDF Forms: in a box for several lines without a fixed letter size, the letters have a normal size (12 or smaller) and every line fits. Before, they could be very large and the last line was cut a little.
+- Merge, Organize, Rotate, Delete, Extract and Add blank pages: a page that takes long to draw, such as a big technical drawing, says "Loading…" until its picture is there. Before, it said "Preview unavailable" and kept saying so after the picture had come.
+- Delete PDF pages: after removing pages with × or "Delete selected", the "Delete pages" button makes the PDF. Before, it asked to select pages again.
+- Compare PDF: the "Loading your files" box now goes away once both files are open. Before, it stayed on the screen.
+- "Watch on YouTube" is there for Word to PDF and Excel to PDF. The links work for visitors only when the videos are Public.
+
+New files: assets/video/ (a video, a still picture and a small picture for each tool). No new outside library.
+
 # QdotPDF Stage 1.58 (28 Dec 2026): Word to PDF, Convert menu, how-to videos and smaller header buttons
 
 To test: double-click Start-QdotPDF.cmd in this folder. Open "Word to PDF" from the Convert menu, or drop a Word file on the homepage.

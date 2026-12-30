@@ -724,7 +724,7 @@ async function process(PDFLib, bytes, setProgress, job) {
   if (kind === 'word' || kind === 'excel') {
     const selected = [...pageRange(fields.range.value, state.pageCount)].sort((a, b) => a - b);
     if (!selected.length) throw Error('Choose at least one page to convert.');
-    const [{ readDocument }, files, views] = await Promise.all([import('./office-reader.js?v=stage-1-54g'), import('./office-files.js?v=stage-1-54g'), import('./office-view.js?v=stage-1-54g')]);
+    const [{ readDocument }, files, views] = await Promise.all([import('./office-reader.js?v=stage-1-59z3'), import('./office-files.js?v=stage-1-59z3'), import('./office-view.js?v=stage-1-59z3')]);
     const word = kind === 'word', csv = !word && fields.format.value === 'csv', same = !word && !csv && fields.content.value === 'same', pdf = await viewPdf(bytes);
     let doc, source;
     try {
@@ -750,7 +750,7 @@ async function process(PDFLib, bytes, setProgress, job) {
     if (word) {
       const blob = await files.makeWord(doc, baseName(state.primary));
       notes.push((fields.look.value === 'exact' ? 'Open it in Word or LibreOffice; the text stands in text boxes.' : 'Open it in Word, Google Docs or LibreOffice to edit.') + ' Fonts you don’t have are replaced with similar ones.');
-      return { ...fileBlob(name + '.docx', blob), caution, notes, figures: views.viewStrip(views.pageViews(doc)), count: ['Pages', doc.pages.length] };
+      return { ...fileBlob(name + '.docx', blob), caution, notes, part: async i => files.makeWord({ pages: [doc.pages[i]], running: doc.running, at: i }, baseName(state.primary)), figures: views.viewStrip(views.pageViews(doc)), count: ['Pages', doc.pages.length] };
     }
     const options = { single: csv || fields.sheets.value === 'single', join: fields.sheets.value === 'join' };
     let made = files.makeSheets(doc, same ? { ...options, same } : options);
@@ -761,7 +761,8 @@ async function process(PDFLib, bytes, setProgress, job) {
     const blob = csv ? files.makeCsv(made.sheets) : await files.makeExcel(made.sheets, baseName(state.primary));
     if (made.dates === 'unsure') notes.push('Dates such as 05/06/2026 are written as text, because this PDF does not show if the day or the month comes first.');
     notes.push('Check the totals before you rely on the figures.');
-    return { ...fileBlob(name + (csv ? '.csv' : '.xlsx'), blob), caution, notes, ...(made.sheets[0]?.exact ? { figures: views.viewStrip(views.sheetViews(made.sheets)) } : { quick: files.quickSheets(made.sheets) }), count: made.tables ? ['Tables', made.tables] : ['Sheets', made.sheets.length] };
+    const seen = made.sheets[0]?.exact && views.sheetViews(made.sheets);
+    return { ...fileBlob(name + (csv ? '.csv' : '.xlsx'), blob), caution, notes, ...(seen ? { figures: views.viewStrip(seen), part: async i => files.makeExcel([seen[i].part()], baseName(state.primary)) } : { quick: files.quickSheets(made.sheets) }), count: made.tables ? ['Tables', made.tables] : ['Sheets', made.sheets.length] };
   }
   if (kind === 'text') {
     const selected = pageRange(fields.range.value, state.pageCount);
@@ -1348,6 +1349,7 @@ options.onsubmit = async event => {
     donePreviewObserver = undefined;
     if (doneOutputPdf) { await doneOutputPdf.destroy(); doneOutputPdf = null; }
     if (result.count) { previewInfo.classList.add('office-notes'); previewInfo.dataset.count = result.count.join('|'); }
+    done.qdotPart = result.part ? { href: url, make: result.part } : null; // one page as a file of its own, for the page tiles
     done.qdotSource = kind === 'word' || kind === 'excel' ? state.primary : null; // the finish page can go on with the original PDF
     done.replaceChildren(h('div', { class: 'tick', text: '✓' }), h('h2', { text: config.ready + '!' }), h('p', { class: 'finish-size', text: sizeText(result.blob.size) }), ...(result.caution ? [h('p', { class: 'scan-note', text: result.caution })] : []), previewInfo, ...(previewZoom ? [previewZoom] : []), preview,
       h('div', { class: 'finish-downloads' }, h('a', { class: 'download', href: url, download: result.name, text: 'Download ' + ext.toUpperCase() })),

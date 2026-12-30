@@ -13,7 +13,9 @@ h1 { margin-top: 18px; }
 .thumb small { display: block; }
 
 .thumb.dragging { opacity: 0.4; outline:2px dashed var(--accent-dark); }
-.thumb.preview-error .thumbnail-preview::after { content: 'Preview unavailable'; color:var(--ink); display: block; }
+.thumb.preview-error .thumbnail-preview, .thumb .thumbnail-preview.preview-pending { position: relative; }
+.thumb.preview-error .thumbnail-preview::after, .thumb .thumbnail-preview.preview-pending::after { content: 'Loading…'; position: absolute; inset: 0; display: grid; place-items: center; padding: 4px; text-align: center; color:var(--ink-2); font-size: 12px; line-height: 1.3; background:var(--surface-3); border-radius: 4px; }
+.thumb.preview-error .thumbnail-preview::after { content: 'Preview unavailable'; color:var(--ink); }
 .thumb[data-group] { border-bottom: 4px solid var(--group-color); }
 .thumb[data-group='0'] { --group-color:#1d4ed8; }
 .thumb[data-group='1'] { --group-color:#047857; }

@@ -25,6 +25,10 @@ const convert = h('button', { type: 'button', class: 'btn btn-primary finish-run
 const card = h('section', { class: 't2p-card', 'aria-label': 'Text to PDF' }, toolbarMount, box,
   h('div', { class: 't2p-foot' }, h('p', { text: '"Open in Create PDF" moves your text into the full editor: headings, colours, pictures, page numbers and more.' }), convert), status, pick);
 const done = h('section', { id: 'finish-done', hidden: true });
+// Stage 1.59: how-to video card. It goes away together with the text box.
+const video = h('div', { class: 'cp-video' });
+video.innerHTML = '<button type="button" class="howto-watch hv2" data-video="assets/video/text-to-pdf.webm" data-poster="assets/video/text-to-pdf.jpg" data-title="How to turn text into a PDF" aria-label="Watch how it works: 28-second video, no sound"><span class="hv2-thumb"><img src="assets/video/text-to-pdf-thumb.jpg" alt="" width="128" height="72" decoding="async"><span class="hv2-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg></span><span class="hv2-time">0:28</span></span><span class="hv2-text"><strong>Watch how it works</strong><small>28-second video, no sound</small></span><span class="hv2-arrow" aria-hidden="true">→</span></button>';
+card.append(video);
 root.append(card, done);
 document.body.classList.add('t2p-ready');
 

@@ -46,7 +46,7 @@ function Send-Response($stream, [int]$code, [string]$status, [string]$type, [byt
   $header = 'HTTP/1.1 ' + $code + ' ' + $status + "`r`n" +
     'Content-Type: ' + $type + "`r`n" +
     'Content-Length: ' + $body.Length + "`r`n" +
-    "X-Content-Type-Options: nosniff`r`nCache-Control: no-cache`r`nConnection: close`r`n`r`n"
+    "X-Content-Type-Options: nosniff`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
   $bytes = $ascii.GetBytes($header)
   $stream.Write($bytes, 0, $bytes.Length)
   if (-not $headOnly -and $body.Length -gt 0) { $stream.Write($body, 0, $body.Length) }

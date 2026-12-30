@@ -1,8 +1,8 @@
 /* Stage 1.55: every page on the finish page can be opened large and downloaded on its own, the same way in all tools.
    Used by finish-1-41.js. It works on the page tiles each tool already draws:
    - a click or double-click on a page (or its magnifier) opens it large, with arrows, zoom and Download;
-   - the arrow button on a page downloads only that page: as a PDF from PDF results, as the full-size picture from image results.
-   Word, Excel and CSV results are one document, so their pages open large but have no download of their own. */
+   - the arrow button on a page downloads only that page: as a PDF from PDF results, as the full-size picture from image results,
+     as a Word or Excel file from PDF to Word and PDF to Excel. */
 import { dropUnreferenced } from './pdf-clean.js';
 
 const vendor = new URL('./vendor/', import.meta.url);
@@ -160,6 +160,10 @@ async function imageOf(source, index) {
 /* ---------- download ---------- */
 async function pageFile(source, index) {
   if (source.kind === 'image') return imageOf(source, index);
+  if (source.kind === 'office') {
+    const ext = extOf(source.name), whole = source.figures.length === 1;
+    return whole ? { name: source.name, blob: await (await fetch(source.href)).blob() } : { name: source.name.slice(0, -ext.length - 1) + '-page-' + (index + 1) + '.' + ext, blob: await source.done.qdotPart.make(index) };
+  }
   const file = fileOf(source);
   const label = labelOf(source, index).toLowerCase().match(/^([a-z]+(?: [a-z]+)?) (\d+)$/);
   const name = source.name.replace(/\.pdf$/i, '') + '-' + (label ? label[1].replace(' ', '-') : 'page') + '-' + (index + 1) + '.pdf';
@@ -251,7 +255,7 @@ const note = (text, state) => { viewer.note.textContent = text; viewer.note.data
 function openViewer(source, index) {
   viewer ||= buildViewer();
   Object.assign(viewer, { source, index: -1, zoom: 2, openedAt: performance.now() });
-  viewer.save.hidden = source.kind === 'office';
+  viewer.save.hidden = source.kind === 'office' && source.done.qdotPart?.href !== source.href;
   viewer.save.lastElementChild.textContent = source.kind === 'image' ? 'this image' : 'this page';
   viewer.save.title = 'Download ' + viewer.save.lastElementChild.textContent; viewer.save.setAttribute('aria-label', viewer.save.title);
   if (!viewer.dialog.isConnected) document.body.append(viewer.dialog);
@@ -415,7 +419,7 @@ export function prepare(done, preview) {
     const look = make('button', 'fp-look', { type: 'button', title: 'Open large', 'aria-label': 'Open ' + label + ' large' });
     look.innerHTML = LOOK;
     tools.append(look);
-    if (!figure.closest('.office-strip')) {
+    if (!figure.closest('.office-strip') || done.qdotPart) {
       const save = make('button', 'fp-get', { type: 'button', title: 'Download only this page', 'aria-label': 'Download only ' + label });
       save.innerHTML = SAVE;
       tools.append(save);

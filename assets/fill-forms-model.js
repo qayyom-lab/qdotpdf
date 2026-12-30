@@ -200,6 +200,38 @@ export async function exportForm(bytes, edits) {
   return doc.save({ updateFieldAppearances: false });
 }
 
+// Stage 1.59: pdf-lib can't read font size and colour when a file writes them with escapes ("\\057Helv"), so they are written plainly first.
+function plainLook(field) {
+  for (const { dict } of [field.acroField, ...field.acroField.getWidgets()]) {
+    const look = dict.lookup(pdfName('DA'));
+    if (look instanceof PDFLib.PDFString && look.asString().includes('\\')) dict.set(pdfName('DA'), PDFLib.PDFString.of(look.decodeText().replace(/[\\()]/g, '\\$&')));
+  }
+}
+
+/** Stage 1.59: pdf-lib makes the letters of a box for several lines very large when the form leaves the size open, and can cut the last line.
+    Here they start at 12 and get smaller until every line fits. The form itself keeps its open size. */
+function drawText(field, font) {
+  const text = field.isMultiline() ? normalized(field.getText()) : '', kept = [];
+  for (const widget of text ? field.acroField.getWidgets() : []) {
+    const look = widget.getDefaultAppearance?.() || field.acroField.getDefaultAppearance() || '';
+    if (Number(/([\d.]+)\s+Tf/.exec(look)?.[1])) continue; // the form asks for this size
+    const { width, height } = widget.getRectangle(), turn = Math.abs(widget.getAppearanceCharacteristics()?.getRotation() || 0) % 180;
+    const pad = 1 + (widget.getBorderStyle()?.getWidth() ?? 0), bounds = { x: pad, y: pad, width: Math.max(1, (turn ? height : width) - pad * 2), height: Math.max(1, (turn ? width : height) - pad * 2) };
+    let size = 12;
+    for (; size > 4; size -= 0.5) {
+      const laid = PDFLib.layoutMultilineText(text, { alignment: field.getAlignment(), fontSize: size, font, bounds });
+      if (laid.lines.length * laid.lineHeight <= bounds.height - 2 && laid.lines.every(line => line.width <= bounds.width)) break;
+    }
+    kept.push([widget.dict, widget.dict.get(pdfName('DA'))]);
+    const sized = /[\d.]+\s+Tf/.test(look) ? look.replace(/[\d.]+(\s+Tf)/, size + '$1') : '/' + font.name + ' ' + size + ' Tf ' + (look || '0 g');
+    widget.dict.set(pdfName('DA'), PDFLib.PDFString.of(sized));
+  }
+  const own = kept.length ? field.acroField.dict.get(pdfName('DA')) : undefined;
+  field.updateAppearances(font);
+  for (const [dict, look] of kept) if (look) dict.set(pdfName('DA'), look); else dict.delete(pdfName('DA'));
+  if (own) field.acroField.dict.set(pdfName('DA'), own);
+}
+
 /** Stage 1.46f: writes the values into the real fields of an open pdf-lib document (used by Edit PDF's fill mode too). */
 export async function applyEdits(doc, edits) {
   const form = doc.getForm();
@@ -210,6 +242,7 @@ export async function applyEdits(doc, edits) {
     const field = fields.get(model.name);
     if (!field || field.isReadOnly()) throw Error('The form field “' + model.label + '” is no longer editable.');
     try {
+      plainLook(field);
       if (model.type === 'check') {
         value ? field.check() : field.uncheck();
         // Selecting an existing checkbox state updates the widget without discarding its original art.
@@ -222,7 +255,7 @@ export async function applyEdits(doc, edits) {
         font ??= await doc.embedFont(PDFLib.StandardFonts.Helvetica);
         if (model.type === 'text' || model.type === 'textarea') {
           field.setText(value);
-          if (canEncode(font, value)) field.updateAppearances(font);
+          if (canEncode(font, value)) drawText(field, font);
           else await drawValue(doc, field, value, font, fonts);
         } else await applyChoice(field, model, value, font, doc, fonts);
       }
@@ -291,4 +324,23 @@ export async function flattenForm(bytes) {
   } catch {
     throw Error(unsupported);
   }
+}
+
+/** Stage 1.59: draws the picture of a field again from its value (Flatten PDF, when the file has no usable picture). */
+export async function redrawField(doc, field, font, fonts) {
+  plainLook(field);
+  if (field instanceof PDFLib.PDFTextField) {
+    const value = normalized(field.getText());
+    if (canEncode(font, value)) drawText(field, font);
+    else await drawValue(doc, field, value, font, fonts);
+  } else if (field instanceof PDFLib.PDFDropdown) {
+    const chosen = field.getSelected(), options = field.acroField.getOptions().map(item => [decode(item.value), decode(item.display || item.value)]);
+    const labels = chosen.map(value => options.find(([key]) => key === value)?.[1] ?? value);
+    if (!labels.every(text => canEncode(font, text))) { await drawValue(doc, field, labels.join(', '), font, fonts); return; }
+    field.updateAppearances(font, (original, widget, own) => {
+      const shown = Object.create(original);
+      shown.getSelected = () => labels;
+      return PDFLib.defaultDropdownAppearanceProvider(shown, widget, own);
+    });
+  } else if (field instanceof PDFLib.PDFOptionList) field.updateAppearances(font);
 }
