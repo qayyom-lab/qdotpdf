@@ -552,8 +552,8 @@ body[data-edit-refined] .edit-object.text [data-handle].scaling::before {
   content: attr(data-size); position: absolute; left: calc(100% + 6px); top: 50%; transform: translateY(-50%); padding: 4px 8px; border-radius: 6px;
   background: #17303a; color: #fff; font: 600 12px/1.2 Inter, system-ui, sans-serif; white-space: nowrap; pointer-events: none;
 }
-/* The rotate dot of a text box stands below its middle, clear of the corner. */
-body[data-edit-refined] .edit-object.text [data-handle='rotate'] { left: 50%; right: auto; margin-left: -6px; bottom: -28px; }
+/* The rotate dot stands below the middle: objects turn around their centre. */
+body[data-edit-refined] .edit-object [data-handle='rotate'] { left: 50%; right: auto; margin-left: -6px; bottom: -28px; }
 @media (hover: none) {
   body[data-edit-refined] .edit-object.text [data-handle='se'] { width: 32px; height: 32px; margin: 10px 0 0 10px; border-radius: 50%; border: 1.5px solid #fff; background: #0c8584; box-shadow: 0 2px 7px rgba(15, 40, 50, .3); }
   body[data-edit-refined] .edit-object.text [data-handle='se']::after { content: 'Aa'; inset: 0; display: grid; place-items: center; color: #fff; font: 700 14px/1 Inter, system-ui, sans-serif; }

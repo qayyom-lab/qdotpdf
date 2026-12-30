@@ -1,10 +1,10 @@
-import { icon } from './icons.js?v=stage-1-62';
+import { icon } from './icons.js?v=stage-1-62b';
 import { blurWarning, DEFAULT_BLUR, paintBlur } from './edit-blur.js?v=stage-1-23b';
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
 import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js?v=stage-1-51b';
 import { followBox, hasSpans, retext, segments } from './rich-text.js?v=stage-1-51b';
-import { isOriginal } from './text-lift.js?v=stage-1-62';
-import { fontsReady, lineRanges, needsDirection, shownWidth, wrappedLines, wrappedSegments, wraps } from './text-wrap.js?v=stage-1-62';
+import { isOriginal } from './text-lift.js?v=stage-1-62b';
+import { fontsReady, lineRanges, needsDirection, shownWidth, wrappedLines, wrappedSegments, wraps } from './text-wrap.js?v=stage-1-62b';
 
 // Stage 1.23: the editor toolbar listens for this and uses the same style for the next object.
 // Stage 1.33: text formatting is remembered as a whole, so the next text matches this one.
@@ -548,12 +548,12 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     event.preventDefault();
     layer.querySelector('.object-actions')?.remove();
     element.focus({ preventScroll: true });
-    const [x, y] = screen(mark.x, mark.y);
+    const [x, y] = screen(mark.x, mark.y), [mx, my] = middle(mark);
     const rect = canvas.getBoundingClientRect();
     gesture = {
       index, mark, element, id: event.pointerId, x, y, bounds: geometry(mark),
       startX: event.clientX, startY: event.clientY,
-      origin: [rect.left + x, rect.top + y], kind: event.target.closest('[data-handle]')?.dataset.handle || 'move'
+      middle: [rect.left + mx, rect.top + my], kind: event.target.closest('[data-handle]')?.dataset.handle || 'move'
     };
     element.setPointerCapture(event.pointerId);
   }
@@ -576,11 +576,11 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     } else if (g.kind !== 'rotate') {
       resizeObject(g, mark, dx, dy, event, useGrid);
     } else {
-      const [x, y] = g.origin;
+      const [x, y] = g.middle;
       const start = Math.atan2(g.startY - y, g.startX - x);
       const now = Math.atan2(event.clientY - y, event.clientX - x);
       const angle = g.mark.rotation - (now - start) * 180 / Math.PI;
-      mark.rotation = event.shiftKey ? Math.round(angle / 15) * 15 : angle;
+      Object.assign(mark, turnTo(g.mark, event.shiftKey ? Math.round(angle / 15) * 15 : angle));
     }
     g.next = mark;
     position(g.element, mark);
@@ -635,22 +635,27 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     commit(marks, target);
   }
   // Turn an object 90° clockwise (or, with direction -1, anticlockwise) about its centre.
-  function quarterTurn(mark, direction = 1) {
-    const g = geometry(mark);
-    const line = isLine(mark);
-    const boxHeight = line ? Math.max(g.height, 12) : g.height;
+  /** From an object's own point to the middle of its box, on screen, when it stands at this angle. */
+  function toMiddle(mark, g, degrees) {
+    const line = isLine(mark), boxHeight = line ? Math.max(g.height, 12) : g.height;
     const lift = mark.type === 'text' ? mark.size * g.scale * 0.95 : line ? boxHeight / 2 : g.height;
-    const turn = (degrees, x, y) => {
-      const r = degrees * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
-      return [x * c - y * s, x * s + y * c];
-    };
-    const [ox, oy] = turn(g.angle, g.width / 2, boxHeight / 2 - lift);
-    const [cx, cy] = [g.x + ox, g.y + oy];
-    const [nx, ny] = turn(g.angle + 90 * direction, g.width / 2, boxHeight / 2 - lift);
-    const next = { ...mark, rotation: normalize(mark.rotation - 90 * direction) };
+    const r = degrees * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), x = g.width / 2, y = boxHeight / 2 - lift;
+    return [x * c - y * s, x * s + y * c];
+  }
+  /** The middle of an object on screen. */
+  function middle(mark, g = geometry(mark)) {
+    const [dx, dy] = toMiddle(mark, g, g.angle);
+    return [g.x + dx, g.y + dy];
+  }
+  /** Turns an object to an angle in place: its middle stays where it is. */
+  function turnTo(mark, rotation) {
+    const g = geometry(mark), [cx, cy] = middle(mark, g);
+    const next = { ...mark, rotation: normalize(rotation) };
+    const [nx, ny] = toMiddle(mark, g, getState().page.rotation - next.rotation);
     [next.x, next.y] = documentPoint(cx - nx, cy - ny);
     return next;
   }
+  const quarterTurn = (mark, direction = 1) => turnTo(mark, mark.rotation - 90 * direction);
   function placeActions() {
     layer.querySelector('.object-actions')?.remove();
     const { page, index, placing } = getState();
@@ -691,7 +696,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     const box = layer.getBoundingClientRect(), target = item.getBoundingClientRect();
     const w = bar.offsetWidth, h = bar.offsetHeight;
     let top = target.top - box.top - h - 10;
-    if (top < 2) top = Math.min(box.height - h - 2, target.bottom - box.top + 10);
+    if (top < 2) top = Math.min(box.height - h - 2, target.bottom - box.top + (document.body.hasAttribute('data-edit-refined') ? 38 : 10)); // clear of the rotate dot
     const left = Math.min(Math.max(2, target.left - box.left + (target.width - w) / 2), Math.max(2, box.width - w - 2));
     bar.style.left = left + 'px';
     bar.style.top = top + 'px';
@@ -988,10 +993,14 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       section.append(units);
     }
     const where = grid('three');
-    number('X (pt)', 'x', { _unit: true }, where);
-    number('Y (pt)', 'y', { _unit: true }, where);
+    const xField = number('X (pt)', 'x', { _unit: true }, where), yField = number('Y (pt)', 'y', { _unit: true }, where);
     field('∠ (°)', 'number', Math.round(normalize(page.rotation - mark.rotation) * 100) / 100,
-      input => ({ rotation: page.rotation - normalize(Number(input.value)) }), { step: 'any' }, where);
+      input => {
+        const { x, y, rotation } = turnTo(getState().page?.marks[index] || mark, page.rotation - Number(input.value));
+        xField.value = toUnit(x);
+        yField.value = toUnit(y);
+        return { x, y, rotation };
+      }, { step: 'any' }, where);
     const dims = grid('two');
     let widthField, heightField;
     if (box) {
@@ -1232,5 +1241,5 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     const { page, useGrid } = getState();
     return snap(mark, page.marks.filter(item => !moving.includes(item)), -1, useGrid && !free, free);
   }
-  return { render, select, reposition, geometry, screen, documentPoint, guideMark, hideGuides: () => showGuides(), room, fit, tooLow };
+  return { render, select, reposition, geometry, screen, documentPoint, middle, guideMark, hideGuides: () => showGuides(), room, fit, tooLow };
 }

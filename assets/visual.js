@@ -1,34 +1,34 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, EDGE_GAP, NO_REPEAT, objectFont, textLines, TOO_LOW } from './object-editor.js?v=stage-1-62';
+import { createObjectEditor, EDGE_GAP, NO_REPEAT, objectFont, textLines, TOO_LOW } from './object-editor.js?v=stage-1-62b';
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fontNameFor } from './font-catalog.js?v=stage-1-51b';
 import { hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
 import { sendToSplit } from './split-handoff.js?v=stage-1-52';
 import { moreTools, sendToTool } from './continue-handoff.js?v=stage-1-53';
-import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-62';
+import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-62b';
 import { createRulers } from './edit-rulers.js?v=stage-1-47b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { correctedPage } from './true-letters.js?v=stage-1-51b';
-import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-62';
-import { readLineFromPage } from './line-reader.js?v=stage-1-62';
-import { drawMark } from './mark-draw.js?v=stage-1-62';
+import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-62b';
+import { readLineFromPage } from './line-reader.js?v=stage-1-62b';
+import { drawMark } from './mark-draw.js?v=stage-1-62b';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
-import { createMediaPanel } from './media-panel.js?v=stage-1-62';
+import { createMediaPanel } from './media-panel.js?v=stage-1-62b';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-48';
-import { alongText, clearBackground, inOrder, isOriginal, lendLetters, lettersOf, liftText, measure, paragraphOf, regionsOf } from './text-lift.js?v=stage-1-62';
+import { alongText, clearBackground, inOrder, isOriginal, lendLetters, lettersOf, liftText, measure, paragraphOf, regionsOf } from './text-lift.js?v=stage-1-62b';
 import { removeTextInRegions, textRemains, removeImagesInRegions } from './text-removal.js?v=stage-1-50c';
-import { readImages, imagePng } from './page-images.js?v=stage-1-62';
+import { readImages, imagePng } from './page-images.js?v=stage-1-62b';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-62';
-import { createRichEntry } from './rich-entry.js?v=stage-1-62';
-import { cleanPaste, fontsReady, joinRuns, shownWidth, wraps } from './text-wrap.js?v=stage-1-62';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-62b';
+import { createRichEntry } from './rich-entry.js?v=stage-1-62b';
+import { cleanPaste, fontsReady, joinRuns, shownWidth, wraps } from './text-wrap.js?v=stage-1-62b';
 import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-51b';
-import { icon, iconPath } from './icons.js?v=stage-1-62';
+import { icon, iconPath } from './icons.js?v=stage-1-62b';
 import { attachPen } from './pen-stroke.js?v=stage-1-37';
 import { readLines, boxAt, allCells } from './page-boxes.js?v=stage-1-46e';
-import { createFillPanel } from './fill-panel.js?v=stage-1-62';
+import { createFillPanel } from './fill-panel.js?v=stage-1-62b';
 import * as formModel from './fill-forms-model.js?v=stage-1-51b';
 import { addLinkAnnot, remapLinks, linkUrl } from './link-annots.js?v=stage-1-46';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
@@ -4693,6 +4693,8 @@ async function repeatMark(what, choice, rangeText) {
   const fromView = await baseView(page);
   const [vx, vy] = fromView.convertToViewportPoint(mark.x, mark.y);
   const { width: fromW, height: fromH } = fromView;
+  // Which edges a turned object keeps its distance from follows from its middle, not from its first corner.
+  const middle = Math.abs((page.rotation - mark.rotation) % 360) > 0.01 ? objectEditor.middle(mark).map(value => value / objectEditor.geometry(mark).scale) : [vx, vy];
   let placed = 0, there = 0;
   // Objects above this one that were repeated as well stay above it on the other pages.
   const above = new Set(own ? page.marks.slice(index + 1).map(other => other.repeat).filter(Boolean) : []);
@@ -4705,8 +4707,8 @@ async function repeatMark(what, choice, rangeText) {
       || (choice === 'even' && number % 2 === 0) || (choice === 'range' && numbers.has(number)));
     if (!wanted) { next.push(kept.length === item.marks.length ? item : { ...item, marks: kept }); continue; }
     const toView = await baseView(item);
-    const x = vx <= fromW / 2 ? vx : toView.width - (fromW - vx);
-    const y = vy <= fromH / 2 ? vy : toView.height - (fromH - vy);
+    const x = middle[0] <= fromW / 2 ? vx : toView.width - (fromW - vx);
+    const y = middle[1] <= fromH / 2 ? vy : toView.height - (fromH - vy);
     const [px, py] = toView.convertToPdfPoint(x, y);
     const copy = { ...mark, x: px, y: py, repeat: group, locked: false, rotation: mark.rotation + (item.rotation - page.rotation) };
     delete copy.from; // a copy never replaces text on its own page
