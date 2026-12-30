@@ -2,7 +2,7 @@
 // Words and tables come from office-reader.js. This file adds what presentations are made of: shapes, colour blends,
 // cut pictures and see-through parts, in the order they are painted. All positions are in points from the top left.
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { readDocument, makeLines, lineSegs, lineBoxes, ruledTables, isChart, fillCells, paragraphs, joinLines, encode, blendOf, channels, colorAt, getObject, near, area, hits, overlapArea } from './office-reader.js?v=stage-1-61b';
+import { readDocument, makeLines, lineSegs, lineBoxes, ruledTables, isChart, fillCells, paragraphs, joinLines, encode, blendOf, channels, colorAt, getObject, near, area, hits, overlapArea } from './office-reader.js?v=stage-1-61c';
 
 const { OPS, Util } = pdfjs;
 const hex = (r, g, b) => [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -132,6 +132,27 @@ function walk(list, base, width, height) {
   return out;
 }
 
+/** A blend that was cut into boxes under or beside each other: one box with one blend again. */
+function layers(run) {
+  if (run.some(e => !isBox(e.path) || e.alpha !== run[0].alpha)) return null;
+  for (const [lo, hi, a0, a1, angle] of [['y0', 'y1', 'x0', 'x1', 90], ['x0', 'x1', 'y0', 'y1', 0]]) {
+    const list = [...run].sort((a, b) => a.box[lo] - b.box[lo]), first = list[0].box, last = list.at(-1).box, long = last[hi] - first[lo];
+    if (long < 5 || list.some((e, i) => !near(e.box[a0], first[a0], 0.5) || !near(e.box[a1], first[a1], 0.5) || i && !near(e.box[lo], list[i - 1].box[hi], 0.4))) continue;
+    const all = [[0, list[0].fill], ...list.map(e => [((e.box[lo] + e.box[hi]) / 2 - first[lo]) / long, e.fill]), [1, list.at(-1).fill]], keep = new Set([0, all.length - 1]);
+    const need = (i, j) => { // only the colours between which the others follow by themselves
+      let worst = 3, at = -1;
+      for (let n = i + 1; n < j; n++) { const own = channels(all[n][1]), off = Math.max(...channels(colorAt([all[i], all[j]], all[n][0])).map((v, c) => Math.abs(v - own[c]))); if (off > worst) { worst = off; at = n; } }
+      if (at > 0) { keep.add(at); need(i, at); need(at, j); }
+    };
+    need(0, all.length - 1);
+    const box = run.map(e => e.box).reduce(join2);
+    return { ...run[0], steps: run.flatMap(e => e.steps), order: run.at(-1).order, cuts: bites(run[0]), fill: null, blend: { angle, stops: all.filter((_, i) => keep.has(i)) }, path: boxPath(box), box, reach: box, view: run.map(e => e.view).reduce(join2) };
+  }
+  return null;
+}
+/** The frames that really cut it. */
+const bites = e => e.cuts.filter(c => !(c.square && holds(c.box, e.reach, 0.6)));
+
 /** The same blend, counted from edge to edge of the shape as PowerPoint does. */
 function fitBlend(blend, box) {
   const dx = blend.p1[0] - blend.p0[0], dy = blend.p1[1] - blend.p0[1], long = Math.hypot(dx, dy);
@@ -204,7 +225,7 @@ async function itemsOf(page, list, viewport, pictures) {
     seen.push(e);
   }
   // Blends that were cut into many thin strips, and pictures cut into slices, are one picture again.
-  const strip = (a, b) => a.type === 'path' && b.type === 'path' && a.fill && b.fill && !a.fillBy && !b.fillBy && !a.stroke && !b.stroke && sameCuts(a, b) && a.fill !== b.fill && hits(a.view, b.view, 0.3) && channels(a.fill).every((v, i) => Math.abs(v - channels(b.fill)[i]) < 14);
+  const strip = (a, b) => a.type === 'path' && b.type === 'path' && a.fill && b.fill && !a.fillBy && !b.fillBy && !a.stroke && !b.stroke && (sameCuts(a, b) || sameCuts({ cuts: bites(a) }, { cuts: bites(b) })) && hits(a.view, b.view, 0.3) && channels(a.fill).every((v, i) => Math.abs(v - channels(b.fill)[i]) < 14);
   const slice = (a, b) => a.type === 'picture' && b.type === 'picture' && !a.loose && !b.loose && (near(a.box.x0, b.box.x0, 0.6) && near(a.box.x1, b.box.x1, 0.6) && near(a.box.y1, b.box.y0, 0.8) || near(a.box.y0, b.box.y0, 0.6) && near(a.box.y1, b.box.y1, 0.6) && near(a.box.x1, b.box.x0, 0.8));
   const list2 = [];
   const melt = run => { const one = { ...run[0], type: 'picture', hard: true, steps: run.flatMap(e => e.steps), order: run.at(-1).order, view: run.map(e => e.view).reduce(join2) }; return one; };
@@ -212,7 +233,7 @@ async function itemsOf(page, list, viewport, pictures) {
     let j = i + 1;
     const test = seen[j] && (strip(seen[i], seen[j]) ? strip : slice(seen[i], seen[j]) ? slice : null);
     while (test && j < seen.length && test(seen[j - 1], seen[j])) j++;
-    if (j - i >= (test === strip ? 10 : 2)) { list2.push(melt(seen.slice(i, j))); i = j; } else list2.push(seen[i++]);
+    if (test === strip ? new Set(seen.slice(i, j).map(e => e.fill)).size >= 8 : j - i >= 2) { const run = seen.slice(i, j); list2.push(test === strip && layers(run) || melt(run)); i = j; } else list2.push(seen[i++]);
   }
   // Too many small parts, such as a map: neighbours in painting order become one picture, the most detailed first.
   const weight = e => e.type === 'path' ? e.path.length : 0;
@@ -268,7 +289,7 @@ async function itemsOf(page, list, viewport, pictures) {
       else if (!forms.length && (square && !e.stroke || flat)) { box = meet(box, frame); path = flat ? [['M', box.x0, box.y0], ['L', box.x1, box.y1]] : boxPath(box); }
       else { await picture(); continue; }
     }
-    let blend = null;
+    let blend = e.blend || null;
     if (e.fillBy) {
       const by = e.fillBy[0] === 'Shading' ? await blendOf(page, e.fillBy[1], Util.transform(viewport.transform, e.fillBy[2] || [1, 0, 0, 1, 0, 0])) : null;
       blend = by && fitBlend(by, box);
@@ -307,12 +328,17 @@ function slideOf(page, easy) {
   let pieces = page.pieces.filter(p => !(p.ink && !p.turned && lid.some(i => i.order > p.ink.order && covers(i, { x0: p.x0, x1: p.x1, y0: p.y - p.size * 0.7, y1: p.y }, 0.5))) && !(backdrop && p.ink && p.ink.order < backdrop.order));
   for (const p of pieces) if (!p.turned) p.color = tone(p); else p.color = p.alpha < 0.98 ? p.pure + Math.max(1, Math.round(p.alpha * 255)).toString(16).padStart(2, '0').toUpperCase() : p.pure || p.color;
   if (page.scanned) for (const p of pieces) if (/^[*«»¢]$/.test(p.str) && pieces.some(q => q !== p && near(q.y, p.y, 0.4 * q.size) && q.x0 > p.x1 && q.x0 - p.x1 < 2.5 * q.size)) p.str = '•'; // a bullet read as a star
+  for (const p of pieces) if (/^[•▪■●○]$/.test(p.str.trim()) && p.family === 'Courier New') p.family = 'Arial'; // a bullet from a font of signs
   for (const p of pieces) if (p.thin) p.family = p.thin; // Calibri Light and the like are fonts of their own in PowerPoint
   // PowerPoint draws the line under underlined words and links itself.
   const lined = pieces.filter(p => !p.turned && (p.underline || p.href));
   if (lined.length) items = items.filter(i => {
     const b = i.box, over = i.type === 'path' && high(b) < 2.2 && wide(b) > 3 ? lined.filter(p => near((b.y0 + b.y1) / 2, p.y + 0.14 * p.size, 0.16 * p.size) && b.x0 < p.x1 && b.x1 > p.x0) : [];
     return !over.length || b.x0 < Math.min(...over.map(p => p.x0)) - 3 || b.x1 > Math.max(...over.map(p => p.x1)) + 3;
+  });
+  pieces = pieces.flatMap(p => { // "1. Words" written in one go: the number and the words are two parts
+    const m = !p.turned && !p.hidden && p.ink?.mark;
+    return m && p.str.startsWith(m.str + ' ') && m.x1 < p.x1 && m.x0 > p.x0 ? [{ ...p, str: m.str, x1: m.x0 }, { ...p, str: p.str.slice(m.str.length).trimStart(), x0: m.x1 }] : [p];
   });
   const turned = pieces.filter(p => p.turned);
   let words = pieces.filter(p => !p.turned && p.str.trim() && !(p.hidden && !page.scanned));

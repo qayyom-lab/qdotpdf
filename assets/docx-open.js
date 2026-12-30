@@ -1,8 +1,8 @@
 // Word to PDF: opens a .docx file (a ZIP with XML inside) and turns it into plain lists of paragraphs, tables and pictures.
 // Own code, no library: nothing here leaves the browser. Sizes are in points.
-import { Zip, attr, kid, kids, numAttr, onAttr, relAttr, relations, readTheme, val } from './xlsx-open.js?v=stage-1-61b';
-import { artReader } from './xlsx-drawing.js?v=stage-1-61b';
-import { vmlReader } from './docx-vml.js?v=stage-1-61b';
+import { Zip, attr, kid, kids, numAttr, onAttr, relAttr, relations, readTheme, val } from './xlsx-open.js?v=stage-1-61c';
+import { artReader } from './xlsx-drawing.js?v=stage-1-61c';
+import { vmlReader } from './docx-vml.js?v=stage-1-61c';
 
 const TW = 20; // twentieths of a point
 const tw = (node, name, other = null) => { // "240", or newer files "12pt", "1.5in"

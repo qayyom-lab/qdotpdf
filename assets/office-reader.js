@@ -4,8 +4,8 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51b';
 import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53j';
-import { startOcr } from './office-ocr.js?v=stage-1-61b';
-import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-61b';
+import { startOcr } from './office-ocr.js?v=stage-1-61c';
+import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-61c';
 
 const { OPS, Util } = pdfjs;
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g;
@@ -96,6 +96,21 @@ const colorAt = (stops, t) => {
   return stops.at(-1)[1];
 };
 const blendAt = ({ p0, p1, stops }, x, y) => { const dx = p1[0] - p0[0], dy = p1[1] - p0[1]; return colorAt(stops, ((x - p0[0]) * dx + (y - p0[1]) * dy) / Math.max(1e-6, dx * dx + dy * dy)); };
+/** A box painted with a blend, as boxes of one colour. Only a blend that jumps from colour to colour is cut. */
+function bandsOf(f, blend) {
+  const { p0, p1, stops } = blend, one = [{ ...f, color: blendAt(blend, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2) }], down = Math.abs(p1[0] - p0[0]) < 0.01, long = down ? p1[1] - p0[1] : p1[0] - p0[0];
+  if (!down && Math.abs(p1[1] - p0[1]) > 0.01 || !long) return one;
+  const [lo, hi] = down ? ['y0', 'y1'] : ['x0', 'x1'], base = down ? p0[1] : p0[0], bands = [];
+  for (let i = 0; i <= stops.length; i++) {
+    const [a, b] = [stops[i - 1], stops[i]], same = !a || !b || channels(a[1]).every((v, k) => Math.abs(v - channels(b[1])[k]) < 3);
+    if (!same) { if (Math.abs((b[0] - a[0]) * long) > 1.5) return one; continue; } // a soft change of colour
+    const at = [a ? base + a[0] * long : long > 0 ? -Infinity : Infinity, b ? base + b[0] * long : long > 0 ? Infinity : -Infinity].sort((x, y) => x - y), from = Math.max(f[lo], at[0]), to = Math.min(f[hi], at[1]);
+    if (to - from < 0.01) continue;
+    const color = (a || b)[1], last = bands.find(o => o.color === color && (near(o[hi], from, 0.02) || near(o[lo], to, 0.02)));
+    if (last) { last[lo] = Math.min(last[lo], from); last[hi] = Math.max(last[hi], to); } else bands.push({ ...f, color, [lo]: from, [hi]: to });
+  }
+  return bands.length > 1 && bands.length < 200 ? bands : one;
+}
 function readDrawing(page, list, base) {
   const out = { h: [], v: [], fills: [], vectors: [], images: [], inks: [], bits: [], glyphs: new Map() };
   const stack = [];
@@ -156,13 +171,17 @@ function readDrawing(page, list, base) {
     let advance = 0;
     let letters = out.glyphs.get(g.font);
     if (!letters) out.glyphs.set(g.font, letters = new Map());
+    let said = '', mark;
     for (const glyph of glyphs) {
       if (glyph?.unicode && glyph.fontChar && !letters.has(glyph.unicode)) letters.set(glyph.unicode, { char: glyph.fontChar, width: glyph.width });
-      if (typeof glyph === 'number') advance -= glyph * g.size / 1000 * g.th;
-      else if (glyph) advance += ((glyph.width || 0) * g.size / 1000 + g.tc + (glyph.isSpace ? g.tw : 0)) * g.th;
+      if (typeof glyph === 'number') {
+        const before = advance;
+        advance -= glyph * g.size / 1000 * g.th;
+        if (glyph < -280 && !mark && /^(?:\(?(?:\d{1,3}|[a-zA-Z])[.)]|[•▪■●○])$/.test(said.trim())) mark = [said.trim(), before, advance]; // a number or bullet, then a gap
+      } else if (glyph) said.length < 8 && (said += glyph.unicode || ''), advance += ((glyph.width || 0) * g.size / 1000 + g.tc + (glyph.isSpace ? g.tw : 0)) * g.th;
     }
     const end = Util.applyTransform([advance, 0], at);
-    out.inks.push({ x0: Math.min(at[4], end[0]), x1: Math.max(at[4], end[0]), y: at[5], at: [at[4], at[5]], color: g.mode === 3 ? '000000' : g.mode === 1 ? g.stroke : tint(g.fill, g.alpha), hidden: g.mode === 3, pure: g.fill, alpha: g.alpha, order, pattern: g.pattern });
+    out.inks.push({ x0: Math.min(at[4], end[0]), x1: Math.max(at[4], end[0]), y: at[5], at: [at[4], at[5]], color: g.mode === 3 ? '000000' : g.mode === 1 ? g.stroke : tint(g.fill, g.alpha), hidden: g.mode === 3, pure: g.fill, alpha: g.alpha, order, pattern: g.pattern, ...(mark ? { mark: { str: mark[0], x0: Util.applyTransform([mark[1], 0], at)[0], x1: Util.applyTransform([mark[2], 0], at)[0] } } : {}) });
     tm = Util.transform(tm, [1, 0, 0, 1, advance, 0]);
   };
   const { fnArray, argsArray } = list;
@@ -921,7 +940,7 @@ function fillCells(table, fills) {
     if (cell.inner) for (const t of cell.inner) fillCells(t, fills);
     const b = cell.box;
     let fill;
-    for (const f of fills) if (overlapArea(f, b) > (table.ruled ? 0.6 : 0.45) * area(b)) fill = f.blend ? blendAt(f.blend, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2) : f.color;
+    for (const f of fills) if (overlapArea(f, b) > (table.ruled ? 0.6 : 0.45) * area(b)) fill = f.color;
     if ((!fill || fill === 'FFFFFF') && !table.ruled && cell.pieces.length && cell.pieces.every(p => p.panel && p.panel === cell.pieces[0].panel) && fills.reduce((n, f) => n + (f.color === cell.pieces[0].panel ? overlapArea(f, b) : 0), 0) > 0.25 * area(b)) fill = cell.pieces[0].panel;
     cell.fill = fill && fill !== 'FFFFFF' ? fill : undefined;
     cell.paras = paragraphs(makeLines(cell.pieces), b.x0 + 2, b.x1 - 2);
@@ -1009,9 +1028,13 @@ async function readPage(pdf, number, index, options) {
   const { width, height } = viewport;
   const [list, content, annotations] = await Promise.all([options.visuals ? options.visuals.list(page) : page.getOperatorList({ annotationMode: 0 }), page.getTextContent(), page.getAnnotations().catch(() => [])]);
   const drawing = readDrawing(page, list, viewport.transform);
-  for (const f of drawing.fills) if (f.pattern?.[0] === 'Shading') { // painted with a blend: its colour in the middle, and in each table cell its own
-    f.blend = await blendOf(page, f.pattern[1], Util.transform(viewport.transform, f.pattern[2] || [1, 0, 0, 1, 0, 0]));
-    if (f.blend) f.color = blendAt(f.blend, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2);
+  if (drawing.fills.some(f => f.pattern?.[0] === 'Shading')) {
+    const fills = [];
+    for (const f of drawing.fills) { // painted with a blend: bands of one colour, such as table rows, become fills of their own, else the colour in the middle
+      const blend = f.pattern?.[0] === 'Shading' && await blendOf(page, f.pattern[1], Util.transform(viewport.transform, f.pattern[2] || [1, 0, 0, 1, 0, 0]));
+      if (blend) fills.push(...bandsOf(f, blend)); else fills.push(f);
+    }
+    drawing.fills = fills;
   }
   await learnFonts(page, drawing, options);
   let pieces;
@@ -1142,7 +1165,7 @@ function lineBoxes(words, across, down, segs = lineSegs(words, down)) {
   for (const seg of segs) {
     const { runs, rtl } = runsOf(seg);
     if (!runs.some(r => r.text.trim())) continue;
-    const one = { x0: seg.x0, x1: seg.x1, y: seg.y, size: seg.size, runs, rtl };
+    const one = { x0: seg.x0, x1: seg.x1, y: seg.y, size: seg.size, runs, rtl, parts: seg.parts };
     // Lines that stand under each other in the same way share one text box.
     const home = boxes.findLast(b => {
       const last = b.lines.at(-1), gap = one.y - last.y;

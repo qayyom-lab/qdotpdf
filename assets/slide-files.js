@@ -1,7 +1,7 @@
 // Stage 1.61: writes PowerPoint (.pptx) files on this device, without any outside library, and draws the slides for the finish page.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { zip, props, rootRels, relsXml, esc, crc32 } from './office-files.js?v=stage-1-61b';
-import { pathText, isBox } from './slide-reader.js?v=stage-1-61b';
+import { zip, props, rootRels, relsXml, esc, crc32, LINE } from './office-files.js?v=stage-1-61c';
+import { pathText, isBox } from './slide-reader.js?v=stage-1-61c';
 
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -30,8 +30,24 @@ const fitted = line => {
 const FIRST = { Calibri: 0.937, 'Calibri Light': 0.937, Arial: 0.974, 'Segoe UI': 0.975, 'Segoe UI Light': 0.975, 'Segoe UI Semibold': 0.975, Georgia: 0.969, 'Times New Roman': 0.968, Verdana: 0.993, Tahoma: 0.998, Cambria: 0.973, 'Courier New': 0.883, 'Trebuchet MS': 0.973, Consolas: 0.943, 'Comic Sans MS': 0.949, Garamond: 0.919, 'Century Gothic': 0.979, 'Palatino Linotype': 0.934, 'Book Antiqua': 0.934, 'Arial Black': 0.937, 'Arial Narrow': 0.979 };
 const HIGH = 1.2;
 /** The same for a line with this spacing (1 = single). `letters`: [font, size] of everything in the line. */
-const ascent = (letters, spacing) => Math.max(...letters.map(([family, size]) => size * (spacing > 1 ? 0.9 * spacing : Math.max((FIRST[family] || 0.955) - HIGH * (1 - spacing), 0.9 * spacing))));
-const lettersOf = (runs, size, mark) => { const list = runs.filter(r => r.text?.trim()).map(r => [r.family, r.up ? size : r.size || size]); if (mark) list.push(['Arial', runs.find(r => r.text)?.size || size]); return list.length ? list : [['Calibri', size]]; };
+const ascent = (letters, spacing) => {
+  const tall = ([family, size]) => size * (LINE[family] || 1.2), [family, size] = letters.reduce((a, b) => tall(b) > tall(a) + 0.01 ? b : a); // the tallest font decides
+  return size * (spacing > 1 ? 0.9 * spacing : Math.max((FIRST[family] || 0.955) - HIGH * (1 - spacing), 0.9 * spacing));
+};
+const lettersOf = (runs, size) => { const list = runs.filter(r => r.text?.trim()).map(r => [r.family, r.up ? size : r.size || size]); return list.length ? list : [['Calibri', size]]; };
+/** Spacing just above single counts as single in PowerPoint. */
+const plainStep = spacing => spacing > 1 && spacing < 1.006 ? 1 : spacing;
+/** The words without the bullet or number they begin with. */
+const unmarked = (runs, mark) => {
+  const list = runs.map(r => ({ ...r }));
+  if (!list[0].text.startsWith(mark)) return null;
+  const head = { ...list[0], text: mark, space: undefined };
+  list[0].text = list[0].text.slice(mark.length);
+  while (list.length && !list[0].text.trim()) list.shift();
+  if (!list.length) return null;
+  list[0].text = list[0].text.trimStart();
+  return [head, list];
+};
 
 /** One presentation from the slides that were read. */
 export async function makeSlides({ slides }, title) {
@@ -103,7 +119,7 @@ export async function makeSlides({ slides }, title) {
       const size = Math.max(100, Math.min(400000, Math.round(r.size * k * 10) * 10)), arabic = hasRtl(r.text || '');
       let link = '';
       if (r.href) { if (!links.has(r.href)) links.set(r.href, rel('hyperlink', r.href, true)); link = '<a:hlinkClick r:id="' + links.get(r.href) + '"><a:extLst><a:ext uri="{A12FA001-AC4F-418D-AE19-62706E023703}"><ahyp:hlinkClr xmlns:ahyp="http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor" val="tx"/></a:ext></a:extLst></a:hlinkClick>'; }
-      return '<a:r><a:rPr lang="' + (arabic ? 'ar-SA' : 'en-US') + '" sz="' + size + '" b="' + (r.bold ? 1 : 0) + '" i="' + (r.italic ? 1 : 0) + '"' + (r.underline ? ' u="sng"' : '') + (r.up ? ' baseline="' + (r.up === 'super' ? 30000 : -25000) + '"' : '') + (r.space ? ' spc="' + Math.round(r.space * k) + '"' : '') + ' dirty="0">' + solid(r.color || '000000')
+      return '<a:r><a:rPr lang="' + (arabic ? 'ar-SA' : 'en-US') + '" sz="' + size + '" b="' + (r.bold ? 1 : 0) + '" i="' + (r.italic ? 1 : 0) + '"' + (r.underline ? ' u="sng"' : '') + (r.up ? ' baseline="' + (r.up === 'super' ? 30000 : -25000) + '"' : '') + (r.space ? ' spc="' + Math.round(r.space * k) + '"' : '') + ' kern="1200" dirty="0">' + solid(r.color || '000000')
         + '<a:latin typeface="' + esc(r.family) + '"/><a:ea typeface="' + esc(r.family) + '"/><a:cs typeface="' + esc(r.family) + '"/>' + link + '</a:rPr><a:t>' + esc(rtl ? r.text.replace(/(^|[^\d-])(?=\d+(?:-\d+)+)/g, '$1\u200E') : r.text) + '</a:t></a:r>';
     };
     const paraXml = ({ runs, align = 'left', rtl, spacing = 1, points, before = 0, left = 0, indent = 0, right = 0, mark, count, level, tabs }) => {
@@ -120,8 +136,18 @@ export async function makeSlides({ slides }, title) {
       const first = box.lines[0], last = box.lines.at(-1), align = box.align || (first.rtl ? 'right' : 'left'), gaps = box.lines.slice(1).map((l, i) => l.y - box.lines[i].y);
       // One font and one size: spacing that grows with the letters. Mixed lines: a fixed height, so that every line stands where it stood.
       const letters = box.lines.flatMap(l => lettersOf(l.runs, l.size)), plain = !first.rtl && letters.every(([f, z]) => f === letters[0][0] && near(z, letters[0][1], 0.05)), size = plain ? letters[0][1] : first.size;
-      const step = Math.min(HIGH * size, ...gaps), spacing = plain ? step / HIGH / size : 1, points = plain || !gaps.length ? 0 : step;
-      const paras = box.lines.map((l, i) => paraXml({ runs: fitted(l), align, rtl: l.rtl, spacing, points, before: i ? gaps[i - 1] - step : 0 })).join('');
+      const fixed = !plain && gaps.length, lowest = Math.min(HIGH * size, ...gaps), step = fixed ? Math.floor(lowest * k) / k : lowest, spacing = plain ? step / HIGH / size : 1, points = fixed ? step : 0;
+      let owed = 0; // fixed heights are whole points: what is left over goes to the next line
+      const paras = box.lines.map((l, i) => {
+        let before = i ? gaps[i - 1] - step + owed : 0, runs = null, left = 0;
+        if (fixed && i) { owed = before; before = Math.max(0, Math.round(before * k)) / k; owed -= before; }
+        const [mark, next] = l.parts || [];
+        if (align === 'left' && !l.rtl && next && /^(?:[^\p{L}\p{N}\s]|\(?(?:\d{1,3}|[a-zA-Z])[.)])$/u.test(mark.str.trim()) && next.x0 - mark.x0 < 5 * l.size && next.x0 - mark.x1 > 0.15 * l.size) { // the words after a bullet or number begin at their own place
+          const cut = unmarked(l.runs, mark.str.trim());
+          if (cut) { left = next.x0 - l.x0; runs = [cut[0], { tab: true }, ...fitted({ ...l, runs: cut[1], x0: next.x0 })]; }
+        }
+        return paraXml({ runs: runs || fitted(l), align, rtl: l.rtl, spacing, points, before, left, indent: -left });
+      }).join('');
       const spare = Math.max(4, (box.x1 - box.x0) * (first.rtl ? 0.3 : 0.1)), x0 = box.x0 - (align === 'left' ? 0 : align === 'right' ? spare : spare / 2), x1 = box.x1 + (align === 'right' ? 0 : align === 'left' ? spare : spare / 2);
       const up = points ? 0.75 * points : ascent(lettersOf(first.runs, first.size), spacing);
       return boxXml({ x0, x1, y0: first.y - up, y1: last.y + Math.max(0.25 * size, step - up) }, paras, { wrap: align === 'left' ? 'none' : 'square' });
@@ -150,8 +176,8 @@ export async function makeSlides({ slides }, title) {
           } else { left = Math.max(0, p.left - L); if (left < 1) left = 0; indent = Math.abs(p.first) > 1.5 ? Math.max(-left, p.first) : 0; }
         }
         if (!count) row = null;
-        const letters = lettersOf(runs, p.size, mark), size = Math.max(...letters.map(l => l[1]));
-        let spacing = p.pitch ? Math.min(2.5, Math.max(0.6, p.pitch / HIGH / size)) : 1, up = ascent(letters, spacing);
+        const letters = lettersOf(runs, p.size), size = Math.max(...letters.map(l => l[1]));
+        let spacing = p.pitch ? plainStep(Math.min(2.5, Math.max(0.6, p.pitch / HIGH / size))) : 1, up = ascent(letters, spacing);
         if (i && p.y - end < up - 0.3 && p.lines === 1) { while (spacing > 0.85 && p.y - end < up) { spacing -= 0.005; up = ascent(letters, spacing); } }
         before = i ? Math.max(0, p.y - end - up) : 0;
         if (!i) firstTop = p.y - up;
