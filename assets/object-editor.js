@@ -1,10 +1,10 @@
-import { icon } from './icons.js?v=stage-1-60-edit';
+import { icon } from './icons.js?v=stage-1-60-turn';
 import { blurWarning, DEFAULT_BLUR, paintBlur } from './edit-blur.js?v=stage-1-23b';
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
 import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js?v=stage-1-51b';
 import { followBox, hasSpans, retext, segments } from './rich-text.js?v=stage-1-51b';
-import { isOriginal } from './text-lift.js?v=stage-1-60-edit';
-import { fontsReady, lineRanges, needsDirection, shownWidth, wrappedLines, wrappedSegments, wraps } from './text-wrap.js?v=stage-1-60-edit';
+import { isOriginal } from './text-lift.js?v=stage-1-60-turn';
+import { fontsReady, lineRanges, needsDirection, shownWidth, wrappedLines, wrappedSegments, wraps } from './text-wrap.js?v=stage-1-60-turn';
 
 // Stage 1.23: the editor toolbar listens for this and uses the same style for the next object.
 // Stage 1.33: text formatting is remembered as a whole, so the next text matches this one.
@@ -312,6 +312,27 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       guides.append(line);
     }
   }
+  const TURN_SNAP = 3; // degrees
+  /** While turning: the angle next to the turn dot and, at every 45 degrees, a line along the object through its middle. */
+  function showTurn(mark, angle) {
+    showGuides(undefined, undefined, []);
+    guides.hidden = false;
+    const [cx, cy] = middle(mark), straight = angle % 45 === 0;
+    if (straight) {
+      const line = document.createElement('div'), length = 2 * Math.hypot(canvas.clientWidth, canvas.clientHeight);
+      line.className = 'snap-guide turn';
+      Object.assign(line.style, { left: cx - length / 2 + 'px', top: cy + 'px', width: length + 'px', transform: 'rotate(' + angle + 'deg)' });
+      guides.append(line);
+    }
+    const note = document.createElement('div');
+    note.className = 'turn-note' + (straight ? ' held' : '');
+    note.textContent = (angle === -180 ? 180 : Math.round(angle * 10) / 10) + '\u00b0';
+    guides.append(note);
+    // Just outside the turn dot, away from the object, and always inside the page.
+    const g = geometry(mark), r = (g.angle + 90) * Math.PI / 180, reach = (isLine(mark) ? Math.max(g.height, 12) : g.height) / 2 + 48;
+    const w = note.offsetWidth, h = note.offsetHeight, x = cx + Math.cos(r) * reach, y = cy + Math.sin(r) * reach;
+    Object.assign(note.style, { left: clamp(x - w / 2, 4, canvas.clientWidth - w - 4) + 'px', top: clamp(y - h / 2, 4, canvas.clientHeight - h - 4) + 'px' });
+  }
   /** The upright screen box of an object, or null when it is turned (turned objects snap by their anchor only). */
   function boxOf(mark) {
     const g = geometry(mark);
@@ -580,7 +601,12 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       const start = Math.atan2(g.startY - y, g.startX - x);
       const now = Math.atan2(event.clientY - y, event.clientX - x);
       const angle = g.mark.rotation - (now - start) * 180 / Math.PI;
-      Object.assign(mark, turnTo(g.mark, event.shiftKey ? Math.round(angle / 15) * 15 : angle));
+      // The angle as people read it: 0 is straight, clockwise counts up. Every 45 degrees holds gently.
+      const seen = normalize(page.rotation - angle), near = Math.round(seen / 45) * 45;
+      const stop = !event.altKey && (event.shiftKey ? Math.round(seen / 15) * 15 : Math.abs(seen - near) <= TURN_SNAP ? near : Math.round(seen));
+      const shown = event.altKey ? Math.round(seen * 10) / 10 : stop;
+      Object.assign(mark, turnTo(g.mark, page.rotation - shown));
+      showTurn(mark, normalize(shown));
     }
     g.next = mark;
     position(g.element, mark);
@@ -775,7 +801,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       const handles = isLine(mark) ? [['Resize object', 'resize']]
         : resizeHandles.filter(([kind]) => !ratioLocked(mark) || CORNERS.has(kind) || (flows(mark) && SIDES.has(kind)))
           .map(([kind, , , name]) => [!flows(mark) ? 'Resize from ' + name : SIDES.has(kind) ? 'Box width' : 'Text size', kind]);
-      for (const [label, kind] of [...handles, ['Rotate object', 'rotate']]) {
+      for (const [label, kind] of [...handles, ['Turn. Shift: steps of 15°. Alt: any angle', 'rotate']]) {
         const handle = document.createElement('span');
         handle.dataset.handle = kind;
         handle.title = label;

@@ -569,3 +569,8 @@ body[data-edit-refined] :is(.object-actions, .pdf-pick-bar, .object-commands) bu
 /* Locked: a closed lock on teal. */
 body[data-edit-refined] :is(.object-actions, .object-commands) button.active[aria-label^='Locked'],
 body[data-edit-refined] .object-commands button.active[aria-label='Unlock'] { background: #0c8584; border-color: #0c8584; color: #fff; opacity: 1; }
+/* Turning: the angle beside the turn dot, and a line through the object at every 45 degrees. */
+#alignment-guides .snap-guide.turn { height: 0; margin-top: -.5px; border-top: 1px solid #F08A1C; }
+#alignment-guides .turn-note { position: absolute; z-index: 1; padding: 4px 8px; border-radius: 6px; background: #17303a; color: #fff;
+  font: 600 12px/1.2 Inter, system-ui, sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#alignment-guides .turn-note.held { background: #0c8584; }

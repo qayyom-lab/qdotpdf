@@ -1,34 +1,34 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, EDGE_GAP, NO_REPEAT, objectFont, textLines, TOO_LOW } from './object-editor.js?v=stage-1-60-edit';
+import { createObjectEditor, EDGE_GAP, NO_REPEAT, objectFont, textLines, TOO_LOW } from './object-editor.js?v=stage-1-60-turn';
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fontNameFor } from './font-catalog.js?v=stage-1-51b';
 import { hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
 import { sendToSplit } from './split-handoff.js?v=stage-1-52';
 import { moreTools, sendToTool } from './continue-handoff.js?v=stage-1-53';
-import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-60-edit';
+import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-60-turn';
 import { createRulers } from './edit-rulers.js?v=stage-1-47b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { correctedPage } from './true-letters.js?v=stage-1-51b';
-import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-60-edit';
-import { readLineFromPage } from './line-reader.js?v=stage-1-60-edit';
-import { drawMark } from './mark-draw.js?v=stage-1-60-edit';
+import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-60-turn';
+import { readLineFromPage } from './line-reader.js?v=stage-1-60-turn';
+import { drawMark } from './mark-draw.js?v=stage-1-60-turn';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
-import { createMediaPanel } from './media-panel.js?v=stage-1-60-edit';
+import { createMediaPanel } from './media-panel.js?v=stage-1-60-turn';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-48';
-import { alongText, clearBackground, inOrder, isOriginal, lendLetters, lettersOf, liftText, measure, paragraphOf, regionsOf } from './text-lift.js?v=stage-1-60-edit';
+import { alongText, clearBackground, inOrder, isOriginal, lendLetters, lettersOf, liftText, measure, paragraphOf, regionsOf } from './text-lift.js?v=stage-1-60-turn';
 import { removeTextInRegions, textRemains, removeImagesInRegions } from './text-removal.js?v=stage-1-50c';
-import { readImages, imagePng } from './page-images.js?v=stage-1-60-edit';
+import { readImages, imagePng } from './page-images.js?v=stage-1-60-turn';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-60-edit';
-import { createRichEntry } from './rich-entry.js?v=stage-1-60-edit';
-import { cleanPaste, fontsReady, joinRuns, shownWidth, wraps } from './text-wrap.js?v=stage-1-60-edit';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-60-turn';
+import { createRichEntry } from './rich-entry.js?v=stage-1-60-turn';
+import { cleanPaste, fontsReady, joinRuns, shownWidth, wraps } from './text-wrap.js?v=stage-1-60-turn';
 import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-51b';
-import { icon, iconPath } from './icons.js?v=stage-1-60-edit';
+import { icon, iconPath } from './icons.js?v=stage-1-60-turn';
 import { attachPen } from './pen-stroke.js?v=stage-1-37';
 import { readLines, boxAt, allCells } from './page-boxes.js?v=stage-1-46e';
-import { createFillPanel } from './fill-panel.js?v=stage-1-60-edit';
+import { createFillPanel } from './fill-panel.js?v=stage-1-60-turn';
 import * as formModel from './fill-forms-model.js?v=stage-1-51b';
 import { addLinkAnnot, remapLinks, linkUrl } from './link-annots.js?v=stage-1-46';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
@@ -4229,7 +4229,8 @@ async function rulesFor(page, runs) {
     const [from, v] = alongText(origin, origin.rotation, ax, ay), [to] = alongText(origin, origin.rotation, bx, by);
     const owner = runs.find(run => {
       const [u, up] = alongText(origin, origin.rotation, run.x, run.y);
-      return from >= u - 2 && to <= u + run.width + 2 && v - up <= 0.4 * run.size && v - up >= -0.21 * run.size;
+      const spare = Math.max(2, 0.35 * run.size); // an underline is often drawn a little longer than its words
+      return from >= u - spare && to <= u + run.width + spare && v - up <= 0.4 * run.size && v - up >= -0.21 * run.size;
     });
     if (!owner || to - from < 2) continue;
     if (found.some(rule => Math.abs(rule.v - v) < 0.6 && Math.abs(rule.from - from) < 2)) continue;
@@ -4274,8 +4275,9 @@ async function liftRuns(page, runs, { by, copy, remove, group = [] } = {}) {
     if (!copy) {
       // The cover goes under everything else, so it never hides an object that was moved here earlier.
       const place = measure(block);
-      const cover = coverFor({ ...block[0], x: place.x, y: place.y, width: place.width, size: place.tall });
       const radians = place.rotation * Math.PI / 180;
+      const from = Math.min(0, ...rules.map(rule => rule.from)), to = Math.max(place.width, ...rules.map(rule => rule.to));
+      const cover = coverFor({ ...block[0], x: place.x + from * Math.cos(radians), y: place.y + from * Math.sin(radians), width: to - from, size: place.tall });
       const drop = -place.last + (rules.length ? 0.12 * place.tall : 0); // an underline is hidden in full
       marks.unshift({ type: 'whiteout', x: cover.x + drop * Math.sin(radians), y: cover.y - drop * Math.cos(radians), width: cover.width,
         size: cover.height + drop, rotation: place.rotation, color: bg, label: remove ? 'Removed text' : 'Moved text (old place)',
