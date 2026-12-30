@@ -136,7 +136,7 @@ export async function makeSlides({ slides }, title) {
       const first = box.lines[0], last = box.lines.at(-1), align = box.align || (first.rtl ? 'right' : 'left'), gaps = box.lines.slice(1).map((l, i) => l.y - box.lines[i].y);
       // One font and one size: spacing that grows with the letters. Mixed lines: a fixed height, so that every line stands where it stood.
       const letters = box.lines.flatMap(l => lettersOf(l.runs, l.size)), plain = !first.rtl && letters.every(([f, z]) => f === letters[0][0] && near(z, letters[0][1], 0.05)), size = plain ? letters[0][1] : first.size;
-      const fixed = !plain && gaps.length, lowest = Math.min(HIGH * size, ...gaps), step = fixed ? Math.floor(lowest * k) / k : lowest, spacing = plain ? step / HIGH / size : 1, points = fixed ? step : 0;
+      const fixed = !plain && gaps.length, lowest = Math.min(HIGH * size, ...gaps), whole = Math.ceil(HIGH * size * k - 0.01) / k, step = !fixed ? lowest : whole <= Math.min(...gaps) ? whole : Math.floor(lowest * k) / k, spacing = plain ? step / HIGH / size : 1, points = fixed ? step : 0;
       let owed = 0; // fixed heights are whole points: what is left over goes to the next line
       const paras = box.lines.map((l, i) => {
         let before = i ? gaps[i - 1] - step + owed : 0, runs = null, left = 0;
@@ -149,7 +149,7 @@ export async function makeSlides({ slides }, title) {
         return paraXml({ runs: runs || fitted(l), align, rtl: l.rtl, spacing, points, before, left, indent: -left });
       }).join('');
       const spare = Math.max(4, (box.x1 - box.x0) * (first.rtl ? 0.3 : 0.1)), x0 = box.x0 - (align === 'left' ? 0 : align === 'right' ? spare : spare / 2), x1 = box.x1 + (align === 'right' ? 0 : align === 'left' ? spare : spare / 2);
-      const up = points ? 0.75 * points : ascent(lettersOf(first.runs, first.size), spacing);
+      const up = points >= HIGH * size - 0.01 ? 0.75 * points : ascent(lettersOf(first.runs, first.size), points ? points / HIGH / size : spacing);
       return boxXml({ x0, x1, y0: first.y - up, y1: last.y + Math.max(0.25 * size, step - up) }, paras, { wrap: align === 'left' ? 'none' : 'square' });
     };
 
