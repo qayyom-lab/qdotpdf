@@ -3,10 +3,11 @@
 // .value (plain text), .select(), focus(), style and size. The letters and their styles live in a list of
 // pieces ({ t, b, i, u, s, c }); the box is drawn from that list and read back after every change.
 import { applyRange, insertText, rangeStyle, tidy } from './rich-text.js?v=stage-1-51b';
+import { cleanPaste } from './text-wrap.js?v=stage-1-62';
 
 const css = document.createElement('link');
 css.rel = 'stylesheet';
-css.href = new URL('./rich-entry.css?v=stage-1-52', import.meta.url);
+css.href = new URL('./rich-entry.css?v=stage-1-62', import.meta.url);
 document.head.append(css);
 
 const toHex = color => '#' + color.map(channel => Math.round(channel * 255).toString(16).padStart(2, '0')).join('');
@@ -216,7 +217,7 @@ export function createRichEntry(textarea) {
   });
   entry.addEventListener('paste', event => {
     event.preventDefault();
-    const text = (event.clipboardData?.getData('text/plain') || '').replace(/\r\n?/g, '\n').replace(/\t/g, '    ');
+    const text = cleanPaste(event.clipboardData?.getData('text/plain'));
     if (text) put(text);
   });
   entry.addEventListener('drop', event => event.preventDefault());

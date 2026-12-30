@@ -51,9 +51,10 @@ const paths = {
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   'rotate-ccw': '<path d="M20 15a8 8 0 0 0-16 0"/><path d="M7.5 12 4 15.5 1 12"/>',
   'start-over': '<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M12 11v6M9 14h6"/>',
-  'ratio-lock': '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 018 0v3"/>',
-  'ratio-unlock': '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 017.6-1.7"/>'
+  'ratio-lock': '<path d="M9 17H7A5 5 0 017 7h2M15 7h2a5 5 0 010 10h-2M8 12h8"/>',
+  'ratio-unlock': '<path d="M9 17H7A5 5 0 017 7h2M15 7h2a5 5 0 010 10h-2M4 3.5l16 17"/>'
 };
+export const iconPath = name => paths[name] || '';
 export function icon(name, size = 18) {
   return '<svg class="ico" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
     'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + (paths[name] || '') + '</svg>';

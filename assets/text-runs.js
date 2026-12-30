@@ -19,6 +19,12 @@ const FAMILY_MATCH = [
   [/arial|helvetica|liberationsans|arimo|nimbussans/, 'Helvetica'],
   [/verdana|tahoma|dejavusans|bitstreamvera|geneva/, 'DejaVu Sans'],
   [/segoeui|segoe|opensans/, 'Open Sans'],
+  // Office's newer fonts. Some PDF writers mark them as serif fonts, so without a match they turned into Times.
+  [/aptosserif/, 'Noto Serif'],
+  [/^aptosmono/, 'Courier'],
+  [/^aptos|bierstadt|grandview|seaford|skeena|tenorite|bahnschrift/, 'Roboto'],
+  [/trebuchet/, 'Fira Sans'],
+  [/candara|corbel/, 'Carlito'],
   [/sourcesans/, 'Source Sans 3'],
   [/notosans/, 'Noto Sans'],
   [/notoserif/, 'Noto Serif'],

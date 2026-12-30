@@ -1,9 +1,10 @@
-import { icon } from './icons.js?v=stage-1-48';
+import { icon } from './icons.js?v=stage-1-62';
 import { blurWarning, DEFAULT_BLUR, paintBlur } from './edit-blur.js?v=stage-1-23b';
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
 import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js?v=stage-1-51b';
 import { followBox, hasSpans, retext, segments } from './rich-text.js?v=stage-1-51b';
-import { isOriginal } from './text-lift.js?v=stage-1-50c';
+import { isOriginal } from './text-lift.js?v=stage-1-62';
+import { fontsReady, lineRanges, needsDirection, shownWidth, wrappedLines, wrappedSegments, wraps } from './text-wrap.js?v=stage-1-62';
 
 // Stage 1.23: the editor toolbar listens for this and uses the same style for the next object.
 // Stage 1.33: text formatting is remembered as a whole, so the next text matches this one.
@@ -44,7 +45,7 @@ const LINE = new Set(['line', 'arrow']);
 export const isBox = mark => BOX.has(mark.type);
 export const isLine = mark => LINE.has(mark.type);
 export const hasText = mark => mark.type === 'text' || mark.type === 'stamp';
-export const textLines = mark => String(mark.text ?? '').split(/\r?\n/);
+export const textLines = wrappedLines;
 export const markAlpha = mark => Math.min(1, Math.max(0.05, mark.opacity ??
   (mark.type === 'highlight' ? 0.35 : 1)));
 export function objectFont(mark) {
@@ -58,12 +59,13 @@ const typeNames = {
   highlight: 'Highlight', whiteout: 'Whiteout', blur: 'Blur', ellipse: 'Ellipse', line: 'Line', arrow: 'Arrow', link: 'Link'
 };
 export const markName = mark => hasText(mark)
-  ? (textLines(mark)[0] || typeNames[mark.type]) : mark.label || typeNames[mark.type] || mark.type;
+  ? (String(mark.text ?? '').split(/\r?\n/)[0] || typeNames[mark.type]) : mark.label || typeNames[mark.type] || mark.type;
 const resizeHandles = [
   ['nw', -1, -1, 'top left'], ['n', 0, -1, 'top'], ['ne', 1, -1, 'top right'],
   ['e', 1, 0, 'right'], ['se', 1, 1, 'bottom right'], ['s', 0, 1, 'bottom'],
   ['sw', -1, 1, 'bottom left'], ['w', -1, 0, 'left']
 ];
+export const TOO_LOW = 'This text runs past the bottom of the page. Make the box wider, the letters smaller, or move it up.';
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 // Stage 1.37: position and size can be shown in inches, centimetres, millimetres or points (the PDF's own unit).
 const UNITS = { in: [72, 'in', 'Inches'], cm: [72 / 2.54, 'cm', 'Centimetres'], mm: [72 / 25.4, 'mm', 'Millimetres'], pt: [1, 'pt', 'Points'] };
@@ -80,6 +82,11 @@ const toUnit = pt => Math.round(pt / unitFactor() * (unitName() === 'pt' ? 100 :
 const pictureMark = mark => mark.type === 'image' || mark.type === 'signature';
 export const ratioLocked = mark => hasText(mark) || (pictureMark(mark) && !mark.ratioFree);
 const CORNERS = new Set(['nw', 'ne', 'se', 'sw']);
+const SIDES = new Set(['e', 'w']);
+// Text wraps inside its box: the side handles set the width, the corners set the letter size.
+const flows = mark => mark.type === 'text' && mark.kind !== 'signature';
+export const EDGE_GAP = 18; // text stops a quarter inch before the page edge
+export const NO_REPEAT = 'Repeat on pages needs a PDF with 2 or more pages';
 const svgNS = 'http://www.w3.org/2000/svg';
 
 export function createObjectEditor({ layer, panel, formatBar, header, canvas, guides, getState, commit, validateText, readImage, report, editText, deleteSelection }) {
@@ -115,7 +122,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       const family = previewFont(mark);
       context.font = (mark.fontStyle?.includes('italic') || mark.fontStyle === 'boldItalic' ? 'italic ' : '') +
         (mark.fontStyle === 'bold' || mark.fontStyle === 'boldItalic' ? 'bold ' : '') + mark.size + 'px ' + family;
-      width = mark.textWidth || Math.max(...textLines(mark).map(line => context.measureText(line).width));
+      width = shownWidth(mark) || Math.max(...textLines(mark).map(line => context.measureText(line).width));
       // Stage 1.50: moved text that keeps its own letters is as wide and tall as it was on the page.
       const own = isOriginal(mark) ? mark.size / mark.moved.size : 0;
       if (own) { width = mark.moved.width * own; height = mark.moved.height * own; }
@@ -136,6 +143,78 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
   function documentPoint(x, y) {
     const { view } = getState();
     return view.convertToPdfPoint(x * view.width / canvas.clientWidth, y * view.height / canvas.clientHeight);
+  }
+  /** How far text may run from its start (or, with back, from its right end to the left) before the page edge, in points. */
+  function room(mark, back = false) {
+    const g = geometry(mark), gap = EDGE_GAP * g.scale, r = g.angle * Math.PI / 180, sign = back ? -1 : 1;
+    const dir = [Math.cos(r) * sign, Math.sin(r) * sign];
+    const from = back ? [g.x + g.width * Math.cos(r), g.y + g.width * Math.sin(r)] : [g.x, g.y];
+    const size = [canvas.clientWidth, canvas.clientHeight];
+    let far = Infinity;
+    for (const axis of [0, 1]) {
+      if (Math.abs(dir[axis]) < 0.02) continue;
+      far = Math.min(far, ((dir[axis] > 0 ? size[axis] - gap : gap) - from[axis]) / dir[axis]);
+    }
+    if (!Number.isFinite(far)) far = size[0];
+    return Math.max(far / g.scale / (mark.textScaleX || 1), Math.min(3 * mark.size, 60));
+  }
+  /** Text wider than the space up to the page edge gets a box that ends there, so its words wrap. */
+  function fit(mark) {
+    if (!flows(mark) || wraps(mark) || isOriginal(mark)) return mark;
+    const most = room(mark);
+    return shownWidth(mark) > most + 0.5 ? { ...mark, boxWidth: most } : mark;
+  }
+  /** True when the box runs past the bottom of the page. */
+  function tooLow(mark) {
+    const box = mark.type === 'text' && boxOf(mark);
+    return Boolean(box) && box.bottom > canvas.clientHeight + 2;
+  }
+  const lookKey = mark => isOriginal(mark) ? 'pdf' : lineRanges(mark).map(line => line.start + '-' + line.end).join() + (mark.text || '');
+  /** Puts the letters of a text object into its element: the PDF's own letters, or lines wrapped to the box. */
+  function paintText(item, mark) {
+    const key = lookKey(mark);
+    if (item.dataset.look === key) return;
+    item.dataset.look = key;
+    item.querySelector('.moved-text, .object-text-content')?.remove();
+    if (isOriginal(mark)) {
+      // Stage 1.50: moved text shows the PDF's own letters. Sizes are in em, so they follow the object's size.
+      const image = new Image(), { shot, size } = mark.moved;
+      image.alt = '';
+      image.draggable = false;
+      image.className = 'moved-text';
+      image.src = imageUrl({ bytes: shot.bytes, png: true });
+      Object.assign(image.style, { left: shot.left / size + 'em', top: 0.95 - shot.up / size + 'em',
+        width: shot.width / size + 'em', height: shot.height / size + 'em' });
+      item.prepend(image);
+      return;
+    }
+    const text = document.createElement('span');
+    text.className = 'object-text-content';
+    const ranges = lineRanges(mark), byLine = needsDirection(mark), rich = hasSpans(mark);
+    const lines = rich ? wrappedSegments(mark) : wrappedLines(mark);
+    lines.forEach((line, i) => {
+      let into = text;
+      if (byLine) {
+        into = document.createElement('span');
+        into.className = 'text-line';
+        into.dir = ranges[i].rtl ? 'rtl' : 'ltr';
+        text.append(into);
+      } else if (i) text.append('\n');
+      if (!rich) { into.append(line || (byLine ? '\u200b' : '')); return; }
+      if (!line.length && byLine) into.append('\u200b');
+      // Stage 1.45: every piece carries its own look, so a box-wide underline cannot leak onto other letters.
+      for (const seg of line) {
+        const piece = document.createElement('span');
+        piece.textContent = seg.t;
+        Object.assign(piece.style, {
+          display: 'inline', whiteSpace: 'pre', fontWeight: seg.b ? 'bold' : 'normal', fontStyle: seg.i ? 'italic' : 'normal',
+          color: 'rgb(' + seg.c.map(value => Math.round(value * 255)).join(',') + ')',
+          textDecorationLine: [seg.u && 'underline', seg.s && 'line-through'].filter(Boolean).join(' ') || 'none'
+        });
+        into.append(piece);
+      }
+    });
+    item.prepend(text);
   }
   function drawLine(element, mark, width, thick, scale) {
     const svg = element.querySelector('svg');
@@ -176,6 +255,10 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
         ? { background: rgba(mark, alpha), border: '0' }
         : { background: 'transparent', border: Math.max(1, (mark.stroke ?? 1.5) * scale) + 'px solid ' + rgba(mark, alpha) });
       element.style.borderRadius = mark.type === 'ellipse' ? '50%' : '0';
+    }
+    if (mark.type === 'text') {
+      if (mark.text) paintText(element, mark);
+      element.classList.toggle('slim', height < 30);
     }
     if (hasText(mark)) {
       const content = element.querySelector('.object-text-content');
@@ -422,6 +505,28 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     } else if (image) {
       mark.size = nextW / scale;
       mark.ratio = nextH / nextW;
+    } else if (flows(mark)) {
+      const back = sideX < 0;
+      if (sideY) {
+        // Corners: letters and box grow together. At the page edge the box stops and the words wrap.
+        let size = mark.size * growthY;
+        if (!event.altKey) size = Math.max(1, Math.round(size * 2) / 2);
+        const by = size / mark.size;
+        mark.size = size;
+        if (mark.textWidth) mark.textWidth *= by;
+        if (mark.boxWidth) mark.boxWidth *= by;
+        const most = room(g.mark, back);
+        if (shownWidth(mark) > most) mark.boxWidth = most;
+      } else {
+        const stretch = mark.textScaleX || 1;
+        mark.boxWidth = clamp(nextW / scale / stretch, Math.min(1.5 * mark.size, room(g.mark, back)), room(g.mark, back));
+      }
+      const after = geometry(mark);
+      nextW = after.width;
+      nextH = after.height;
+      const [px, py] = rotate(back ? width - nextW : 0, (sideY < 0 ? height - nextH : 0) + mark.size * scale * 0.95 - lift);
+      [mark.x, mark.y] = documentPoint(g.x + px, g.y + py);
+      return;
     } else if (hasText(mark)) {
       mark.size *= growthY;
       if (g.mark.textWidth) mark.textWidth = g.mark.textWidth * growthY;
@@ -479,6 +584,11 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     }
     g.next = mark;
     position(g.element, mark);
+    if (flows(mark) && CORNERS.has(g.kind)) {
+      const handle = g.element.querySelector('[data-handle="' + g.kind + '"]');
+      handle.classList.add('scaling');
+      handle.dataset.size = Math.round(mark.size * 10) / 10 + ' pt';
+    }
     if (g.kind !== 'move' && g.kind !== 'rotate') syncSizeFields(mark);
   }
   function finish(event) {
@@ -487,12 +597,20 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     gesture = undefined;
     showGuides();
     if (next && event.type === 'pointerup') replace(index, next);
-    else { position(element, mark); syncSizeFields(mark); }
+    else {
+      element.querySelector('.scaling')?.classList.remove('scaling');
+      position(element, mark);
+      syncSizeFields(mark);
+    }
+    if (next && event.type === 'pointerup' && tooLow(next)) report(TOO_LOW);
   }
   function replace(index, mark, keepProperties = false) {
     const { page } = getState();
     // Stage 1.45: a change to the whole box (style, colour or text) carries over to its single-letter styles.
-    mark = followBox(page.marks[index], mark);
+    const before = page.marks[index];
+    mark = followBox(before, mark);
+    // Changed words, letters or sizes may need more room than the page has. Moving never changes the box.
+    if (mark.type === 'text' && ['text', 'size', 'fontFamily', 'fontStyle', 'textWidth'].some(key => mark[key] !== before[key])) mark = fit(mark);
     commit(page.marks.map((item, i) => i === index ? mark : item), index, keepProperties);
   }
   function action(name) {
@@ -551,7 +669,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       ...(getState().repeat ? [['repeat', mark.repeat ? 'Repeated on other pages. Click to change' : 'Repeat on pages', 'repeat', false]] : []),
       ...(getState().linkFor && !['whiteout', 'blur', 'highlight'].includes(mark.type) ? [['link', mark.type === 'link' ? 'Change link' : 'Add a link here', 'link', false]] : []),
       (document.body.hasAttribute('data-edit-refined')
-        ? ['lock', mark.locked ? 'Pinned. Click to unpin' : 'Pin in place', 'pin', false]
+        ? ['lock', mark.locked ? 'Locked. Click to unlock' : 'Lock', mark.locked ? 'lock' : 'unlock', false]
         : ['lock', mark.locked ? 'Locked. Click to unlock' : 'Click to lock', mark.locked ? 'lock' : 'unlock', false]),
       ['delete', 'Delete', 'delete', false]
     ]) {
@@ -564,6 +682,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       if (name === 'delete') button.className = 'danger';
       if (name === 'lock') { button.setAttribute('aria-pressed', String(Boolean(mark.locked))); if (mark.locked) button.classList.add('active'); }
       if (name === 'repeat' && mark.repeat) button.classList.add('active');
+      if (name === 'repeat' && getState().repeatOff) { button.setAttribute('aria-disabled', 'true'); button.title = NO_REPEAT; }
       button.onpointerdown = event => event.stopPropagation();
       button.onclick = event => { event.stopPropagation(); action(name); };
       bar.append(button);
@@ -630,32 +749,10 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
         image.draggable = false;
         image.src = imageUrl(mark);
         item.append(image);
-      } else if (isOriginal(mark)) {
-        // Stage 1.50: moved text shows the PDF's own letters. Sizes are in em, so they follow the object's size.
-        const image = new Image(), { shot, size } = mark.moved;
-        image.alt = '';
-        image.draggable = false;
-        image.className = 'moved-text';
-        image.src = imageUrl({ bytes: shot.bytes, png: true });
-        Object.assign(image.style, { left: shot.left / size + 'em', top: 0.95 - shot.up / size + 'em',
-          width: shot.width / size + 'em', height: shot.height / size + 'em' });
-        item.append(image);
-      } else if (mark.text) {
+      } else if (mark.type !== 'text' && mark.text) {
         const text = document.createElement('span');
         text.className = 'object-text-content';
-        if (hasSpans(mark)) {
-          // Stage 1.45: every piece carries its own look, so a box-wide underline cannot leak onto other letters.
-          for (const seg of segments(mark)) {
-            const piece = document.createElement('span');
-            piece.textContent = seg.t;
-            Object.assign(piece.style, {
-              display: 'inline', whiteSpace: 'pre', fontWeight: seg.b ? 'bold' : 'normal', fontStyle: seg.i ? 'italic' : 'normal',
-              color: 'rgb(' + seg.c.map(value => Math.round(value * 255)).join(',') + ')',
-              textDecorationLine: [seg.u && 'underline', seg.s && 'line-through'].filter(Boolean).join(' ') || 'none'
-            });
-            text.append(piece);
-          }
-        } else text.textContent = mark.text;
+        text.textContent = mark.text;
         item.append(text);
       } else if (isLine(mark)) {
         const svg = document.createElementNS(svgNS, 'svg');
@@ -671,8 +768,8 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
         item.append(svg);
       }
       const handles = isLine(mark) ? [['Resize object', 'resize']]
-        : resizeHandles.filter(([kind]) => !ratioLocked(mark) || CORNERS.has(kind))
-          .map(([kind, , , name]) => ['Resize from ' + name, kind]);
+        : resizeHandles.filter(([kind]) => !ratioLocked(mark) || CORNERS.has(kind) || (flows(mark) && SIDES.has(kind)))
+          .map(([kind, , , name]) => [!flows(mark) ? 'Resize from ' + name : SIDES.has(kind) ? 'Box width' : 'Text size', kind]);
       for (const [label, kind] of [...handles, ['Rotate object', 'rotate']]) {
         const handle = document.createElement('span');
         handle.dataset.handle = kind;
@@ -908,11 +1005,14 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       const value = n => Math.round(n * 100) / 100;
       widthField = field('W (pt)', 'number', value(current.width / current.scale), (input, live) => {
         const g = geometry(live);
+        if (flows(live)) return { boxWidth: clamp(Number(input.value) / (live.textScaleX || 1), Math.min(1.5 * live.size, room(live)), room(live)) };
         return { textScaleX: (live.textScaleX || 1) * Number(input.value) * g.scale / g.width };
       }, { step: 'any', min: 1, max: Math.max(2000, Math.ceil(current.width / current.scale)), _unit: true }, dims);
       heightField = field('H (pt)', 'number', value(current.height / current.scale), (input, live) => {
         const g = geometry(live);
         const size = clamp(live.size * Number(input.value) * g.scale / g.height, 1, 500);
+        if (flows(live)) return { size, textWidth: live.textWidth && live.textWidth * size / live.size,
+          ...(live.boxWidth ? { boxWidth: Math.min(live.boxWidth * size / live.size, room(live)) } : {}) };
         return { size, textWidth: live.textWidth && live.textWidth * size / live.size,
           textScaleX: (live.textScaleX || 1) * live.size / size };
       }, { step: 'any', min: 1, _unit: true }, dims);
@@ -931,8 +1031,8 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
         const locked = !mark.ratioFree;
         lock.innerHTML = icon(locked ? 'ratio-lock' : 'ratio-unlock', 16);
         lock.setAttribute('aria-pressed', String(locked));
-        lock.setAttribute('aria-label', 'Lock aspect ratio');
-        lock.dataset.tip = locked ? 'Aspect ratio: locked' : 'Aspect ratio: unlocked';
+        lock.setAttribute('aria-label', 'Keep aspect ratio');
+        lock.dataset.tip = locked ? 'Aspect ratio: kept' : 'Aspect ratio: free';
         lock.disabled = Boolean(mark.locked);
         lock.onclick = () => {
           const current = getState().page?.marks[index];
@@ -951,8 +1051,8 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       if (pictureMark(mark)) {
         const note = document.createElement('small');
         note.className = 'prop-hint ratio-note';
-        note.textContent = mark.ratioFree ? 'Aspect ratio unlocked: width and height change separately.'
-          : 'Aspect ratio locked. Click the lock to unlock.';
+        note.textContent = mark.ratioFree ? 'Width and height change separately. Click the chain to link them.'
+          : 'Width and height change together. Click the chain to unlink them.';
         section.append(note);
       }
     }
@@ -1041,7 +1141,7 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       ['Send backward', 'backward', 'backward', index === 0, ''], ['Duplicate', 'duplicate', 'duplicate', false, ''],
       ...(getState().repeat ? [['Repeat on pages', 'repeat', 'repeat', false, mark.repeat ? 'active' : '']] : []),
       ...(refined ? [['Rotate left 90°', 'rotate-left', 'rotate-ccw', false, ''], ['Rotate right 90°', 'rotate', 'rotate-cw', false, '']] : []),
-      refined ? [mark.locked ? 'Unpin' : 'Pin in place', 'lock', 'pin', false, mark.locked ? 'active' : '']
+      refined ? [mark.locked ? 'Unlock' : 'Lock', 'lock', mark.locked ? 'lock' : 'unlock', false, mark.locked ? 'active' : '']
         : ['Lock', 'lock', mark.locked ? 'lock' : 'unlock', false, mark.locked ? 'active' : ''],
       ['Delete', 'delete', 'delete', false, 'danger']
     ]) {
@@ -1051,10 +1151,11 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
       if (refined) { item.setAttribute('aria-label', label); item.dataset.tip = label; }
       if (name === 'lock' && refined) {
         item.setAttribute('aria-pressed', String(Boolean(mark.locked)));
-        item.dataset.tip = mark.locked ? 'Pinned: it cannot move. Click to unpin' : 'Pin in place (stop it moving)';
+        item.dataset.tip = mark.locked ? 'Locked: it cannot be moved or changed. Click to unlock' : 'Lock (stop it moving or changing)';
         item.removeAttribute('title');
       } else if (name === 'lock') { item.setAttribute('aria-pressed', String(Boolean(mark.locked))); item.title = mark.locked ? 'Locked. Click to unlock' : 'Click to lock'; }
       item.disabled = disabled || (mark.locked && name !== 'lock');
+      if (name === 'repeat' && getState().repeatOff) { item.setAttribute('aria-disabled', 'true'); item.dataset.tip = NO_REPEAT; }
       row.append(item);
     }
     section.append(row);
@@ -1131,5 +1232,5 @@ export function createObjectEditor({ layer, panel, formatBar, header, canvas, gu
     const { page, useGrid } = getState();
     return snap(mark, page.marks.filter(item => !moving.includes(item)), -1, useGrid && !free, free);
   }
-  return { render, select, reposition, geometry, screen, documentPoint, guideMark, hideGuides: () => showGuides() };
+  return { render, select, reposition, geometry, screen, documentPoint, guideMark, hideGuides: () => showGuides(), room, fit, tooLow };
 }
