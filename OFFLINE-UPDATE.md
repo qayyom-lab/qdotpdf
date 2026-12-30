@@ -9,6 +9,8 @@ To test: double-click Start-QdotPDF.cmd in this folder and scroll to the bottom 
 - Inside every guide: picture banner, contents with icons, numbered step circles, coloured Tips and Safety boxes, and "Read next" with three other guides. Apart from the corrections below, the wording is the same.
 - Five guides now have a video: PDF to Word, PDF to Excel, Excel to PDF, booklet, and black and white.
 - Corrected wording: the iLovePDF and Sejda comparisons now say that QdotPDF turns Word into PDF, and the PDF to Word guide sends people to our own Word to PDF tool.
+- Split PDF: the line under the title also names odd and even pages.
+- "Free PDF tools with no daily limit" guide: the answer about a paid plan now says that all online tools are free.
 - Comparison guides: the "Send it to a colleague" box is at the end again. Before, it stood in the middle of the page.
 - Create PDF: when a saved draft is still there, starting a new document first asks "Replace your saved draft?". Before, the old draft was replaced without a warning. "Open in Create PDF" on Text to PDF asks too. A template that nobody changed is no longer kept as a draft, so it brings up neither this question nor "Continue where you left off", and Exit closes it at once.
 - Longer text on 7 tool pages: Create PDF, Organize PDF, Images to PDF, PDF to JPG, Protect PDF, Unlock PDF and Rotate PDF. Each has clearer steps, tips and more questions, with links to the tools it mentions.
