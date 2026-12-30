@@ -1,9 +1,15 @@
-# QdotPDF Stage 1.60 (test copy, not live): new footer
+# QdotPDF Stage 1.60 (test copy, not live): new footer and new Guides pages
 
 To test: double-click Start-QdotPDF.cmd in this folder and scroll to the bottom of any page.
 
 - Footer: 21 tools in three groups (Organize & optimize, Convert, Edit & protect) beside the QdotPDF links, on every page with a footer. Before, it had 8 tools and none for Word or Excel. "All 39 tools" opens the full list.
 - Footer: links are brighter and easier to read on the dark theme.
+- Guides list: a banner with jump buttons, a drawn picture for every guide, one colour for each group, and a small tag with the video length.
+- Inside every guide: picture banner, contents with icons, numbered step circles, coloured Tips and Safety boxes, and "Read next" with three other guides. The wording of the guides is the same.
+- Five guides now have a video: PDF to Word, PDF to Excel, Excel to PDF, booklet, and black and white.
+- Comparison guides: the "Send it to a colleague" box is at the end again. Before, it stood in the middle of the page.
+
+New files: assets/guides.css and the pictures assets/guides/cover-*.svg. No new outside library.
 
 # QdotPDF Stage 1.59 (30 Dec 2026): 20 new how-to videos, new Flatten PDF page, better Word to PDF, PDF to Excel and PDF to Word
 
