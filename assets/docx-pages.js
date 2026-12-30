@@ -1,10 +1,10 @@
 // Word to PDF: puts the paragraphs, tables and pictures of a Word file on pages, the way Word does, and draws the pages.
 // Points everywhere, y goes down. A page is a list of things to draw; the preview and the PDF use the same list.
 import bidiFactory from './vendor/bidi.min.mjs';
-import { Book, face, hasRtl, loadFonts, measure, readable } from './xlsx-pen.js?v=stage-1-59z3';
-import { drawArt } from './xlsx-drawing.js?v=stage-1-59z3';
-import { countAs } from './docx-open.js?v=stage-1-59z3';
-import { arabicWidth, latinWidth, realFont } from './docx-widths.js?v=stage-1-59z3';
+import { Book, face, hasRtl, loadFonts, measure, readable } from './xlsx-pen.js?v=stage-1-61a';
+import { drawArt } from './xlsx-drawing.js?v=stage-1-61a';
+import { countAs } from './docx-open.js?v=stage-1-61a';
+import { arabicWidth, latinWidth, realFont } from './docx-widths.js?v=stage-1-61a';
 
 const EPS = .02, SPACE = /[ \u2000-\u200a\u3000]/, RTL_CHAR = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 const CJK = /[\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;

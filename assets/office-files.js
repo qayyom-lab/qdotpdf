@@ -1,18 +1,18 @@
 // Stage 1.53: writes Word (.docx), Excel (.xlsx) and CSV files on this device, without any outside library.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { layoutSheets } from './office-grid.js?v=stage-1-59z3';
-import { WIDTHS } from './office-fonts.js?v=stage-1-59z3';
-import { NUMERIC } from './office-reader.js?v=stage-1-59z3';
+import { layoutSheets } from './office-grid.js?v=stage-1-61a';
+import { WIDTHS } from './office-fonts.js?v=stage-1-61a';
+import { NUMERIC } from './office-reader.js?v=stage-1-61a';
 
 const enc = new TextEncoder();
-const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
+export const esc = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/gu, '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
 /* ---------- ZIP ---------- */
 let table;
-function crc32(bytes) {
+export function crc32(bytes) {
   if (!table) { table = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; table[n] = c; } }
   let c = -1;
   for (let i = 0; i < bytes.length; i++) c = table[(c ^ bytes[i]) & 255] ^ (c >>> 8);
@@ -24,7 +24,7 @@ async function deflate(bytes) {
     return new Uint8Array(await new Response(stream).arrayBuffer());
   } catch { return null; } // older browsers: stored without compression, which Word and Excel also accept
 }
-async function zip(files, type) {
+export async function zip(files, type) {
   const local = [], central = [];
   let offset = 0;
   for (const [path, content] of files) {
@@ -45,21 +45,21 @@ async function zip(files, type) {
   end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, size, true); end.setUint32(16, offset, true);
   return new Blob([...local, ...central, end.buffer], { type });
 }
-const props = title => [
+export const props = title => [
   ['docProps/core.xml', XML + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>' + esc(title) + '</dc:title><dcterms:created xsi:type="dcterms:W3CDTF">' + new Date().toISOString().slice(0, 19) + 'Z</dcterms:created></cp:coreProperties>'],
   ['docProps/app.xml', XML + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>QdotPDF</Application></Properties>']
 ];
-const rootRels = target => XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + REL + '/officeDocument" Target="' + target + '"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="' + REL + '/extended-properties" Target="docProps/app.xml"/></Relationships>';
-const relsXml = rels => XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rels.map(r => '<Relationship Id="' + r.id + '" Type="' + REL + '/' + r.type + '" Target="' + esc(r.target) + '"' + (r.external ? ' TargetMode="External"' : '') + '/>').join('') + '</Relationships>';
+export const rootRels = target => XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + REL + '/officeDocument" Target="' + target + '"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="' + REL + '/extended-properties" Target="docProps/app.xml"/></Relationships>';
+export const relsXml = rels => XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rels.map(r => '<Relationship Id="' + r.id + '" Type="' + REL + '/' + r.type + '" Target="' + esc(r.target) + '"' + (r.external ? ' TargetMode="External"' : '') + '/>').join('') + '</Relationships>';
 
 /* ---------- Word ---------- */
 const tw = points => Math.round(points * 20);
 const emu = points => Math.max(1, Math.round(points * 12700));
 // Height of one line for each font, as a multiple of the letter size (Word's "single" spacing).
-const LINE = { Calibri: 1.22, Cambria: 1.17, Arial: 1.15, 'Times New Roman': 1.15, 'Courier New': 1.13, Verdana: 1.215, Tahoma: 1.207, Georgia: 1.136, 'Segoe UI': 1.33, 'Open Sans': 1.36, Aptos: 1.28, Poppins: 1.5, Montserrat: 1.22, 'Arial Black': 1.41, 'Arial Narrow': 1.15, 'Trebuchet MS': 1.161, 'Century Gothic': 1.226, Garamond: 1.125, 'Comic Sans MS': 1.394, Consolas: 1.171, 'Palatino Linotype': 1.35 };
+export const LINE = { Calibri: 1.22, Cambria: 1.17, Arial: 1.15, 'Times New Roman': 1.15, 'Courier New': 1.13, Verdana: 1.215, Tahoma: 1.207, Georgia: 1.136, 'Segoe UI': 1.33, 'Open Sans': 1.36, Aptos: 1.28, Poppins: 1.5, Montserrat: 1.22, 'Arial Black': 1.41, 'Arial Narrow': 1.15, 'Trebuchet MS': 1.161, 'Century Gothic': 1.226, Garamond: 1.125, 'Comic Sans MS': 1.394, Consolas: 1.171, 'Palatino Linotype': 1.35 };
 
 // Height of the letters above the line they stand on.
-const RISE = { Calibri: 0.952, Cambria: 0.95, Arial: 0.905, 'Times New Roman': 0.891, 'Courier New': 0.833, Verdana: 1.005, Tahoma: 1, Georgia: 0.917, 'Segoe UI': 1.079, 'Arial Black': 1.1 };
+export const RISE = { Calibri: 0.952, Cambria: 0.95, Arial: 0.905, 'Times New Roman': 0.891, 'Courier New': 0.833, Verdana: 1.005, Tahoma: 1, Georgia: 0.917, 'Segoe UI': 1.079, 'Arial Black': 1.1 };
 const DRAWN = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
 
 /** `at`: this is one page of a longer document, its place counted from 0. */

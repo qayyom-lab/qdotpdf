@@ -21,6 +21,7 @@
     text: 'pdfToText',
     word: 'pdfToWord',
     excel: 'pdfToExcel',
+    powerpoint: 'pdfToPowerPoint',
     webp: 'pdfToWebp',
     numbers: 'pageNumbers',
     watermark: 'watermark',

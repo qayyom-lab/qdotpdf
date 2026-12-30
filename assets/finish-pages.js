@@ -162,7 +162,7 @@ async function pageFile(source, index) {
   if (source.kind === 'image') return imageOf(source, index);
   if (source.kind === 'office') {
     const ext = extOf(source.name), whole = source.figures.length === 1;
-    return whole ? { name: source.name, blob: await (await fetch(source.href)).blob() } : { name: source.name.slice(0, -ext.length - 1) + '-page-' + (index + 1) + '.' + ext, blob: await source.done.qdotPart.make(index) };
+    return whole ? { name: source.name, blob: await (await fetch(source.href)).blob() } : { name: source.name.slice(0, -ext.length - 1) + (ext === 'pptx' ? '-slide-' : '-page-') + (index + 1) + '.' + ext, blob: await source.done.qdotPart.make(index) };
   }
   const file = fileOf(source);
   const label = labelOf(source, index).toLowerCase().match(/^([a-z]+(?: [a-z]+)?) (\d+)$/);

@@ -71,7 +71,7 @@
     const plain = link && page === 'redact-pdf.html' && !v.preview.querySelector('figure') && v.drawn !== link.href; // Redact draws no preview of its own
     if (!plain && !v.preview.querySelector('figure:not([data-fp])')) return;
     if (plain) v.drawn = link.href;
-    pagesKit ||= import('./finish-pages.js?v=stage-1-59z3');
+    pagesKit ||= import('./finish-pages.js?v=stage-1-61a');
     pagesKit.then((kit) => { kit.prepare(v.done, v.preview); if (plain) return kit.drawPages(v.done, v.preview); }).catch(() => {});
   };
 
@@ -246,6 +246,7 @@
     if (e === 'pdf') return ['Done.', 'Your PDF is ready'];
     if (e === 'txt') return ['Done.', 'Your text file is ready'];
     if (e === 'docx') return ['Done.', 'Your Word document is ready'];
+    if (e === 'pptx') return ['Done.', 'Your presentation is ready'];
     if (e === 'xlsx') return ['Done.', 'Your Excel file is ready'];
     if (e === 'csv') return ['Done.', 'Your CSV file is ready'];
     if (isImg(e)) return ['Done.', 'Your image is ready'];
@@ -356,7 +357,7 @@
     const list = v.preview.querySelector('.sp-results');
     const strip = list || v.preview.querySelector('.merge-result-strip, .preview-strip, .finish-preview-strip');
     const n = list && parts > 1 ? parts : isPdf ? (pagesFromInfo || figures) : figures;
-    const what = list && parts > 1 ? 'PDF' : isPdf || strip?.classList.contains('office-strip') ? 'page' : 'preview';
+    const what = list && parts > 1 ? 'PDF' : isPdf || strip?.classList.contains('office-strip') ? (links.some((l) => extOf(l.getAttribute('download')) === 'pptx') ? 'slide' : 'page') : 'preview';
     const gh = strip ? (String(n) === '1' ? '<b>1 ' + what + '</b> · open it to see it large' : n ? '<b>All ' + n + ' ' + what + 's</b> · ' + (list && parts > 1 ? 'open or download any page' : 'open any one large, or download only that one') : '<b>Your result</b>') : '';
     if (v.gridText.dataset.v !== gh) { v.gridText.dataset.v = gh; v.gridText.innerHTML = gh; }
     if (strip && strip.getAttribute('aria-label') !== 'Preview of the result. Scroll to check every page.') strip.setAttribute('aria-label', 'Preview of the result. Scroll to check every page.');

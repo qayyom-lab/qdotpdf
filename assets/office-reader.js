@@ -4,8 +4,8 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51b';
 import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53j';
-import { startOcr } from './office-ocr.js?v=stage-1-59z3';
-import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-59z3';
+import { startOcr } from './office-ocr.js?v=stage-1-61a';
+import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-61a';
 
 const { OPS, Util } = pdfjs;
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g;
@@ -146,7 +146,7 @@ function readDrawing(page, list, base) {
       else if (glyph) advance += ((glyph.width || 0) * g.size / 1000 + g.tc + (glyph.isSpace ? g.tw : 0)) * g.th;
     }
     const end = Util.applyTransform([advance, 0], at);
-    out.inks.push({ x0: Math.min(at[4], end[0]), x1: Math.max(at[4], end[0]), y: at[5], at: [at[4], at[5]], color: g.mode === 3 ? '000000' : g.mode === 1 ? g.stroke : tint(g.fill, g.alpha), hidden: g.mode === 3, pure: g.fill, alpha: g.alpha });
+    out.inks.push({ x0: Math.min(at[4], end[0]), x1: Math.max(at[4], end[0]), y: at[5], at: [at[4], at[5]], color: g.mode === 3 ? '000000' : g.mode === 1 ? g.stroke : tint(g.fill, g.alpha), hidden: g.mode === 3, pure: g.fill, alpha: g.alpha, order, pattern: g.pattern });
     tm = Util.transform(tm, [1, 0, 0, 1, advance, 0]);
   };
   const { fnArray, argsArray } = list;
@@ -162,9 +162,9 @@ function readDrawing(page, list, base) {
       case OPS.setGState: for (const [key, value] of args[0] || []) { if (key === 'ca') g.alpha = value; if (key === 'D') g.dash = value?.[0]?.length > 0; } break;
       case OPS.setDash: g.dash = args[0]?.length > 0; break;
       case OPS.setLineWidth: g.width = args[0]; break;
-      case OPS.setFillRGBColor: g.fill = colorOf(args); break;
+      case OPS.setFillRGBColor: g.fill = colorOf(args); g.pattern = null; break;
       case OPS.setStrokeRGBColor: g.stroke = colorOf(args); break;
-      case OPS.setFillColorN: g.fill = '808080'; break;
+      case OPS.setFillColorN: g.fill = '808080'; g.pattern = args; break;
       case OPS.constructPath: addPath(args); break;
       case OPS.fill: case OPS.eoFill: paint(true, false); break;
       case OPS.stroke: case OPS.closeStroke: paint(false, true); break;
@@ -403,7 +403,7 @@ function textPieces(page, content, drawing, viewport, looks) {
       const shared = Math.min(inks[lo].x1, p.x1) - Math.max(inks[lo].x0, p.x0);
       if (shared > most) { most = shared; best = inks[lo]; }
     }
-    if (best) { p.color = best.color; p.hidden = best.hidden; }
+    if (best) { p.color = best.color; p.hidden = best.hidden; p.ink = best; }
   }
   // The same words printed twice with a tiny shift (a fake bold or shadow) count once.
   const seen = new Map();
@@ -991,7 +991,7 @@ async function readPage(pdf, number, index, options) {
   const page = await pdf.getPage(number);
   const viewport = page.getViewport({ scale: 1 });
   const { width, height } = viewport;
-  const [list, content, annotations] = await Promise.all([page.getOperatorList({ annotationMode: 0 }), page.getTextContent(), page.getAnnotations().catch(() => [])]);
+  const [list, content, annotations] = await Promise.all([options.visuals ? options.visuals.list(page) : page.getOperatorList({ annotationMode: 0 }), page.getTextContent(), page.getAnnotations().catch(() => [])]);
   const drawing = readDrawing(page, list, viewport.transform);
   await learnFonts(page, drawing, options);
   let pieces;
@@ -1014,12 +1014,13 @@ async function readPage(pdf, number, index, options) {
   const bad = pieces.reduce((n, p) => n + (p.str.match(BROKEN)?.length || 0), 0);
   const picture = drawing.images.reduce((n, i) => n + overlapArea(i, { x0: 0, y0: 0, x1: width, y1: height }), 0) / (width * height);
   const out = { number, index, width, height, pieces, pictures: [], drawing, scanned: false, unread: false };
-  const wantsOcr = (letters < 8 && (picture > 0.25 || drawing.vectors.length > 40)) || (letters > 0 && bad / letters > 0.12);
+  const wantsOcr = (letters < 8 && (picture > 0.25 || drawing.vectors.length > 40)) || (letters > 0 && bad / letters > 0.12)
+    || Boolean(options.visuals && letters && picture > 0.6 && pieces.filter(p => p.hidden).length > pieces.length * 0.6);
   if (wantsOcr) {
     if (options.ocr) {
       const read = await options.ocr(page, number, index);
       out.pieces = pieces = read.pieces;
-      out.pictures = read.pictures;
+      out.pictures = read.pictures; out.paper = read.paper;
       drawing.h = read.h; drawing.v = read.v; drawing.fills = read.bands; drawing.vectors = []; drawing.images = [];
       out.scanned = true;
       if (!pieces.length) out.unread = true;
@@ -1092,15 +1093,12 @@ async function readPage(pdf, number, index, options) {
       out.pictures.push({ type: 'image', x0: image.x0, y0: image.y0, x1: image.x1, y1: image.y1, order: image.order, ...(sign ? { sign } : {}), ...made });
     }
   }
+  if (options.visuals) out.visuals = await options.visuals.read(page, out, list, viewport); // slides keep every shape and picture on its own
   page.cleanup();
   return out;
 }
-/** "Exact look": every line of words, shape and picture at its own place, nothing re-arranged. */
-function exactly(page) {
-  const { width, height, drawing } = page, boxes = [];
-  const covered = b => page.pictures.some(i => !i.glass && overlapArea(i, b) > 0.8 * area(b));
-  const across = joinLines(drawing.h, 'y', 'x0', 'x1'), down = joinLines(drawing.v, 'x', 'y0', 'y1');
-  const words = page.pieces.filter(p => !p.turned && !p.used);
+/** Pieces of lines; words on both sides of a drawn upright line stay apart. */
+export function lineSegs(words, down) {
   // Words on both sides of a drawn upright line never share a text box.
   const apart = seg => {
     const parts = [[]];
@@ -1116,7 +1114,12 @@ function exactly(page) {
     const size = Math.max(...seg.parts.map(p => p.size));
     segs.push({ ...seg, size, y: median(seg.parts.filter(p => p.size > size - 0.3).map(p => p.y)) });
   }
-  for (const seg of segs.sort((a, b) => a.y - b.y || a.x0 - b.x0)) {
+  return segs.sort((a, b) => a.y - b.y || a.x0 - b.x0);
+}
+/** Lines of words in text boxes, every line at its own place. */
+function lineBoxes(words, across, down, segs = lineSegs(words, down)) {
+  const boxes = [];
+  for (const seg of segs) {
     const { runs, rtl } = runsOf(seg);
     if (!runs.some(r => r.text.trim())) continue;
     const one = { x0: seg.x0, x1: seg.x1, y: seg.y, size: seg.size, runs, rtl };
@@ -1131,6 +1134,15 @@ function exactly(page) {
     });
     if (home) { home.lines.push(one); home.x0 = Math.min(home.x0, one.x0); home.x1 = Math.max(home.x1, one.x1); } else boxes.push({ x0: one.x0, x1: one.x1, lines: [one] });
   }
+  return boxes;
+}
+/** "Exact look": every line of words, shape and picture at its own place, nothing re-arranged. */
+function exactly(page) {
+  const { width, height, drawing } = page, boxes = [];
+  const covered = b => page.pictures.some(i => !i.glass && overlapArea(i, b) > 0.8 * area(b));
+  const across = joinLines(drawing.h, 'y', 'x0', 'x1'), down = joinLines(drawing.v, 'x', 'y0', 'y1');
+  const words = page.pieces.filter(p => !p.turned && !p.used);
+  boxes.push(...lineBoxes(words, across, down));
   const shapes = [];
   for (const f of drawing.fills) {
     const b = { x0: Math.max(0, f.x0), y0: Math.max(0, f.y0), x1: Math.min(width, f.x1), y1: Math.min(height, f.y1), color: f.color, plain: true, behind: true };
@@ -1220,24 +1232,25 @@ function arrange(page, exact) {
 }
 
 /** Reads the chosen pages. `step(done, total, label)` is awaited between pages and may throw to cancel. */
-export async function readDocument(pdf, numbers, { ocr = true, pictures = true, running = true, exact = false, source, step, signal } = {}) {
+export async function readDocument(pdf, numbers, { ocr = true, pictures = true, running = true, exact = false, source, step, signal, visuals } = {}) {
   const pages = [], looks = {};
   let engine;
   const readScan = async (page, number, index) => {
     engine ||= await startOcr(signal, () => step(index, numbers.length, 'Page ' + number + ' is a scan. Loading the English reader…'));
     const label = 'Converting the scan on page ' + number + '…';
     await step(index + 0.04, numbers.length, label);
-    return engine.read(page, pictures, share => step(index + 0.04 + 0.94 * share, numbers.length, label));
+    return engine.read(page, visuals ? true : pictures, share => step(index + 0.04 + 0.94 * share, numbers.length, label), visuals?.paper);
   };
   try {
     for (const [index, number] of numbers.entries()) {
       await step(index, numbers.length, 'Converting page ' + (index + 1) + ' of ' + numbers.length + '…');
-      pages.push(await readPage(pdf, number, index, { ocr: ocr && readScan, pictures, source, looks }));
+      pages.push(await readPage(pdf, number, index, { ocr: ocr && readScan, pictures, source, looks, visuals }));
     }
   } finally { await engine?.stop(); }
   vocabulary = new Set(pages.flatMap(p => p.pieces.flatMap(q => (q.str.toLowerCase().match(/\p{L}+(?:-\p{L}+)*/gu) || []))));
+  if (visuals) return { pages };
   const repeated = running && !exact ? findRunning(pages) : undefined;
   pages.forEach(page => arrange(page, exact));
   return { pages, running: repeated };
 }
-export { NUMERIC };
+export { NUMERIC, ruledTables, isChart, fillCells, paragraphs, joinLines, lineBoxes, encode, getObject, near, area, hits, overlapArea, light };

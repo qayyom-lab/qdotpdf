@@ -86,11 +86,11 @@
   }
 
   // The file line of the tools that work on one file: our file icon, then the name, then the buttons.
-  // PDF to Word and PDF to Excel make their own (option-cards.js).
+  // PDF to Word, Excel and PowerPoint make their own (option-cards.js).
   const IMAGES = { 'jpg-to-pdf': 'JPG', 'png-to-pdf': 'PNG', 'webp-to-pdf': 'WEBP', 'images-to-pdf': 'IMG' };
   const page = location.pathname.split('/').pop().replace('.html', '');
   function fileLine() {
-    if (/^(word|excel)$/.test(document.body.dataset.finish)) return;
+    if (/^(word|excel|powerpoint)$/.test(document.body.dataset.finish)) return;
     for (const bar of document.querySelectorAll('main :is(.conversion-toolbar, .pdf-print-filebar, .pages-per-sheet-toolbar, .ocr-files, .redact-toolbar, .finish-job-toolbar, .metadata-toolbar, .sp-job-top)')) {
       // Here the name had a row of its own above the buttons: bring it into the same row.
       const name = bar.matches('.finish-job-toolbar, .metadata-toolbar') && bar.previousElementSibling;
