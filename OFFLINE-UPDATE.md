@@ -1,4 +1,4 @@
-# QdotPDF Stage 1.59 test copy, not published: PDF to Excel print pages, single-page downloads, new videos
+# QdotPDF Stage 1.59 (30 Dec 2026): 20 new how-to videos, new Flatten PDF page, better Word to PDF, PDF to Excel and PDF to Word
 
 To test: double-click Start-QdotPDF.cmd in this folder.
 
