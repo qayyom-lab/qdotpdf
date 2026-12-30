@@ -2,7 +2,7 @@
 .seo-copy{max-width:800px;margin:40px auto 24px;line-height:1.65}
 .seo-copy ol,.seo-copy ul{margin:0 0 8px;padding-left:22px;color:var(--ink);opacity:.82}
 .seo-copy li{margin:3px 0}
-.seo-copy a{color:#087c79;font-weight:600}
+.seo-copy a{color:var(--accent-ink,#087c79);font-weight:600}
 .seo-related{list-style:none;padding-left:0!important}
 .seo-note{margin-top:14px!important;font-size:.9rem}
 .home-seo{max-width:870px;margin:22px auto 8px}

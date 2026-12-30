@@ -1,14 +1,17 @@
-# QdotPDF Stage 1.60 (test copy, not live): new footer and new Guides pages
+# QdotPDF Stage 1.60 (test copy, not live): new footer, new Guides pages and longer text on 7 tool pages
 
 To test: double-click Start-QdotPDF.cmd in this folder and scroll to the bottom of any page.
 
 - Footer: 21 tools in three groups (Organize & optimize, Convert, Edit & protect) beside the QdotPDF links, on every page with a footer. Before, it had 8 tools and none for Word or Excel. "All 39 tools" opens the full list.
 - Footer: links are brighter and easier to read on the dark theme.
+- Tool pages: links in the text are brighter on the dark theme too.
 - Guides list: a banner with jump buttons, a drawn picture for every guide, one colour for each group, and a small tag with the video length.
 - Inside every guide: picture banner, contents with icons, numbered step circles, coloured Tips and Safety boxes, and "Read next" with three other guides. Apart from the corrections below, the wording is the same.
 - Five guides now have a video: PDF to Word, PDF to Excel, Excel to PDF, booklet, and black and white.
 - Corrected wording: the iLovePDF and Sejda comparisons now say that QdotPDF turns Word into PDF, and the PDF to Word guide sends people to our own Word to PDF tool.
 - Comparison guides: the "Send it to a colleague" box is at the end again. Before, it stood in the middle of the page.
+- Longer text on 7 tool pages: Create PDF, Organize PDF, Images to PDF, PDF to JPG, Protect PDF, Unlock PDF and Rotate PDF. Each has clearer steps, tips and more questions, with links to the tools it mentions.
+- Corrected: Rotate PDF said that all pages are selected at the start. They are not, and the steps now say what to press. Organize PDF now says that bookmarks and form fields may not carry over. Create PDF now says that a new document replaces the saved draft.
 
 New files: assets/guides.css and the pictures assets/guides/cover-*.svg. No new outside library.
 
