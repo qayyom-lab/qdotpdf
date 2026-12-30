@@ -69,10 +69,13 @@ body.home .qd-logo{height:40px}
 .site-footer .sf-ext img{width:20px;height:20px}
 .site-footer nav{display:grid;gap:12px 40px;align-content:start;font-size:14px}
 .site-footer nav h2{margin:0 0 2px}
-.site-footer nav[aria-label="Popular tools"]{grid-template-columns:max-content max-content;grid-template-rows:auto repeat(5,auto);grid-auto-flow:column}
-.site-footer nav[aria-label="Popular tools"] h2{grid-column:1/-1;grid-row:1}
-.site-footer nav[aria-label="Popular tools"] h2~a:nth-of-type(-n+5){grid-column:1}
-.site-footer nav[aria-label="Popular tools"] h2~a:nth-of-type(n+6){grid-column:2}
+/* Stage 1.60: three groups of tools beside the QdotPDF links, brighter links on the dark theme. */
+.site-footer{grid-template-columns:minmax(0,1.7fr) repeat(4,max-content);column-gap:clamp(28px,4.4vw,68px)}
+.site-footer nav a{width:max-content;max-width:100%}
+:root[data-theme=dark] .site-footer nav a{color:var(--accent-ink,#82e1d8)}
+.site-footer nav .sf-all{order:1}
+@media(max-width:1000px){.site-footer{grid-template-columns:repeat(4,max-content);justify-content:space-between}.site-footer .sf-brand{grid-column:1/-1}}
+@media(max-width:760px){.site-footer{grid-template-columns:1fr 1fr;row-gap:26px;column-gap:16px;justify-content:stretch}}
 .site-footer .sf-all{font-weight:800}
 .site-footer .sf-copy{grid-column:1/-1;margin:10px 0 0;font-size:12px;opacity:.7}
 @media(max-width:700px){.site-footer nav{gap:10px 32px}}

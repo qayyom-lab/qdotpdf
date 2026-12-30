@@ -1,3 +1,10 @@
+# QdotPDF Stage 1.60 (test copy, not live): new footer
+
+To test: double-click Start-QdotPDF.cmd in this folder and scroll to the bottom of any page.
+
+- Footer: 21 tools in three groups (Organize & optimize, Convert, Edit & protect) beside the QdotPDF links, on every page with a footer. Before, it had 8 tools and none for Word or Excel. "All 39 tools" opens the full list.
+- Footer: links are brighter and easier to read on the dark theme.
+
 # QdotPDF Stage 1.59 (30 Dec 2026): 20 new how-to videos, new Flatten PDF page, better Word to PDF, PDF to Excel and PDF to Word
 
 To test: double-click Start-QdotPDF.cmd in this folder.
