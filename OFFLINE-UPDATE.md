@@ -10,7 +10,7 @@ To test: double-click Start-QdotPDF.cmd in this folder and scroll to the bottom 
 - Five guides now have a video: PDF to Word, PDF to Excel, Excel to PDF, booklet, and black and white.
 - Corrected wording: the iLovePDF and Sejda comparisons now say that QdotPDF turns Word into PDF, and the PDF to Word guide sends people to our own Word to PDF tool.
 - Comparison guides: the "Send it to a colleague" box is at the end again. Before, it stood in the middle of the page.
-- Create PDF: when a saved draft is still there, starting a new document first asks "Replace your saved draft?". Before, the old draft was replaced without a warning. "Open in Create PDF" on Text to PDF asks too. An unchanged template does not bring up the question.
+- Create PDF: when a saved draft is still there, starting a new document first asks "Replace your saved draft?". Before, the old draft was replaced without a warning. "Open in Create PDF" on Text to PDF asks too. A template that nobody changed is no longer kept as a draft, so it brings up neither this question nor "Continue where you left off", and Exit closes it at once.
 - Longer text on 7 tool pages: Create PDF, Organize PDF, Images to PDF, PDF to JPG, Protect PDF, Unlock PDF and Rotate PDF. Each has clearer steps, tips and more questions, with links to the tools it mentions.
 - Corrected: Rotate PDF said that all pages are selected at the start. They are not, and the steps now say what to press. Organize PDF now says that bookmarks and form fields may not carry over.
 

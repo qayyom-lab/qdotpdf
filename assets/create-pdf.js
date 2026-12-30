@@ -46,7 +46,7 @@ function renderStart() {
     h('span', { class: 'cp-thumb cp-thumb-' + t.id, 'aria-hidden': 'true' }, t.id === 'blank' ? h('b', { text: '+' }) : [h('i'), h('i'), h('i'), h('i'), h('i'), h('i')]),
     h('strong', { text: t.name }), h('small', { text: t.note })));
   start.replaceChildren(...[
-    last?.html ? h('div', { class: 'cp-continue' }, h('div', {}, h('strong', { text: 'Continue where you left off' }),
+    last?.html && last.touched !== false ? h('div', { class: 'cp-continue' }, h('div', {}, h('strong', { text: 'Continue where you left off' }),
       h('span', { text: (last.name || 'Untitled document') + ' · saved on this device ' + when(last.saved) })),
     h('div', { class: 'cp-continue-actions' }, h('button', { type: 'button', class: 'btn btn-secondary', text: 'Delete it', onclick: () => { if (confirm('Delete the saved document from this device?')) { localStorage.removeItem(SAVE_KEY); renderStart(); } } }),
       h('button', { type: 'button', class: 'btn btn-primary', text: 'Continue', onclick: () => openDoc(null, last) }))) : null,
@@ -207,6 +207,7 @@ function askReplace(start, back) {
 function askExit(leave) {
   if (!editor) { leave(); return; }
   saveNow();
+  if (!touched) { leave(); return; } // nothing written, nothing to lose
   if (!exitBox) {
     exitBox = h('dialog', { class: 'cp-exit-box', 'aria-labelledby': 'cp-exit-title' });
     document.body.append(exitBox);
@@ -247,6 +248,8 @@ function saveNow() {
   clearTimeout(saveTimer);
   if (!editor) return;
   touched ||= docKey() !== openedAs;
+  // A template nobody changed is not a draft: keep nothing, so an earlier draft also stays until the first change.
+  if (!touched) { els.savedNote.classList.remove('saving', 'error'); els.savedNote.lastChild.textContent = 'Saved as you type'; return; }
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({ html: editor.getHtml(), settings: editor.settings, name: docName, saved: Date.now(), touched }));
     els.savedNote.classList.remove('saving', 'error'); els.savedNote.lastChild.textContent = 'Saved on this device';
