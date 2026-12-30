@@ -1,4 +1,4 @@
-# QdotPDF Stage 1.60 (test copy, not live): new footer, new Guides pages, longer text on 7 tool pages and a better Edit PDF
+# QdotPDF Stage 1.60 (30 Dec 2026): new footer, new Guides pages, longer text on 7 tool pages and a better Edit PDF
 
 To test: double-click Start-QdotPDF.cmd in this folder and scroll to the bottom of any page.
 
