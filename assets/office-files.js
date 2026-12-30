@@ -266,7 +266,7 @@ export async function makeWord({ pages, running, at = 0 }, title) {
     const C = t.xs.length - 1, R = t.ys.length - 1, widths = t.xs.slice(1).map((x, i) => Math.max(40, tw(x - t.xs[i])));
     if (!t.ruled) { // Word's letters can be a little bigger than in the PDF (14.88 becomes 15): the last column keeps room for them
       const more = Math.max(0, ...t.cells.filter(c => c.c1 === C - 1).flatMap(c => (c.paras || []).filter(p => p.lines === 1 && !p.rtl && p.edge > 0 && whole(p.size) > p.size).map(p => p.edge + (p.edge - p.x0) * (whole(p.size) / p.size - 1) + 2.8 - t.x1)));
-      if (more > 0.2) widths[C - 1] += tw(Math.min(8, more));
+      if (more > 0.2) widths[C - 1] += tw(Math.min(10, more + 2));
     }
     const line = t.ruled ? 'w:val="single" w:sz="' + Math.max(2, Math.min(24, Math.round((t.thick || 0.5) * 8))) + '" w:space="0" w:color="' + (t.color || '000000') + '"' : 'w:val="nil"';
     const thin = 'w:val="single" w:sz="4" w:space="0" w:color="' + (t.color || '000000') + '"';
