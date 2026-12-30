@@ -4,8 +4,8 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51b';
 import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53j';
-import { startOcr } from './office-ocr.js?v=stage-1-61a';
-import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-61a';
+import { startOcr } from './office-ocr.js?v=stage-1-61b';
+import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-61b';
 
 const { OPS, Util } = pdfjs;
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/g;
@@ -60,7 +60,7 @@ function fontOf(page, styles, name, looks = {}) {
   if (!family) family = learned.family || (/mono|consol|typewriter/.test(key + css) ? 'Courier New'
     : loaded?.isSerifFont || /serif/.test(css.replace('sans-serif', '')) || /roman|serif|cmr|minion/.test(key) && !/sans/.test(key) ? 'Times New Roman' : 'Arial');
   return {
-    family,
+    family, thin: /calibrilight/.test(key) ? 'Calibri Light' : /segoeuilight/.test(key) ? 'Segoe UI Light' : undefined,
     bold: Boolean(learned.bold || loaded?.bold || loaded?.black) || /bold|black|heavy|demi|medi$|[-,](bd|blk|hv|md|sb)/i.test(real),
     italic: Boolean(learned.italic || loaded?.italic) || /ital|obli|[-,](bd|b)?(it|ob|i)$/i.test(real)
   };
@@ -80,6 +80,22 @@ function boxOf(matrix, x0, y0, x1, y1) {
   const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
   return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
 }
+/** A blend from one colour to others in a straight line, or null. */
+async function blendOf(page, id, matrix) {
+  let made = null;
+  try { made = await getObject(page, id); } catch { /* as a picture */ }
+  if (made?.[0] !== 'RadialAxial' || made[1] !== 'axial' || made[2]) return null;
+  const stops = made[3].map(([t, color]) => /^#[0-9a-f]{6}$/i.test(color) ? [t, color.slice(1).toUpperCase()] : null);
+  if (stops.length < 2 || stops.includes(null)) return null;
+  return { p0: Util.applyTransform(made[4], matrix), p1: Util.applyTransform(made[5], matrix), stops };
+}
+const channels = c => [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16));
+const colorAt = (stops, t) => {
+  if (t <= stops[0][0]) return stops[0][1];
+  for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) { const [a, b] = [stops[i - 1], stops[i]], k = (t - a[0]) / Math.max(1e-6, b[0] - a[0]), x = channels(a[1]), y = channels(b[1]); return hex(...x.map((v, j) => v + (y[j] - v) * k)); }
+  return stops.at(-1)[1];
+};
+const blendAt = ({ p0, p1, stops }, x, y) => { const dx = p1[0] - p0[0], dy = p1[1] - p0[1]; return colorAt(stops, ((x - p0[0]) * dx + (y - p0[1]) * dy) / Math.max(1e-6, dx * dx + dy * dy)); };
 function readDrawing(page, list, base) {
   const out = { h: [], v: [], fills: [], vectors: [], images: [], inks: [], bits: [], glyphs: new Map() };
   const stack = [];
@@ -106,7 +122,7 @@ function readDrawing(page, list, base) {
         if (h <= 2.5 && w >= 4) out.h.push({ y: (box.y0 + box.y1) / 2, x0: box.x0, x1: box.x1, color: g.fill, thick: h, order });
         else if (w <= 2.5 && h >= 4) out.v.push({ x: (box.x0 + box.x1) / 2, y0: box.y0, y1: box.y1, color: g.fill, thick: w, order });
         else if (w <= 2.5 && h <= 4 || h <= 2.5 && w <= 4) out.bits.push({ ...box, color: g.fill, thick: Math.min(w, h), order });
-        else if (w > 2.5 && h > 2.5) out.fills.push({ ...box, color: tint(g.fill, g.alpha), order });
+        else if (w > 2.5 && h > 2.5) out.fills.push({ ...box, color: tint(g.fill, g.alpha), order, ...(g.pattern ? { pattern: g.pattern } : {}) });
       }
       if (stroked && !sub.curves) {
         let odd = false;
@@ -905,7 +921,7 @@ function fillCells(table, fills) {
     if (cell.inner) for (const t of cell.inner) fillCells(t, fills);
     const b = cell.box;
     let fill;
-    for (const f of fills) if (overlapArea(f, b) > (table.ruled ? 0.6 : 0.45) * area(b)) fill = f.color;
+    for (const f of fills) if (overlapArea(f, b) > (table.ruled ? 0.6 : 0.45) * area(b)) fill = f.blend ? blendAt(f.blend, (b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2) : f.color;
     if ((!fill || fill === 'FFFFFF') && !table.ruled && cell.pieces.length && cell.pieces.every(p => p.panel && p.panel === cell.pieces[0].panel) && fills.reduce((n, f) => n + (f.color === cell.pieces[0].panel ? overlapArea(f, b) : 0), 0) > 0.25 * area(b)) fill = cell.pieces[0].panel;
     cell.fill = fill && fill !== 'FFFFFF' ? fill : undefined;
     cell.paras = paragraphs(makeLines(cell.pieces), b.x0 + 2, b.x1 - 2);
@@ -993,6 +1009,10 @@ async function readPage(pdf, number, index, options) {
   const { width, height } = viewport;
   const [list, content, annotations] = await Promise.all([options.visuals ? options.visuals.list(page) : page.getOperatorList({ annotationMode: 0 }), page.getTextContent(), page.getAnnotations().catch(() => [])]);
   const drawing = readDrawing(page, list, viewport.transform);
+  for (const f of drawing.fills) if (f.pattern?.[0] === 'Shading') { // painted with a blend: its colour in the middle, and in each table cell its own
+    f.blend = await blendOf(page, f.pattern[1], Util.transform(viewport.transform, f.pattern[2] || [1, 0, 0, 1, 0, 0]));
+    if (f.blend) f.color = blendAt(f.blend, (f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2);
+  }
   await learnFonts(page, drawing, options);
   let pieces;
   let copy;
@@ -1253,4 +1273,4 @@ export async function readDocument(pdf, numbers, { ocr = true, pictures = true, 
   pages.forEach(page => arrange(page, exact));
   return { pages, running: repeated };
 }
-export { NUMERIC, ruledTables, isChart, fillCells, paragraphs, joinLines, lineBoxes, encode, getObject, near, area, hits, overlapArea, light };
+export { NUMERIC, ruledTables, isChart, fillCells, paragraphs, joinLines, lineBoxes, encode, blendOf, channels, colorAt, getObject, near, area, hits, overlapArea, light };

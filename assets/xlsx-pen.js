@@ -3,7 +3,7 @@
 // Times New Roman, Cambria and Courier New have twins with exactly the same letter widths.
 import { arabicFontName, embedPdfFont, fallbackFontName, FONT_FAMILIES } from './font-catalog.js?v=stage-1-51b';
 import { hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
-import { FILL, gapChar } from './xlsx-format.js?v=stage-1-61a';
+import { FILL, gapChar } from './xlsx-format.js?v=stage-1-61b';
 
 const TWIN = { calibri: ['Carlito'], 'calibri light': ['Carlito'], carlito: ['Carlito'], arial: ['Liberation Sans'], helvetica: ['Liberation Sans'], 'arial black': ['Montserrat', 1, true], 'arial narrow': ['Liberation Sans', .82], 'times new roman': ['Tinos'], times: ['Tinos'], cambria: ['Caladea'], 'courier new': ['Cousine'], courier: ['Cousine'],
   verdana: ['DejaVu Sans'], tahoma: ['Noto Sans', .955], 'segoe ui': ['Open Sans', .945], 'segoe ui light': ['Open Sans', .92], 'segoe ui semibold': ['Open Sans', .96, true], aptos: ['Open Sans', .97], 'aptos narrow': ['Carlito'], 'aptos display': ['Open Sans', .95], consolas: ['Cousine', .916], 'lucida console': ['Cousine'], 'trebuchet ms': ['Fira Sans', .96], 'century gothic': ['Poppins', .93],

@@ -1,5 +1,5 @@
 // Excel's built-in table looks ("Format as Table"). They are not stored in the file, only their name is, so they are rebuilt here from the theme colors.
-import { tinted } from './xlsx-open.js?v=stage-1-61a';
+import { tinted } from './xlsx-open.js?v=stage-1-61b';
 
 const line = (color, style = 'thin') => ({ style, color });
 /** Table style name to { wholeTable, headerRow, totalRow, firstColumn, lastColumn, firstRowStripe, firstColumnStripe }. */

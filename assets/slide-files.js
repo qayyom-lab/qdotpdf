@@ -1,7 +1,7 @@
 // Stage 1.61: writes PowerPoint (.pptx) files on this device, without any outside library, and draws the slides for the finish page.
 import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { zip, props, rootRels, relsXml, esc, crc32, LINE, RISE } from './office-files.js?v=stage-1-61a';
-import { pathText, isBox } from './slide-reader.js?v=stage-1-61a';
+import { zip, props, rootRels, relsXml, esc, crc32 } from './office-files.js?v=stage-1-61b';
+import { pathText, isBox } from './slide-reader.js?v=stage-1-61b';
 
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -25,8 +25,13 @@ const fitted = line => {
   const each = (line.x1 - line.x0 - widthOf(runs)) / count;
   return Math.abs(each) < 0.15 * line.size && Math.abs(each) >= 0.02 ? line.runs.map(r => ({ ...r, space: Math.round(each * 100) || undefined })) : line.runs;
 };
-const lineHigh = (family, size) => size * (LINE[family] || 1.2);
-const rise = (family, size) => size * (RISE[family] || 0.95);
+// How PowerPoint places lines, measured in PowerPoint 2021. Every font gets lines of 1.2 times its size; only the place of the
+// letters in the first line depends on the font. From the top of a line to where its words stand, for size 1:
+const FIRST = { Calibri: 0.937, 'Calibri Light': 0.937, Arial: 0.974, 'Segoe UI': 0.975, 'Segoe UI Light': 0.975, 'Segoe UI Semibold': 0.975, Georgia: 0.969, 'Times New Roman': 0.968, Verdana: 0.993, Tahoma: 0.998, Cambria: 0.973, 'Courier New': 0.883, 'Trebuchet MS': 0.973, Consolas: 0.943, 'Comic Sans MS': 0.949, Garamond: 0.919, 'Century Gothic': 0.979, 'Palatino Linotype': 0.934, 'Book Antiqua': 0.934, 'Arial Black': 0.937, 'Arial Narrow': 0.979 };
+const HIGH = 1.2;
+/** The same for a line with this spacing (1 = single). `letters`: [font, size] of everything in the line. */
+const ascent = (letters, spacing) => Math.max(...letters.map(([family, size]) => size * (spacing > 1 ? 0.9 * spacing : Math.max((FIRST[family] || 0.955) - HIGH * (1 - spacing), 0.9 * spacing))));
+const lettersOf = (runs, size, mark) => { const list = runs.filter(r => r.text?.trim()).map(r => [r.family, r.up ? size : r.size || size]); if (mark) list.push(['Arial', runs.find(r => r.text)?.size || size]); return list.length ? list : [['Calibri', size]]; };
 
 /** One presentation from the slides that were read. */
 export async function makeSlides({ slides }, title) {
@@ -101,61 +106,73 @@ export async function makeSlides({ slides }, title) {
       return '<a:r><a:rPr lang="' + (arabic ? 'ar-SA' : 'en-US') + '" sz="' + size + '" b="' + (r.bold ? 1 : 0) + '" i="' + (r.italic ? 1 : 0) + '"' + (r.underline ? ' u="sng"' : '') + (r.up ? ' baseline="' + (r.up === 'super' ? 30000 : -25000) + '"' : '') + (r.space ? ' spc="' + Math.round(r.space * k) + '"' : '') + ' dirty="0">' + solid(r.color || '000000')
         + '<a:latin typeface="' + esc(r.family) + '"/><a:ea typeface="' + esc(r.family) + '"/><a:cs typeface="' + esc(r.family) + '"/>' + link + '</a:rPr><a:t>' + esc(rtl ? r.text.replace(/(^|[^\d-])(?=\d+(?:-\d+)+)/g, '$1\u200E') : r.text) + '</a:t></a:r>';
     };
-    const paraXml = ({ runs, align = 'left', rtl, spacing = 1, before = 0, left = 0, indent = 0, right = 0, mark, tabs }) => {
+    const paraXml = ({ runs, align = 'left', rtl, spacing = 1, points, before = 0, left = 0, indent = 0, right = 0, mark, count, level, tabs }) => {
       const side = { left: 'l', right: 'r', center: 'ctr', both: 'just' }[align]; // PowerPoint names the real side, also from right to left
       const first = runs.find(r => r.text) || {};
-      return '<a:p><a:pPr marL="' + D(left) + '" marR="' + D(right) + '" indent="' + Math.round(indent * k * EMU) + '" algn="' + side + '"' + (rtl ? ' rtl="1"' : '') + '>' + '<a:lnSpc><a:spcPct val="' + Math.round(spacing * 100000) + '"/></a:lnSpc><a:spcBef><a:spcPts val="' + Math.max(0, Math.min(158400, Math.round(before * k * 100))) + '"/></a:spcBef><a:spcAft><a:spcPts val="0"/></a:spcAft>'
-        + (mark ? '<a:buClr>' + paint((mark.color || first.color || '000000').slice(0, 6)) + '</a:buClr><a:buFont typeface="Arial"/><a:buChar char="' + mark.char + '"/>' : '<a:buNone/>')
+      return '<a:p><a:pPr marL="' + D(left) + '" marR="' + D(right) + '" indent="' + Math.round(indent * k * EMU) + '" algn="' + side + '"' + (level ? ' lvl="' + level + '"' : '') + (rtl ? ' rtl="1"' : '') + '>' + '<a:lnSpc>' + (points ? '<a:spcPts val="' + Math.round(points * k * 100) + '"/>' : '<a:spcPct val="' + Math.round(spacing * 100000) + '"/>') + '</a:lnSpc><a:spcBef><a:spcPts val="' + Math.max(0, Math.min(158400, Math.round(before * k * 100))) + '"/></a:spcBef><a:spcAft><a:spcPts val="0"/></a:spcAft>'
+        + (mark ? '<a:buClr>' + paint((mark.color || first.color || '000000').slice(0, 6)) + '</a:buClr><a:buFont typeface="Arial"/><a:buChar char="' + mark.char + '"/>' : count ? '<a:buFont typeface="+mj-lt"/><a:buAutoNum type="' + count.type + '"' + (count.from > 1 ? ' startAt="' + count.from + '"' : '') + '/>' : '<a:buNone/>')
         + (tabs?.length ? '<a:tabLst>' + tabs.map(t => '<a:tab pos="' + D(t.at) + '" algn="' + t.align + '"/>').join('') + '</a:tabLst>' : '') + '</a:pPr>' + runs.map(r => runXml(r.tab ? { ...r, size: first.size } : r, rtl)).join('') + '</a:p>';
     };
     const boxXml = (b, paras, { wrap = 'square', turn = 0, title = false, anchor = 't' } = {}) => '<p:sp><p:nvSpPr>' + named(title ? 'Title' : 'Text') + '<p:cNvSpPr' + (title ? '><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="title"/></p:nvPr>' : ' txBox="1"/><p:nvPr/>') + '</p:nvSpPr><p:spPr>' + xfrm(b, turn ? ' rot="' + Math.round(turn * 60000) + '"' : '') + preset('rect') + '<a:noFill/></p:spPr><p:txBody><a:bodyPr vert="horz" wrap="' + wrap + '" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0" anchor="' + anchor + '"><a:noAutofit/></a:bodyPr><a:lstStyle/>' + paras + '</p:txBody></p:sp>';
 
-    const familyOf = p => p.runs.find(r => r.text)?.family;
     /** "Exact look": every line stays a line of its own. */
     const exactBox = box => {
-      const first = box.lines[0], natural = l => lineHigh(familyOf(l), l.size), align = box.align || (first.rtl ? 'right' : 'left');
-      const packed = box.lines.some((l, i) => i && l.y - box.lines[i - 1].y < natural(l) - 0.05), pitch = packed ? (box.lines.at(-1).y - first.y) / (box.lines.length - 1) : 0, spacing = packed ? pitch / natural(first) : 1;
-      let end = null;
-      const paras = box.lines.map(l => { const before = packed || end == null ? 0 : l.y - end - natural(l); end = l.y; return paraXml({ runs: fitted(l), align, rtl: l.rtl, spacing, before }); }).join('');
+      const first = box.lines[0], last = box.lines.at(-1), align = box.align || (first.rtl ? 'right' : 'left'), gaps = box.lines.slice(1).map((l, i) => l.y - box.lines[i].y);
+      // One font and one size: spacing that grows with the letters. Mixed lines: a fixed height, so that every line stands where it stood.
+      const letters = box.lines.flatMap(l => lettersOf(l.runs, l.size)), plain = !first.rtl && letters.every(([f, z]) => f === letters[0][0] && near(z, letters[0][1], 0.05)), size = plain ? letters[0][1] : first.size;
+      const step = Math.min(HIGH * size, ...gaps), spacing = plain ? step / HIGH / size : 1, points = plain || !gaps.length ? 0 : step;
+      const paras = box.lines.map((l, i) => paraXml({ runs: fitted(l), align, rtl: l.rtl, spacing, points, before: i ? gaps[i - 1] - step : 0 })).join('');
       const spare = Math.max(4, (box.x1 - box.x0) * (first.rtl ? 0.3 : 0.1)), x0 = box.x0 - (align === 'left' ? 0 : align === 'right' ? spare : spare / 2), x1 = box.x1 + (align === 'right' ? 0 : align === 'left' ? spare : spare / 2);
-      const top = first.y - topOf(familyOf(first), first.size, spacing);
-      return boxXml({ x0, x1, y0: top, y1: box.lines.at(-1).y - rise(familyOf(first), first.size) + natural(first) }, paras, { wrap: align === 'left' ? 'none' : 'square' });
+      const up = points ? 0.75 * points : ascent(lettersOf(first.runs, first.size), spacing);
+      return boxXml({ x0, x1, y0: first.y - up, y1: last.y + Math.max(0.25 * size, step - up) }, paras, { wrap: align === 'left' ? 'none' : 'square' });
     };
-    /** From the top of a text box to the line its first words stand on. */
-    const topOf = (family, size, spacing) => spacing < 1 ? rise(family, size) - lineHigh(family, size) * (1 - spacing) : rise(family, size) + 0 * spacing;
 
     /** Paragraphs that can be edited; their place is counted from `L` and `top`. */
-    const parasXml = (paras, L, R, { inCell = false } = {}) => {
-      let end = null, firstTop = 0;
+    const parasXml = (paras, L, R) => {
+      let end = null, firstTop = 0, high = 0, before = 0, row = null;
+      const steps = [...new Set(paras.filter(p => p.list || p.number).map(p => Math.round(p.rtl ? -p.edge : p.x0)))].sort((a, b) => a - b).filter((v, i, all) => !i || v - all[i - 1] > 5);
       const xml = paras.map((p, i) => {
-        const family = familyOf(p), natural = lineHigh(family, p.size), spacing = p.pitch ? Math.min(2.5, Math.max(0.7, p.pitch / natural)) : 1, high = natural * spacing;
-        const before = end == null ? 0 : Math.max(0, p.y - end - high);
-        if (!i) firstTop = p.y - topOf(family, p.size, spacing);
-        end = p.y1;
-        let runs = p.runs, left = 0, indent = 0, mark, tabs;
-        if (p.align === 'left' || p.align === 'both') {
-          if (p.textAt != null && (p.list || p.number)) {
+        let runs = p.runs, left = 0, indent = 0, mark, count, tabs;
+        const listed = p.list || p.number, level = listed ? Math.min(4, Math.max(0, steps.findLastIndex(v => v <= Math.round(p.rtl ? -p.edge : p.x0) + 1))) : 0;
+        if (p.list) mark = { char: '•', color: p.dot };
+        if (p.rtl && p.list && p.textEdge) { left = Math.max(6, R - p.textEdge); indent = -Math.min(left, Math.max(6, p.edge - p.textEdge)); } // counted from the right
+        else if (p.align === 'left' || p.align === 'both') {
+          if (p.textAt != null && listed) {
             const hang = Math.max(6, Math.min(60, p.textAt - p.x0)); left = Math.max(hang, p.textAt - L); indent = -hang;
-            if (p.list) mark = { char: '•', color: p.dot };
-            else { const text = runs[0].text, after = text.slice(p.number.length).trimStart(); if (text.startsWith(p.number)) runs = [{ ...runs[0], text: p.number }, { tab: true }, ...(after ? [{ ...runs[0], text: after }] : []), ...runs.slice(1)]; }
+            if (p.number) {
+              const text = runs[0].text, after = text.slice(p.number.length).trimStart(), kind = p.number.match(/^(\(?)(\d{1,3})([.)])$/);
+              if (kind && after && !p.rtl) { // numbers that PowerPoint counts itself
+                const type = kind[1] ? kind[3] === ')' && 'arabicParenBoth' : kind[3] === '.' ? 'arabicPeriod' : 'arabicParenR', value = +kind[2];
+                if (type) { row = row && row.type === type && row.at === level && row.value + 1 === value ? { ...row, value } : { type, at: level, value, from: value }; count = row; runs = [{ ...runs[0], text: after }, ...runs.slice(1)]; }
+              }
+              if (!count && text.startsWith(p.number)) runs = [{ ...runs[0], text: p.number }, { tab: true }, ...(after ? [{ ...runs[0], text: after }] : []), ...runs.slice(1)];
+            }
           } else { left = Math.max(0, p.left - L); if (left < 1) left = 0; indent = Math.abs(p.first) > 1.5 ? Math.max(-left, p.first) : 0; }
-        } else if (p.list) mark = { char: '•', color: p.dot };
+        }
+        if (!count) row = null;
+        const letters = lettersOf(runs, p.size, mark), size = Math.max(...letters.map(l => l[1]));
+        let spacing = p.pitch ? Math.min(2.5, Math.max(0.6, p.pitch / HIGH / size)) : 1, up = ascent(letters, spacing);
+        if (i && p.y - end < up - 0.3 && p.lines === 1) { while (spacing > 0.85 && p.y - end < up) { spacing -= 0.005; up = ascent(letters, spacing); } }
+        before = i ? Math.max(0, p.y - end - up) : 0;
+        if (!i) firstTop = p.y - up;
+        end = p.y1 + HIGH * spacing * size - up;
+        high += before + HIGH * spacing * size * p.lines;
         if (p.tabs) tabs = runs.filter(r => r.tab && r.at > L).map(r => ({ at: r.at - L, align: 'l' }));
-        if (p.lines === 1 && !p.tabs) runs = fitted({ runs, rtl: p.rtl, size: p.size, x0: mark ? p.textAt ?? p.x0 : p.x0, x1: p.edge });
-        else if (p.lines === 1) runs = p.runs;
-        return paraXml({ runs, align: p.align, rtl: p.rtl, spacing, before, left, indent, mark, tabs });
+        if (p.lines === 1 && !p.tabs && !runs.some(r => r.tab)) runs = fitted({ runs, rtl: p.rtl, size: p.size, x0: mark || count ? p.textAt ?? p.x0 : p.x0, x1: p.edge });
+        return paraXml({ runs, align: p.align, rtl: p.rtl, spacing, before, left, indent, mark, count, level, tabs });
       }).join('');
-      return { xml, firstTop };
+      return { xml, firstTop, high };
     };
+    // Wide enough for the longest line, and not so wide that lines break at another word.
+    const roomFor = (w, most, both) => most > w && most < Infinity ? both ? w + Math.min(0.5, (most - w) / 2) : Math.min((w + most) / 2, w * 1.06 + 2) : w * 1.01 + 2;
     const easyBox = t => {
-      const L = t.x0, { xml, firstTop } = parasXml(t.paras, L), last = t.paras.at(-1), flows = t.paras.some(p => p.lines > 1), w = t.x1 - t.x0;
-      // Wide enough for the longest line, and not so wide that lines break at another word.
-      const room = flows && t.most > w ? Math.min((w + t.most) / 2, w * 1.06) : w * (flows ? 1.01 : 1.12) + 2, more = Math.max(0.5, room - w);
+      const L = t.x0, { xml, firstTop } = parasXml(t.paras, L, t.x1), last = t.paras.at(-1), flows = t.paras.some(p => p.lines > 1), w = t.x1 - t.x0;
+      const room = flows ? roomFor(w, t.most, t.paras.some(p => p.align === 'both')) : w * 1.12 + 2, more = Math.max(0.5, room - w);
       const rtl = t.paras[0].rtl, x0 = t.x0 - (t.align === 'center' ? more / 2 : t.align === 'right' || rtl ? more : 0), x1 = t.x1 + (t.align === 'center' ? more / 2 : t.align === 'right' || rtl ? 0 : more);
       return boxXml({ x0, x1, y0: firstTop, y1: last.y1 + 0.3 * last.size }, xml, { wrap: flows || t.align !== 'left' || rtl ? 'square' : 'none', title: t.title });
     };
     const turnedBox = t => {
-      const a = t.angle * Math.PI / 180, w = t.w * 1.04 + 2, h = lineHigh(t.family, t.size), up = rise(t.family, t.size), rtl = hasRtl(t.str);
+      const a = t.angle * Math.PI / 180, w = t.w * 1.04 + 2, h = HIGH * t.size, up = ascent([[t.family, t.size]], 1), rtl = hasRtl(t.str);
       const along = t.w / 2, off = h / 2 - up; // the middle of the box, seen from the start of the line of writing
       const cx = t.at[0] + Math.cos(a) * along - Math.sin(a) * off, cy = t.at[1] + Math.sin(a) * along + Math.cos(a) * off;
       return boxXml({ x0: cx - w / 2, x1: cx + w / 2, y0: cy - h / 2, y1: cy + h / 2 }, paraXml({ runs: [{ ...t, text: t.str }], align: 'center', rtl }), { wrap: 'none', turn: (t.angle + 360) % 360 });
@@ -173,9 +190,14 @@ export async function makeSlides({ slides }, title) {
           let body = '<a:p><a:endParaRPr lang="en-US" sz="800"/></a:p>', pr = ' marL="0" marR="0" marT="0" marB="0"';
           if (head && c.paras.length) {
             const b = c.box, paras = c.paras.map(p => ({ ...p, left: p.align === 'left' ? p.left : b.x0, x0: p.x0 })), own = Math.max(0, Math.min(...c.pieces.map(p => p.x0)) - b.x0), gap = Math.max(0, b.x1 - Math.max(...c.pieces.map(p => p.x1)));
-            const L = b.x0 + (paras[0].align === 'left' || paras[0].align === 'both' ? own : 0), made = parasXml(paras, L, b.x1, { inCell: true }), middle = c.middle;
+            const side = paras[0].align, L = b.x0 + (side === 'left' || side === 'both' ? own : 0), made = parasXml(paras, L, b.x1), high = b.y1 - b.y0;
+            // The words stand where they stood: the space above and below them is counted, not guessed.
+            let top = made.firstTop - b.y0, bottom = 0, right = Math.min(1.5, gap);
+            if (c.middle) { const off = 2 * top - (high - made.high); top = Math.max(0, off); bottom = Math.max(0, -off); }
+            top = Math.max(0, Math.min(top, high - made.high - bottom)); if (made.high + bottom > high) bottom = 0;
+            if (side === 'right') right = gap; else if ((side === 'left' || side === 'both') && paras.some(p => p.lines > 1)) { const w = Math.max(...c.pieces.map(p => p.x1)) - L; right = Math.max(0, b.x1 - L - roomFor(w, c.most, side === 'both')); }
             body = made.xml;
-            pr = ' marL="' + D(L - b.x0) + '" marR="' + D(paras[0].align === 'right' ? gap : Math.min(1.5, gap)) + '" marT="' + D(middle ? 0 : Math.max(0, made.firstTop - b.y0)) + '" marB="0" anchor="' + (middle ? 'ctr' : 't') + '"';
+            pr = ' marL="' + D(L - b.x0) + '" marR="' + D(right) + '" marT="' + D(top) + '" marB="' + D(bottom) + '" anchor="' + (c.middle ? 'ctr' : 't') + '"';
           }
           rows += '<a:tc' + span + '><a:txBody><a:bodyPr/><a:lstStyle/>' + body + '</a:txBody><a:tcPr' + pr + '>' + (c ? side('L', c.sides?.left) + side('R', c.sides?.right) + side('T', c.sides?.top) + side('B', c.sides?.bottom) : '') + (c?.fill ? solid(c.fill) : '<a:noFill/>') + '</a:tcPr></a:tc>';
         }

@@ -2,7 +2,7 @@
 // Words and tables come from office-reader.js. This file adds what presentations are made of: shapes, colour blends,
 // cut pictures and see-through parts, in the order they are painted. All positions are in points from the top left.
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { readDocument, makeLines, lineSegs, lineBoxes, ruledTables, isChart, fillCells, paragraphs, joinLines, encode, getObject, near, area, hits, overlapArea } from './office-reader.js?v=stage-1-61a';
+import { readDocument, makeLines, lineSegs, lineBoxes, ruledTables, isChart, fillCells, paragraphs, joinLines, encode, blendOf, channels, colorAt, getObject, near, area, hits, overlapArea } from './office-reader.js?v=stage-1-61b';
 
 const { OPS, Util } = pdfjs;
 const hex = (r, g, b) => [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -132,21 +132,6 @@ function walk(list, base, width, height) {
   return out;
 }
 
-/** A colour blend along a straight line; other blends answer null and are kept as a picture. */
-async function blendOf(page, id, matrix) {
-  let made = null;
-  try { made = await getObject(page, id); } catch { /* as a picture */ }
-  if (made?.[0] !== 'RadialAxial' || made[1] !== 'axial' || made[2]) return null;
-  const stops = made[3].map(([t, color]) => /^#[0-9a-f]{6}$/i.test(color) ? [t, color.slice(1).toUpperCase()] : null);
-  if (stops.length < 2 || stops.includes(null)) return null;
-  return { p0: Util.applyTransform(made[4], matrix), p1: Util.applyTransform(made[5], matrix), stops };
-}
-const channels = c => [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16));
-const colorAt = (stops, t) => {
-  if (t <= stops[0][0]) return stops[0][1];
-  for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) { const [a, b] = [stops[i - 1], stops[i]], k = (t - a[0]) / Math.max(1e-6, b[0] - a[0]), x = channels(a[1]), y = channels(b[1]); return hex(...x.map((v, j) => v + (y[j] - v) * k)); }
-  return stops.at(-1)[1];
-};
 /** The same blend, counted from edge to edge of the shape as PowerPoint does. */
 function fitBlend(blend, box) {
   const dx = blend.p1[0] - blend.p0[0], dy = blend.p1[1] - blend.p0[1], long = Math.hypot(dx, dy);
@@ -322,6 +307,13 @@ function slideOf(page, easy) {
   let pieces = page.pieces.filter(p => !(p.ink && !p.turned && lid.some(i => i.order > p.ink.order && covers(i, { x0: p.x0, x1: p.x1, y0: p.y - p.size * 0.7, y1: p.y }, 0.5))) && !(backdrop && p.ink && p.ink.order < backdrop.order));
   for (const p of pieces) if (!p.turned) p.color = tone(p); else p.color = p.alpha < 0.98 ? p.pure + Math.max(1, Math.round(p.alpha * 255)).toString(16).padStart(2, '0').toUpperCase() : p.pure || p.color;
   if (page.scanned) for (const p of pieces) if (/^[*«»¢]$/.test(p.str) && pieces.some(q => q !== p && near(q.y, p.y, 0.4 * q.size) && q.x0 > p.x1 && q.x0 - p.x1 < 2.5 * q.size)) p.str = '•'; // a bullet read as a star
+  for (const p of pieces) if (p.thin) p.family = p.thin; // Calibri Light and the like are fonts of their own in PowerPoint
+  // PowerPoint draws the line under underlined words and links itself.
+  const lined = pieces.filter(p => !p.turned && (p.underline || p.href));
+  if (lined.length) items = items.filter(i => {
+    const b = i.box, over = i.type === 'path' && high(b) < 2.2 && wide(b) > 3 ? lined.filter(p => near((b.y0 + b.y1) / 2, p.y + 0.14 * p.size, 0.16 * p.size) && b.x0 < p.x1 && b.x1 > p.x0) : [];
+    return !over.length || b.x0 < Math.min(...over.map(p => p.x0)) - 3 || b.x1 > Math.max(...over.map(p => p.x1)) + 3;
+  });
   const turned = pieces.filter(p => p.turned);
   let words = pieces.filter(p => !p.turned && p.str.trim() && !(p.hidden && !page.scanned));
   const slide = { number: page.number, index: page.index, width, height, backdrop, turned, tables: [], texts: [], scanned: page.scanned, unread: page.unread };
@@ -333,17 +325,21 @@ function slideOf(page, easy) {
       if (t.nested || t.xs.length < 3 || t.ys.length < 3 || filled < 0.4 * t.cells.length || isChart(t, drawing.fills)) { t.cells.forEach(c => c.pieces.forEach(p => { p.used = false; })); continue; }
       if (t.cells.some(c => c.inner)) { t.cells.forEach(c => c.inner?.forEach(o => o.cells.forEach(q => q.pieces.forEach(p => { p.used = true; c.pieces.push(p); })))); }
       fillCells(t, drawing.fills);
+      for (const c of t.cells) if (c.pieces.length) c.most = mostOf(makeLines(c.pieces), c.paras, Math.min(...c.pieces.map(p => p.x0)));
       slide.tables.push(t);
       // Its lines and colours are now part of the table.
       items = items.filter(i => i.type !== 'path' || i.path.some(c => c[0] === 'C') || !holds(t, i.box, 3) || !(isBox(i.path) || i.path.every(c => c[0] !== 'C') && (wide(i.box) < 3 || high(i.box) < 3 || !i.fill)));
     }
     words = words.filter(p => !p.used);
     // Bullets that are drawn as small shapes become part of the list.
+    const small = items.filter(i => i.type === 'path' && i.fill && wide(i.box) <= 9 && high(i.box) <= 9);
     items = items.filter(i => {
       const w = wide(i.box), h = high(i.box), y = (i.box.y0 + i.box.y1) / 2;
       if (i.type !== 'path' || !i.fill || w > 9 || h > 9 || w < 1.2 || h < 1.2 || w / h > 1.6 || h / w > 1.6) return true;
       const owner = words.filter(p => p.x0 > i.box.x1 && p.x0 - i.box.x1 < 2.2 * p.size && y < p.y && y > p.y - 0.8 * p.size && w < 0.6 * p.size).sort((a, b) => a.x0 - b.x0)[0];
       if (!owner || words.some(p => p !== owner && near(p.y, owner.y, 1) && p.x1 < i.box.x1 && i.box.x0 - p.x1 < 60)) return true;
+      const mates = small.filter(o => o !== i && Math.abs(o.box.y0 - i.box.y0) > 4 && near(o.box.x0, i.box.x0, 1.5) && near(wide(o.box), w, 1)); // the coloured squares of a legend are no bullets
+      if (!mates.length || mates.some(o => o.fill !== i.fill)) return true;
       words.push({ ...owner, str: '•', x0: i.box.x0, x1: i.box.x1, color: i.fill, bold: false, underline: false, href: undefined });
       return false;
     });
@@ -360,6 +356,13 @@ function slideOf(page, easy) {
   return slide;
 }
 
+/** The widest box in which the lines still break where they did. `left`: where the box begins, or null. */
+function mostOf(lines, paras, left) {
+  let most = Infinity;
+  for (let i = 1; i < lines.length; i++) if (paras.some(p => p.lines > 1 && lines[i].y > p.y + 1 && lines[i].y <= p.y1 + 1)) { const q = lines[i].segs[0].parts[0], word = (q.x1 - q.x0) * q.str.split(' ')[0].length / Math.max(1, q.str.length); most = Math.min(most, lines[i - 1].x1 - (left ?? lines[i - 1].x0) + word + 0.22 * q.size); }
+  return most;
+}
+
 /** Lines that belong together: one text box with paragraphs that can be edited. */
 function textBlocks(words, across, down, items, width) {
   const blocks = [];
@@ -372,7 +375,7 @@ function textBlocks(words, across, down, items, width) {
       const last = b.segs.at(-1), gap = seg.y - last.y;
       if (b.panel !== panel || gap < 0.75 * seg.size || gap > 2.3 * Math.max(seg.size, last.size) || Math.max(seg.size, last.size) > 1.3 * Math.min(seg.size, last.size)) continue;
       const left = near(seg.x0, b.x0, 3) || seg.x0 > b.x0 - 3 && seg.x0 - b.x0 < 4 * seg.size && seg.x0 < b.x1, right = near(seg.x1, b.x1, 3), mid = near(seg.x0 + seg.x1, last.x0 + last.x1, 5);
-      if (!left && !right && !mid || Math.min(seg.x1, b.x1) - Math.max(seg.x0, b.x0) < Math.min(8, 0.3 * wide(seg))) continue;
+      if (!left && !right && (!mid || gap > 1.8 * Math.max(seg.size, last.size)) || Math.min(seg.x1, b.x1) - Math.max(seg.x0, b.x0) < Math.min(8, 0.3 * wide(seg))) continue;
       if (across.some(h => h.y > last.y + 1 && h.y < seg.y - 0.7 * seg.size && h.x0 < seg.x1 && h.x1 > seg.x0)) continue;
       if (blocks.some(o => o !== b && o.segs.some(s => near(s.y, seg.y, 0.4 * seg.size) && s.x0 < b.x1 && s.x1 > b.x0 && !hits({ x0: s.x0, x1: s.x1, y0: 0, y1: 1 }, { x0: seg.x0, x1: seg.x1, y0: 0, y1: 1 })))) continue; // this line stands beside another one: a row of labels
       if (gap < room) { room = gap; home = b; }
@@ -391,10 +394,11 @@ function textBlocks(words, across, down, items, width) {
     const L = align === 'center' ? b.x0 - 0.1 * w : b.x0, R = align === 'center' ? b.x1 + 0.1 * w : b.x1;
     const paras = paragraphs(makeLines(segs.flatMap(s => s.parts)), L, R);
     for (const p of paras) if (!p.tabs && !p.list && !p.number && (align !== 'left' || p.align !== 'both') && !(p.rtl && align === 'left')) p.align = align;
-    // The widest box in which the lines still break where they did.
-    let most = Infinity;
-    const lines = makeLines(segs.flatMap(s => s.parts));
-    for (let i = 1; i < lines.length; i++) if (paras.some(p => p.lines > 1 && lines[i].y > p.y + 1 && lines[i].y <= p.y1 + 1)) { const q = lines[i].segs[0].parts[0], word = (q.x1 - q.x0) * q.str.split(' ')[0].length / Math.max(1, q.str.length); most = Math.min(most, (align === 'left' ? lines[i - 1].x1 - b.x0 : lines[i - 1].x1 - lines[i - 1].x0) + word + 0.22 * q.size); }
+    const lines = makeLines(segs.flatMap(s => s.parts)), most = mostOf(lines, paras, align === 'left' ? b.x0 : null);
+    for (const p of paras) if (p.list) { // the colour of the bullet, and where Arabic words begin after it
+      const parts = lines.find(l => near(l.y, p.y, 1))?.parts || [], dot = parts.find(q => /^[^\p{L}\p{N}]$/u.test(q.str.trim())), rest = parts.filter(q => q !== dot && q.str.trim());
+      if (dot && rest.length) { p.dot = dot.color; if (p.rtl) p.textEdge = Math.max(...rest.map(q => q.x1)); }
+    }
     return { x0: b.x0, x1: b.x1, y0: segs[0].y - segs[0].size, y1: segs.at(-1).y, size: Math.max(...segs.map(s => s.size)), lines: segs.length, align, most, paras };
   });
 }
