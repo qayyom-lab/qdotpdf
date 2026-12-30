@@ -1,10 +1,10 @@
-import { icon } from './icons.js?v=stage-1-62b';
+import { icon } from './icons.js?v=stage-1-60-edit';
 import { blurWarning, DEFAULT_BLUR, paintBlur } from './edit-blur.js?v=stage-1-23b';
 import { createFormatToggles, styleOf, flagsOf } from './format-toggles.js';
 import { FONT_FAMILIES, fontLabel, fontNameFor, previewFontFamily } from './font-catalog.js?v=stage-1-51b';
 import { followBox, hasSpans, retext, segments } from './rich-text.js?v=stage-1-51b';
-import { isOriginal } from './text-lift.js?v=stage-1-62b';
-import { fontsReady, lineRanges, needsDirection, shownWidth, wrappedLines, wrappedSegments, wraps } from './text-wrap.js?v=stage-1-62b';
+import { isOriginal } from './text-lift.js?v=stage-1-60-edit';
+import { fontsReady, lineRanges, needsDirection, shownWidth, wrappedLines, wrappedSegments, wraps } from './text-wrap.js?v=stage-1-60-edit';
 
 // Stage 1.23: the editor toolbar listens for this and uses the same style for the next object.
 // Stage 1.33: text formatting is remembered as a whole, so the next text matches this one.

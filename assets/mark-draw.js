@@ -1,7 +1,7 @@
-import { objectFont, isBox, isLine, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-62b';
-import { fontsReady, lineRanges, wrappedLines, wrappedSegments, wraps } from './text-wrap.js?v=stage-1-62b';
+import { objectFont, isBox, isLine, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-60-edit';
+import { fontsReady, lineRanges, wrappedLines, wrappedSegments, wraps } from './text-wrap.js?v=stage-1-60-edit';
 import { hasSpans, pieceFont } from './rich-text.js?v=stage-1-51b';
-import { drawOriginal, isOriginal } from './text-lift.js?v=stage-1-62b';
+import { drawOriginal, isOriginal } from './text-lift.js?v=stage-1-60-edit';
 import { embedBlur } from './edit-blur.js?v=stage-1-23b';
 import { embedPdfFont } from './font-catalog.js?v=stage-1-51b';
 import { drawPiece, layoutLine } from './text-layout.js?v=stage-1-51b';
