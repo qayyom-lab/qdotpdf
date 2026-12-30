@@ -1,0 +1,95 @@
+/* Stage 1.60: Guides list (option B) and the look inside every guide. Pictures: assets/guides/cover-*.svg */
+:root{--g0:#0b7a80;--g1:#c24e0c;--g2:#1d4e73;--g3:#23794a;--gt0:#dff3f3;--gt1:#fdecd9;--gt2:#e2edf6;--gt3:#e2f3e8;--g-hero:linear-gradient(110deg,#d9f1f1,#fff3df);--g-tip:#fff6e6;--g-tip-line:#f5d79c;--g-tip-ic:#ffe2ae;--g-tip-ink:#9a5200}
+:root[data-theme=dark]{--g0:#5fd3cb;--g1:#ffae66;--g2:#8fc4ee;--g3:#7fd6a0;--gt0:#1d4a52;--gt1:#4d3a28;--gt2:#274460;--gt3:#23493a;--g-hero:linear-gradient(110deg,#17424b,#3a3327);--g-tip:#352f22;--g-tip-line:#6b5629;--g-tip-ic:#5a4520;--g-tip-ink:#ffd88f}
+.g-c0{--c:var(--g0);--t:var(--gt0)}.g-c1{--c:var(--g1);--t:var(--gt1)}.g-c2{--c:var(--g2);--t:var(--gt2)}.g-c3{--c:var(--g3);--t:var(--gt3)}
+.g-ic{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:10px;background:var(--accent-soft);color:var(--accent-ink)}
+.g-ic svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.g-hero{display:flex;align-items:center;justify-content:space-between;gap:28px;padding:30px 34px;border:1px solid var(--line);border-radius:20px;background:var(--g-hero)}
+.g-hero>div{flex:1;min-width:0}
+.g-hero h1{line-height:1.2;margin:0 0 10px}
+.g-hero .static-lead{margin:0 0 6px}
+.g-hero img{display:block;flex:none;width:350px;max-width:100%;height:auto}
+
+/* Guides list */
+.static-main.g-list{max-width:1196px}
+.g-list .g-hero{padding:34px 44px;border-radius:22px}
+.g-list .g-hero h1{font-size:2.6rem}
+.g-list .g-hero .static-lead{max-width:580px;margin-bottom:20px}
+.g-chips{display:flex;flex-wrap:wrap;gap:10px}
+.static-main .g-chips a{display:inline-flex;align-items:center;gap:9px;padding:6px 15px 6px 7px;border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink);font-size:.93rem;text-decoration:none}
+.static-main .g-chips a:hover{border-color:var(--c)}
+.g-chips .g-ic{width:28px;height:28px;border-radius:50%;background:var(--t);color:var(--c)}.g-chips .g-ic svg{width:16px;height:16px}
+.static-main .g-group{display:flex;align-items:center;gap:12px;margin:38px 0 14px;font-size:1.45rem;scroll-margin-top:90px}
+.g-group .g-ic{width:38px;height:38px;background:var(--t);color:var(--c)}
+.g-group small{margin-left:auto;padding:3px 12px;border-radius:99px;background:var(--t);color:var(--c);font-size:.88rem;font-weight:600;white-space:nowrap}
+.g-list .guide-list{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:18px;margin:0}
+.g-list .guide-list>li{position:relative;display:flex;flex-direction:column;gap:0;grid-column:span 4;margin:0;padding:0;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:0 3px 12px var(--shadow-soft);transition:transform .15s,box-shadow .15s}
+.g-list .guide-list>li:hover{transform:translateY(-2px);box-shadow:0 8px 22px var(--shadow-soft)}
+.g-list .guide-list>li:focus-within{outline:3px solid var(--c);outline-offset:2px}
+/* four guides: one row of four; five: two wide cards, then three */
+.g-list .guide-list:has(>li:nth-child(4):last-child)>li{grid-column:span 3}
+.g-list .guide-list:has(>li:nth-child(5):last-child)>li:nth-child(-n+2){grid-column:span 6;flex-direction:row}
+.g-pic{display:grid;align-items:center;background:var(--t);border-bottom:3px solid var(--c)}
+.g-pic img{display:block;width:100%;height:auto}
+.g-list .guide-list:has(>li:nth-child(5):last-child)>li:nth-child(-n+2) .g-pic{flex:0 0 52%;border-bottom:0;border-right:3px solid var(--c)}
+.g-text{flex:1;display:grid;grid-template-rows:auto 1fr auto auto;gap:6px;padding:15px 17px}
+.static-main .guide-list .g-text a{color:var(--ink);font-size:1.06rem;font-weight:750;line-height:1.35;text-decoration:none}
+.g-text a::after{content:"";position:absolute;inset:0}
+.g-text a:focus-visible{outline:0}
+.g-list .g-text>span{color:var(--ink-2);font-size:.92rem;line-height:1.5;opacity:1}
+.g-date{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;color:var(--ink-2);font-size:.8rem}
+.g-list .g-date time{font-size:inherit;opacity:1}
+.g-vid{display:inline-flex;align-items:center;gap:4px;padding:1px 8px 1px 6px;border-radius:99px;background:var(--t);color:var(--c);font-weight:700;white-space:nowrap}
+.g-vid svg{width:11px;height:11px;fill:currentColor}
+.g-go{color:var(--c);font-size:.92rem;font-weight:700}
+
+/* Inside a guide */
+.static-main.g-article{max-width:936px}
+.g-article .g-hero{margin-top:10px}
+.g-article .g-hero .guide-cta{margin:14px 0}
+.g-facts{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.g-facts span{padding:2px 12px;border:1px solid var(--line);border-radius:99px;background:var(--surface);color:var(--ink);font-size:.85rem;font-weight:600}
+.g-article .guide-toc{border-left:1px solid var(--line)}
+.g-article .guide-toc ol{display:flex;flex-wrap:wrap;gap:8px;columns:auto;padding:0;list-style:none}
+.g-article .guide-toc li{margin:0;padding:0}
+.g-article .guide-toc a{display:flex;align-items:center;gap:8px;padding:5px 14px 5px 6px;border-radius:99px;background:var(--accent-soft);font-size:.93rem}
+.guide-toc .g-ic{width:26px;height:26px;border-radius:50%;background:var(--surface)}.guide-toc .g-ic svg{width:15px;height:15px}
+.g-sec{margin:20px 0;padding:20px 24px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.g-sec>h2{display:flex;align-items:center;gap:12px;margin:0 0 10px;font-size:1.3rem;line-height:1.3}
+.g-sec p{margin:.5em 0}
+.g-sec .guide-shot{margin:16px 0 4px}
+.g-sec .cmp-note{font-size:.9rem;opacity:.75}
+.g-sec h3{margin:0;padding:12px 0 0;border-top:1px solid var(--line);font-size:1.02rem}.g-sec h2+h3{padding-top:0;border:0}
+.g-table{overflow-x:auto}
+.g-tip{background:var(--g-tip);border-color:var(--g-tip-line)}.g-tip .g-ic{background:var(--g-tip-ic);color:var(--g-tip-ink)}
+.g-safe{background:var(--accent-soft)}.g-safe .g-ic{background:var(--surface)}
+.guide-main .g-steps{margin:0;padding:0;list-style:none;counter-reset:g}
+.guide-main .g-steps>li{position:relative;margin:0;padding:4px 0 18px 54px;counter-increment:g}
+.guide-main .g-steps>li:last-child{padding-bottom:4px}
+.g-steps>li::before{content:counter(g);position:absolute;left:0;top:0;z-index:1;display:grid;place-items:center;box-sizing:border-box;width:36px;height:36px;border:3px solid #ffb23e;border-radius:50%;background:#087b82;color:#fff;font-weight:800}
+.g-steps>li:not(:last-child)::after{content:"";position:absolute;left:17px;top:36px;bottom:0;border-left:2px dashed var(--line-2)}
+.static-main .g-next{margin-top:30px}
+.g-related{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:10px 0 26px}
+.static-main .g-related a{display:block;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font-size:.97rem;font-weight:700;line-height:1.35;text-decoration:none}
+.static-main .g-related a:hover{border-color:var(--c)}
+.g-related img{display:block;width:100%;height:auto;background:var(--t);border-bottom:3px solid var(--c)}
+.g-related span{display:block;padding:11px 14px 13px}
+[data-theme=dark] .static-main :is(.g-text,.g-chips,.g-related) a:not(.btn){color:var(--ink)}
+@media(max-width:1000px){
+.g-list .guide-list:has(>li:nth-child(5):last-child)>li:nth-child(-n+2){flex-direction:column}
+.g-list .guide-list:has(>li:nth-child(5):last-child)>li:nth-child(-n+2) .g-pic{flex:none;border-right:0;border-bottom:3px solid var(--c)}
+.g-list .guide-list>li,.g-list .guide-list:has(>li:nth-child(4):last-child)>li{grid-column:span 6}
+.g-list .g-hero img{width:260px}}
+@media(max-width:700px){
+.g-hero,.g-list .g-hero{flex-direction:column-reverse;align-items:stretch;gap:10px;padding:18px 20px}
+.g-list .g-hero h1{font-size:2rem}
+.g-hero img{align-self:center;width:320px}.g-list .g-hero img{width:210px}
+.g-chips{display:grid;grid-template-columns:auto auto;justify-content:start;gap:8px}
+.static-main .g-chips a{gap:6px;padding:5px 9px 5px 5px;font-size:.78rem;line-height:1.3}.g-chips .g-ic{width:24px;height:24px}
+.static-main .g-group{font-size:1.25rem}
+.g-list .guide-list{grid-template-columns:minmax(0,1fr);gap:14px}
+.g-list .guide-list>li:nth-child(n){grid-column:auto!important;flex-direction:column!important}
+.g-list .guide-list>li:nth-child(n) .g-pic{flex:none!important;border-right:0!important;border-bottom:3px solid var(--c)!important}
+.g-sec{padding:16px}
+.g-related{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.g-list .guide-list>li{transition:none}.g-list .guide-list>li:hover{transform:none}}

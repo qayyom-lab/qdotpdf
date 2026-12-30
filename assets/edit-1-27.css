@@ -527,3 +527,50 @@ html[data-theme="dark"] .pdf-pick-tag.solid { background: #20aaa3; color: #fff; 
 .pdf-pick-bar button.tinted { background: var(--accent-soft, #e5f6f4); color: var(--accent-ink, #087c79); }
 .pdf-pick-bar button.tinted:hover { box-shadow: inset 0 0 0 1.5px currentColor; }
 .pick-frame { position: absolute; pointer-events: none; border: 1px solid #0c8584; background: rgba(12,133,132,.1); }
+
+/* ---------- Text that wraps in its box, teal handles, lock, compact toolbar ---------- */
+body[data-edit-refined] .paper-wrap { --select: #0c8584; }
+body[data-edit-refined] .edit-object.text { font-kerning: none; }
+.edit-object.text .text-line { display: block; white-space: pre; text-align: start; unicode-bidi: isolate; }
+body[data-edit-refined] .edit-object [data-handle] { background: #fff; border-color: #0c8584; }
+/* Side handles: a tall pill, because they do something else than the corners (box width, not letter size). */
+body[data-edit-refined] .edit-object.text :is([data-handle='e'], [data-handle='w']) { width: 8px; height: 24px; border-radius: 5px; border-width: 1.5px; }
+body[data-edit-refined] .edit-object.text.slim :is([data-handle='e'], [data-handle='w']) { height: 16px; }
+body[data-edit-refined] .edit-object.text.slim [data-handle='e'] { margin-left: 8px; }
+body[data-edit-refined] .edit-object.text.slim [data-handle='w'] { margin-left: -8px; }
+body[data-edit-refined] .edit-object.text :is([data-handle='e'], [data-handle='w'])::after { content: ''; position: absolute; inset: -4px -6px; }
+/* Corners: plain boxes that turn into an "Aa" circle under the mouse and while dragging. */
+body[data-edit-refined] .edit-object.text :is([data-handle='nw'], [data-handle='ne'], [data-handle='se'], [data-handle='sw']) { z-index: 2; box-sizing: border-box; }
+body[data-edit-refined] .edit-object.text :is([data-handle='nw'], [data-handle='ne'], [data-handle='se'], [data-handle='sw'])::after { content: ''; position: absolute; inset: -4px; }
+body[data-edit-refined] .edit-object.text :is([data-handle='nw'], [data-handle='ne'], [data-handle='se'], [data-handle='sw']):is(:hover, .scaling) {
+  width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid #fff; background: #0c8584; box-shadow: 0 2px 7px rgba(15, 40, 50, .3); z-index: 3;
+}
+body[data-edit-refined] .edit-object.text :is([data-handle='nw'], [data-handle='ne'], [data-handle='se'], [data-handle='sw']):is(:hover, .scaling)::after {
+  content: 'Aa'; inset: 0; display: grid; place-items: center; color: #fff; font: 700 13px/1 Inter, system-ui, sans-serif; letter-spacing: 0;
+}
+body[data-edit-refined] .edit-object.text [data-handle].scaling::before {
+  content: attr(data-size); position: absolute; left: calc(100% + 6px); top: 50%; transform: translateY(-50%); padding: 4px 8px; border-radius: 6px;
+  background: #17303a; color: #fff; font: 600 12px/1.2 Inter, system-ui, sans-serif; white-space: nowrap; pointer-events: none;
+}
+/* The rotate dot stands below the middle: objects turn around their centre. */
+body[data-edit-refined] .edit-object [data-handle='rotate'] { left: 50%; right: auto; margin-left: -6px; bottom: -28px; }
+@media (hover: none) {
+  body[data-edit-refined] .edit-object.text [data-handle='se'] { width: 32px; height: 32px; margin: 10px 0 0 10px; border-radius: 50%; border: 1.5px solid #fff; background: #0c8584; box-shadow: 0 2px 7px rgba(15, 40, 50, .3); }
+  body[data-edit-refined] .edit-object.text [data-handle='se']::after { content: 'Aa'; inset: 0; display: grid; place-items: center; color: #fff; font: 700 14px/1 Inter, system-ui, sans-serif; }
+}
+/* Small toolbars: bigger icons, less empty space. */
+body[data-edit-refined] :is(.object-actions, .pdf-pick-bar) { gap: 0; padding: 2px 5px; border-radius: 12px; }
+body[data-edit-refined] :is(.object-actions, .pdf-pick-bar) button { width: 30px; height: 30px; border-radius: 8px; }
+body[data-edit-refined] :is(.object-actions, .pdf-pick-bar) button svg { width: 22px; height: 22px; stroke-width: 1.9; }
+@media (hover: none) { body[data-edit-refined] :is(.object-actions, .pdf-pick-bar) button { width: 38px; height: 38px; } }
+body[data-edit-refined] :is(.object-actions, .pdf-pick-bar, .object-commands) button[aria-disabled='true'] { cursor: not-allowed; }
+body[data-edit-refined] :is(.object-actions, .pdf-pick-bar, .object-commands) button[aria-disabled='true'] svg { opacity: .35; }
+.pdf-pick-bar button[hidden] { display: none; }
+/* Locked: a closed lock on teal. */
+body[data-edit-refined] :is(.object-actions, .object-commands) button.active[aria-label^='Locked'],
+body[data-edit-refined] .object-commands button.active[aria-label='Unlock'] { background: #0c8584; border-color: #0c8584; color: #fff; opacity: 1; }
+/* Turning: the angle beside the turn dot, and a line through the object at every 45 degrees. */
+#alignment-guides .snap-guide.turn { height: 0; margin-top: -.5px; border-top: 1px solid #F08A1C; }
+#alignment-guides .turn-note { position: absolute; z-index: 1; padding: 4px 8px; border-radius: 6px; background: #17303a; color: #fff;
+  font: 600 12px/1.2 Inter, system-ui, sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#alignment-guides .turn-note.held { background: #0c8584; }

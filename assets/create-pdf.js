@@ -42,11 +42,11 @@ const saved = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) ||
 const start = h('section', { class: 'cp-start', 'aria-label': 'Start a document' });
 function renderStart() {
   const last = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch { return null; } })();
-  const cards = TEMPLATES.map(t => h('button', { type: 'button', class: 'cp-template' + (t.id === 'blank' ? ' blank' : ''), 'data-template': t.id, onclick: () => openDoc(t) },
+  const cards = TEMPLATES.map(t => h('button', { type: 'button', class: 'cp-template' + (t.id === 'blank' ? ' blank' : ''), 'data-template': t.id, onclick: () => askReplace(() => openDoc(t)) },
     h('span', { class: 'cp-thumb cp-thumb-' + t.id, 'aria-hidden': 'true' }, t.id === 'blank' ? h('b', { text: '+' }) : [h('i'), h('i'), h('i'), h('i'), h('i'), h('i')]),
     h('strong', { text: t.name }), h('small', { text: t.note })));
   start.replaceChildren(...[
-    last?.html ? h('div', { class: 'cp-continue' }, h('div', {}, h('strong', { text: 'Continue where you left off' }),
+    last?.html && last.touched !== false ? h('div', { class: 'cp-continue' }, h('div', {}, h('strong', { text: 'Continue where you left off' }),
       h('span', { text: (last.name || 'Untitled document') + ' · saved on this device ' + when(last.saved) })),
     h('div', { class: 'cp-continue-actions' }, h('button', { type: 'button', class: 'btn btn-secondary', text: 'Delete it', onclick: () => { if (confirm('Delete the saved document from this device?')) { localStorage.removeItem(SAVE_KEY); renderStart(); } } }),
       h('button', { type: 'button', class: 'btn btn-primary', text: 'Continue', onclick: () => openDoc(null, last) }))) : null,
@@ -163,6 +163,7 @@ function openDoc(template, savedDoc) {
     extraTools: [els.rulersBtn], onChange: () => { queueSave(); queueThumbs(); },
     onStatus: ({ words, page, pages }) => { els.words.textContent = words + (words === 1 ? ' word' : ' words'); els.pageOf.textContent = 'Page ' + page + ' of ' + pages; } });
   const rulersOn = (() => { try { return localStorage.getItem(RULERS_KEY) !== '0'; } catch { return true; } })();
+  openedAs = docKey(); touched = savedDoc ? savedDoc.touched !== false : false;
   setRulers(rulersOn);
   syncSetup();
   requestAnimationFrame(() => { fit(); editor.focus(); els.stage.scrollTop = 0; });
@@ -179,9 +180,34 @@ function closeDoc() {
 
 // Exit guard: the document is always kept on this device, but say so and offer the PDF before leaving.
 let exitBox = null;
+// Stage 1.60: only one document is kept, so ask before a new one takes the place of a draft someone worked on.
+let openedAs = '', touched = false, replaceBox = null;
+const docKey = () => JSON.stringify([editor.getHtml(), editor.settings, docName]);
+function askReplace(start, back) {
+  let last = null;
+  try { last = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch {}
+  // An untouched template or an empty page is nothing to lose. Drafts from before this stage have no mark, so they count.
+  const kept = last?.html && last.touched !== false && (/<(img|table|hr)\b/i.test(last.html) || last.html.replace(/<[^>]*>|&nbsp;|\s/g, ''));
+  if (!kept) { start(); return; }
+  if (!replaceBox) {
+    replaceBox = h('dialog', { class: 'cp-exit-box', 'aria-labelledby': 'cp-replace-title' });
+    document.body.append(replaceBox);
+  }
+  const leave = then => { replaceBox.oncancel = null; replaceBox.close(); then?.(); };
+  const mine = h('button', { type: 'button', class: 'btn btn-primary', text: 'Continue my draft', onclick: () => leave(() => openDoc(null, last)) });
+  const fresh = h('button', { type: 'button', class: 'btn btn-secondary', text: 'Replace it', onclick: () => leave(start) });
+  const cancel = h('button', { type: 'button', class: 'btn btn-secondary', text: 'Cancel', onclick: () => leave(back) });
+  replaceBox.replaceChildren(h('h2', { id: 'cp-replace-title', text: 'Replace your saved draft?' }),
+    h('p', { text: `“${last.name || 'Untitled document'}” (saved ${when(last.saved)}) is still on this device. Only one draft is kept, so a new document will replace it. If you need it, continue it and download the PDF first.` }),
+    h('div', { class: 'cp-exit-actions' }, mine, fresh, cancel));
+  replaceBox.oncancel = e => { e.preventDefault(); leave(back); };
+  replaceBox.showModal();
+  mine.focus();
+}
 function askExit(leave) {
   if (!editor) { leave(); return; }
   saveNow();
+  if (!touched) { leave(); return; } // nothing written, nothing to lose
   if (!exitBox) {
     exitBox = h('dialog', { class: 'cp-exit-box', 'aria-labelledby': 'cp-exit-title' });
     document.body.append(exitBox);
@@ -221,8 +247,11 @@ function queueSave() {
 function saveNow() {
   clearTimeout(saveTimer);
   if (!editor) return;
+  touched ||= docKey() !== openedAs;
+  // A template nobody changed is not a draft: keep nothing, so an earlier draft also stays until the first change.
+  if (!touched) { els.savedNote.classList.remove('saving', 'error'); els.savedNote.lastChild.textContent = 'Saved as you type'; return; }
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ html: editor.getHtml(), settings: editor.settings, name: docName, saved: Date.now() }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ html: editor.getHtml(), settings: editor.settings, name: docName, saved: Date.now(), touched }));
     els.savedNote.classList.remove('saving', 'error'); els.savedNote.lastChild.textContent = 'Saved on this device';
   } catch {
     els.savedNote.classList.add('error'); els.savedNote.lastChild.textContent = 'Too big to keep on this device (pictures). Download before closing.';

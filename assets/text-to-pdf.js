@@ -79,6 +79,11 @@ function insert(html) {
 }
 
 function toCreate() {
+  // Stage 1.60: Create PDF keeps one draft only, so ask here, where nothing is lost by saying no.
+  let draft = null;
+  try { draft = JSON.parse(localStorage.getItem('qdotpdf-create-doc') || 'null'); } catch {}
+  if (draft?.html && draft.touched !== false && (/<(img|table|hr)\b/i.test(draft.html) || draft.html.replace(/<[^>]*>|&nbsp;|\s/g, ''))
+    && !confirm('Create PDF has your saved draft “' + (draft.name || 'Untitled document') + '”. Only one draft is kept, so opening this text there will replace it. Go on?')) return;
   try { localStorage.setItem(HANDOFF, JSON.stringify({ html: editor.isEmpty() ? '' : editor.getHtml(), settings: editor.settings, name: fileName || '' })); } catch {}
   location.href = 'create-pdf.html?from=text';
 }
