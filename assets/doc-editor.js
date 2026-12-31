@@ -1,5 +1,5 @@
 // Stage 1.47c: the page editor shared by Text to PDF (light toolbar) and Create PDF (full toolbar).
-import { DOC_FONTS, PAGE_LABELS, MARGIN_PRESETS, DEFAULT_SETTINGS, pageBox, stylePaper, cssFamily, setDirections, cleanHtml, textToHtml, markdownToHtml, layoutPages, countWords } from './doc-engine.js?v=stage-1-60e';
+import { DOC_FONTS, PAGE_LABELS, MARGIN_PRESETS, DEFAULT_SETTINGS, pageBox, stylePaper, cssFamily, setDirections, cleanHtml, textToHtml, markdownToHtml, layoutPages, countWords } from './doc-engine.js?v=stage-1-60f';
 import { fontLabel } from './font-catalog.js?v=stage-1-51b';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -175,12 +175,18 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     } catch (error) { console.warn('Page layout failed', error); }
   }
   // Where each page starts on the screen: "top" is the dashed line, "paperTop" the top edge of the printed page.
+  // The line stands at a manual page break, or else halfway between the texts. After empty lines that is too high:
+  // then it moves down to the top edge of the new page. "skip" is a stretch of empty lines the PDF leaves out.
   function pageBands() {
-    const bands = [], marginTop = state.laidTop ?? state.settings.marginTop;
+    const bands = [], marginTop = state.laidTop ?? state.settings.marginTop, [, pageH] = pageBox(state.settings);
     state.pages.forEach((p, i) => {
       if (p.start == null) return;
-      const y = i === 0 ? 0 : p.prev != null && p.prev < p.start ? (p.prev + p.start) / 2 : p.start - 3;
-      bands.push({ page: i, top: y, paperTop: i === 0 ? 0 : p.start - marginTop });
+      if (i === 0) { bands.push({ page: 0, top: 0, paperTop: 0 }); return; }
+      const paperTop = p.start - marginTop, prevEnd = bands[bands.length - 1].paperTop + pageH;
+      const middle = p.prev != null && p.prev < p.start ? (p.prev + p.start) / 2 : p.start - 3;
+      const top = p.breakAt ?? Math.max(middle, paperTop);
+      const from = Math.min(top, prevEnd), to = Math.max(top, paperTop);
+      bands.push({ page: i, top, paperTop, skip: to - from > 2 ? [from, to] : null });
     });
     return bands;
   }
@@ -189,6 +195,7 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     marks.replaceChildren();
     Object.assign(marks.style, { top: paper.offsetTop + 'px', left: paper.offsetLeft + 'px', width: paper.offsetWidth + 'px' });
     const s = state.settings, bands = pageBands();
+    for (const b of bands) if (b.skip) marks.append(h('div', { class: 'doc-page-skip', style: `top:${b.skip[0]}pt;height:${b.skip[1] - b.skip[0]}pt` }, h('span', { text: 'Empty lines here are left out of the PDF' })));
     for (const b of bands) if (b.page > 0) marks.append(h('div', { class: 'doc-page-mark', style: `top:${b.top}pt` }, h('span', { text: 'Page ' + (b.page + 1) })));
     if (full) {
       const last = state.pages[state.pages.length - 1];

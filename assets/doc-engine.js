@@ -504,19 +504,19 @@ function paginate(items, settings) {
     else bands.push({ top: it.top, bottom: it.bottom, items: [it], forced: it.kind === 'b' });
   }
   const pages = [{ start: top, bands: [] }];
-  let breakNext = false;
+  let breakNext = false, breakAt = null;
   for (const band of bands) {
     let page = pages[pages.length - 1];
-    if (band.forced) { breakNext = true; continue; }
+    if (band.forced) { if (!breakNext) breakAt = (band.top + band.bottom) / 2; breakNext = true; continue; }
     if (breakNext || (band.bottom - page.start > contentH + 0.5 && page.bands.length)) {
       const prevBands = page.bands;
-      page = { start: band.top, bands: [], prev: prevBands.length ? prevBands[prevBands.length - 1].bottom : band.top - 6 };
+      page = { start: band.top, bands: [], prev: prevBands.length ? prevBands[prevBands.length - 1].bottom : band.top - 6, breakAt: breakNext ? breakAt : null };
       pages.push(page);
       breakNext = false;
     }
     page.bands.push(band);
   }
-  if (breakNext) pages.push({ start: Infinity, bands: [] });
+  if (breakNext) pages.push({ start: Infinity, bands: [], breakAt });
   return pages.map(p => ({ ...p, offset: (Number.isFinite(p.start) ? p.start : 0) - top }));
 }
 
@@ -528,7 +528,7 @@ export async function layoutPages(html, settings) {
     const items = measure(host);
     fixMarkerBaselines(host, items);
     const pages = paginate(items, settings);
-    return { pages: pages.map((p, i) => ({ index: i, start: i === 0 ? 0 : Number.isFinite(p.start) ? p.start : null, prev: p.prev })), height: items.height };
+    return { pages: pages.map((p, i) => ({ index: i, start: i === 0 ? 0 : Number.isFinite(p.start) ? p.start : p.breakAt + 12, prev: p.prev, breakAt: p.breakAt })), height: items.height };
   } finally { host.remove(); }
 }
 

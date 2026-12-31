@@ -2,6 +2,7 @@
 
 - Create PDF: every page has its own side ruler. Before, it stopped at the end of page 1. Each ruler measures from the top edge of its own page, so the numbers match the PDF. The editor closes up the empty space between two pages, so on page 2 and later the ruler often starts close to the top margin (about 15 to 20 mm) instead of at 0.
 - Create PDF: the top and bottom margins can be dragged on the ruler of any page where they show.
+- Create PDF: after empty lines, the "Page 2" line now stands where the ruler of page 2 starts. Before, it stood halfway through the empty lines, with a stretch without ruler below it. At a manual page break the line is always at the break, also when nothing is written after it yet. Empty lines that the PDF leaves out are shaded, with a note.
 - Create PDF: "Page 2 of 3" at the bottom names the page in the middle of the screen and changes while you scroll. Before, it followed the text cursor and only changed after an edit.
 - Pasting (Create PDF and Text to PDF): when a web page's diagram is pasted together with its picture, its labels are no longer added as a line of joined words. Without the picture, the labels are kept, with spaces between them.
 
