@@ -2,6 +2,7 @@
 
 - New tool PDF to PowerPoint with two choices: "Exact look" (every line, picture and shape in its place) and "Easy to edit" (paragraphs, lists and tables). It works on scans too. Charts come back as shapes without their numbers.
 - PDF to PowerPoint is in the Convert menu, on the homepage under All tools, in the search and in the sitemap. The site now counts 40 tools.
+- Homepage: a new row of six coloured file tabs under the 8 big cards, for Word, Excel and PowerPoint in both directions. PowerPoint to PDF is marked "Soon" and has no link yet. The big cards PDF to Word, PDF to Excel and Excel to PDF are now JPG to PDF, Organize PDF and Protect PDF.
 - PDF to Word and PDF to Excel: fonts and table colours are right in files made with "Microsoft Print to PDF". Before, they turned into Times New Roman and grey.
 - PDF to Word, Easy to edit: short texts beside each other no longer break one word too early.
 - Contains the Create PDF fixes of the 1.60a test copy, listed below.

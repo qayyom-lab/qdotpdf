@@ -160,3 +160,25 @@ body.home .home-main{overflow-x:visible;overflow-y:clip}
 /* In the All tools list: small text, no box. Dark orange and yellow are readable at this size (4.5:1 or more). */
 .tool-link .new-badge{position:static;flex:none;margin-inline-start:-2px;padding:0;border-radius:0;background:none;color:#b45309;font-size:11.5px;font-weight:700}
 [data-theme='dark'] .tool-link .new-badge{color:#ffc53d}
+
+/* Stage 1.61: Word, Excel and PowerPoint as coloured file tabs under the 8 cards */
+.office-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:18px}
+.office-tab{--c:#2563c9;--p:#eaf1fd;position:relative;display:flex;align-items:center;gap:9px;min-width:0;min-height:58px;padding:0 12px;border-left:5px solid var(--c);border-radius:8px 0 8px 8px;background:var(--p);clip-path:polygon(0 0,calc(100% - 18px) 0,100% 18px,100% 100%,0 100%);color:var(--ink,#102a43);font-size:13.5px;font-weight:700;line-height:1.2;text-align:left;text-decoration:none;transition:background .15s}
+.office-tab.excel{--c:#1a8449;--p:#e8f5ed}
+.office-tab.powerpoint{--c:#c9471f;--p:#fcece6}
+.office-tab::after{content:"";position:absolute;right:0;top:0;width:18px;height:18px;border-radius:0 0 0 4px;background:var(--c);opacity:.55;clip-path:polygon(0 0,100% 100%,0 100%);transition:opacity .15s}
+.office-tab img{flex:none;width:auto;height:38px;transition:transform .15s}
+.office-tab em{position:absolute;right:8px;bottom:5px;padding:2px 6px;border-radius:99px;background:#eceff1;color:#51636f;font-size:9.5px;font-style:normal;font-weight:700;line-height:1.2}
+.office-tab em.is-new{background:#ffc83d;color:#3a2700}
+a.office-tab:hover{background:color-mix(in srgb,var(--c) 12%,var(--p))}
+a.office-tab:hover::after{opacity:1}
+a.office-tab:hover img{transform:translateY(-2px)}
+a.office-tab:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--c)}
+.office-tab.soon{cursor:default}
+[data-theme='dark'] .office-tab{--p:#1b2f4d;color:#eef6f6}
+[data-theme='dark'] .office-tab.excel{--p:#17382a}
+[data-theme='dark'] .office-tab.powerpoint{--p:#43261d}
+@media(max-width:1100px){.office-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}.office-tab.powerpoint{grid-column:span 2}}
+@media(max-width:700px){.office-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.office-tab.powerpoint{grid-column:auto}}
+@media(max-width:380px){.office-tab em.is-new{display:none}}
+@media(prefers-reduced-motion:reduce){.office-tab,.office-tab img,.office-tab::after{transition:none}}
