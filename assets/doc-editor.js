@@ -1,5 +1,5 @@
 // Stage 1.47c: the page editor shared by Text to PDF (light toolbar) and Create PDF (full toolbar).
-import { DOC_FONTS, PAGE_LABELS, MARGIN_PRESETS, DEFAULT_SETTINGS, pageBox, stylePaper, cssFamily, setDirections, cleanHtml, textToHtml, markdownToHtml, layoutPages, countWords } from './doc-engine.js?v=stage-1-52';
+import { DOC_FONTS, PAGE_LABELS, MARGIN_PRESETS, DEFAULT_SETTINGS, pageBox, stylePaper, cssFamily, setDirections, cleanHtml, textToHtml, markdownToHtml, layoutPages, countWords } from './doc-engine.js?v=stage-1-60e';
 import { fontLabel } from './font-catalog.js?v=stage-1-51b';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -241,6 +241,13 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
       // Between two pages there is no bottom margin to write in, so the number stands in the side margin, just above the dashed line.
       if (!last && s.pageNumbers) marks.append(h('div', { class: 'doc-page-number-side', style: `top:${end}pt;font-family:${family.replace(/"/g, "'")}` }, number));
     });
+  }
+  /** The page at a height on the screen (clientY), counted from 1. */
+  function pageAt(clientY) {
+    const r = paper.getBoundingClientRect(), y = (clientY - r.top) / (r.width / pageBox(state.settings)[0] || 1);
+    let page = 1;
+    for (const b of pageBands()) if (y >= b.top) page = b.page + 1;
+    return page;
   }
   function caretPage() {
     const sel = getSelection();
@@ -1028,7 +1035,7 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     isEmpty: () => !paper.innerText.trim() && !paper.querySelector('img'),
     focus: placeCaretAtEnd,
     setZoom(z) { state.zoom = z; placeImgBar(); },
-    relayout, undo, redo, status,
+    relayout, undo, redo, status, pageAt,
     fromText: textToHtml, fromMarkdown: markdownToHtml
   };
 }

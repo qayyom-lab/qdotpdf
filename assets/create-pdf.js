@@ -1,8 +1,8 @@
 // Stage 1.47c: Create PDF. Start from a blank page or a simple template, write and format on a real page
 // (rulers, page setup, pages rail), then Finish & Download. Kept on this device as you type.
-import { createDocEditor, icon, h } from './doc-editor.js?v=stage-1-60d';
-import { makePdf, pageBox, PAGE_LABELS, DEFAULT_SETTINGS } from './doc-engine.js?v=stage-1-52';
-import { showDone, drawThumbs, pdfjs, safeName } from './doc-finish.js?v=stage-1-60d';
+import { createDocEditor, icon, h } from './doc-editor.js?v=stage-1-60e';
+import { makePdf, pageBox, PAGE_LABELS, DEFAULT_SETTINGS } from './doc-engine.js?v=stage-1-60e';
+import { showDone, drawThumbs, pdfjs, safeName } from './doc-finish.js?v=stage-1-60e';
 import { beginStageProgress, stageYield } from './stage-progress.js?v=141';
 
 const SAVE_KEY = 'qdotpdf-create-doc';
@@ -99,6 +99,7 @@ function buildWorkspace() {
     h('span', { class: 'doc-spacer' }), h('span', { class: 'cp-hint', text: 'Paste from Word or a website keeps bold, lists and links' }));
   work = h('div', { class: 'cp-work', role: 'application', 'aria-label': 'Create PDF editor' }, head, toolsBar, h('div', { class: 'cp-main' }, rail, stage, setup), bar);
   document.body.append(work);
+  stage.addEventListener('scroll', () => requestAnimationFrame(showPage), { passive: true });
   Object.assign(els, { nameInput, savedNote, rail, stage, column, words, pageOf, rulersBtn, toolsBar, startOver });
   return { toolsBar, column, rulersBtn };
 }
@@ -133,6 +134,13 @@ function syncSetup() {
   els.wmText.value = s.watermarkText || '';
 }
 
+// Stage 1.60a: the counter names the page in the middle of the screen, not the one with the text cursor.
+function showPage() {
+  if (!editor?.pages) return;
+  const r = els.stage.getBoundingClientRect();
+  els.pageOf.textContent = 'Page ' + editor.pageAt(r.top + r.height / 2) + ' of ' + editor.pages.length;
+}
+
 function setRulers(on) {
   els.rulersBtn.setAttribute('aria-pressed', String(on));
   editor.wrap.classList.toggle('cp-no-rulers', !on);
@@ -161,7 +169,8 @@ function openDoc(template, savedDoc) {
   els.toolsBar.replaceChildren();
   editor = createDocEditor({ mount: els.column, toolbarMount: els.toolsBar, mode: 'full', settings: base, html: savedDoc?.html || template?.html || '<p><br></p>',
     extraTools: [els.rulersBtn], onChange: () => { queueSave(); queueThumbs(); },
-    onStatus: ({ words, page, pages }) => { els.words.textContent = words + (words === 1 ? ' word' : ' words'); els.pageOf.textContent = 'Page ' + page + ' of ' + pages; } });
+    onStatus: ({ words }) => { els.words.textContent = words + (words === 1 ? ' word' : ' words'); showPage(); } });
+  showPage();
   const rulersOn = (() => { try { return localStorage.getItem(RULERS_KEY) !== '0'; } catch { return true; } })();
   openedAs = docKey(); touched = savedDoc ? savedDoc.touched !== false : false;
   setRulers(rulersOn);

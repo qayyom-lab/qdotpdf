@@ -2,8 +2,10 @@
 
 - Create PDF: every page has its own side ruler. Before, it stopped at the end of page 1. Each ruler measures from the top edge of its own page, so the numbers match the PDF. The editor closes up the empty space between two pages, so on page 2 and later the ruler often starts close to the top margin (about 15 to 20 mm) instead of at 0.
 - Create PDF: the top and bottom margins can be dragged on the ruler of any page where they show.
+- Create PDF: "Page 2 of 3" at the bottom names the page in the middle of the screen and changes while you scroll. Before, it followed the text cursor and only changed after an edit.
+- Pasting (Create PDF and Text to PDF): when a web page's diagram is pasted together with its picture, its labels are no longer added as a line of joined words. Without the picture, the labels are kept, with spaces between them.
 
-Changed files: assets/doc-editor.js, assets/doc-editor.css, and the version numbers in assets/doc-finish.js, assets/create-pdf.js, assets/text-to-pdf.js, create-pdf.html and text-to-pdf.html.
+Changed files: assets/doc-editor.js, assets/doc-editor.css, assets/doc-engine.js, assets/create-pdf.js, and the version numbers in assets/doc-finish.js, assets/text-to-pdf.js, create-pdf.html and text-to-pdf.html.
 
 # QdotPDF Stage 1.60 (30 Dec 2026): new footer, new Guides pages, longer text on 7 tool pages and a better Edit PDF
 

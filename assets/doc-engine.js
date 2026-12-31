@@ -98,8 +98,26 @@ export function cleanHtml(html) {
     if (!para) { para = document.createElement('p'); out.append(para); }
     return para;
   };
+  // Stage 1.60a: a drawn diagram (SVG) can't be pasted, only its labels. They are left out when the picture of
+  // the diagram stands right before or after it, and otherwise kept with spaces between them.
+  const isPicture = n => n.nodeName === 'IMG' && /^data:image\/(png|jpe?g|gif|webp);/i.test(n.getAttribute('src') || '');
+  const pictureBeside = svg => ['nextNode', 'previousNode'].some(step => {
+    const w = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    w.currentNode = svg;
+    for (let n = w[step](); n; n = w[step]()) {
+      if (svg.contains(n)) continue;
+      if (isPicture(n)) return true;
+      if (n.nodeName.toLowerCase() === 'svg' || n.nodeType === 3 && n.textContent.trim()) return false;
+    }
+    return false;
+  });
   const walk = (node, parent) => {
     for (const child of [...node.childNodes]) {
+      if (child.nodeName.toLowerCase() === 'svg') {
+        const labels = [...child.querySelectorAll('text, foreignObject')].map(t => t.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
+        if (labels.length && !pictureBeside(child)) ensurePara(parent).append(' ' + labels.join(' ') + ' ');
+        continue;
+      }
       if (child.nodeType === 3) {
         const text = child.textContent.replace(/[\r\n\t]+/g, ' ');
         if (!text.trim() && parent === out) continue;
