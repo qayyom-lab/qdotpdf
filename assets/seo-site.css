@@ -2,7 +2,7 @@
 .seo-copy{max-width:800px;margin:40px auto 24px;line-height:1.65}
 .seo-copy ol,.seo-copy ul{margin:0 0 8px;padding-left:22px;color:var(--ink);opacity:.82}
 .seo-copy li{margin:3px 0}
-.seo-copy a{color:#087c79;font-weight:600}
+.seo-copy a{color:var(--accent-ink,#087c79);font-weight:600}
 .seo-related{list-style:none;padding-left:0!important}
 .seo-note{margin-top:14px!important;font-size:.9rem}
 .home-seo{max-width:870px;margin:22px auto 8px}
@@ -69,10 +69,13 @@ body.home .qd-logo{height:40px}
 .site-footer .sf-ext img{width:20px;height:20px}
 .site-footer nav{display:grid;gap:12px 40px;align-content:start;font-size:14px}
 .site-footer nav h2{margin:0 0 2px}
-.site-footer nav[aria-label="Popular tools"]{grid-template-columns:max-content max-content;grid-template-rows:auto repeat(5,auto);grid-auto-flow:column}
-.site-footer nav[aria-label="Popular tools"] h2{grid-column:1/-1;grid-row:1}
-.site-footer nav[aria-label="Popular tools"] h2~a:nth-of-type(-n+5){grid-column:1}
-.site-footer nav[aria-label="Popular tools"] h2~a:nth-of-type(n+6){grid-column:2}
+/* Stage 1.60: three groups of tools beside the QdotPDF links, brighter links on the dark theme. */
+.site-footer{grid-template-columns:minmax(0,1.7fr) repeat(4,max-content);column-gap:clamp(28px,4.4vw,68px)}
+.site-footer nav a{width:max-content;max-width:100%}
+:root[data-theme=dark] .site-footer nav a{color:var(--accent-ink,#82e1d8)}
+.site-footer nav .sf-all{order:1}
+@media(max-width:1000px){.site-footer{grid-template-columns:repeat(4,max-content);justify-content:space-between}.site-footer .sf-brand{grid-column:1/-1}}
+@media(max-width:760px){.site-footer{grid-template-columns:1fr 1fr;row-gap:26px;column-gap:16px;justify-content:stretch}}
 .site-footer .sf-all{font-weight:800}
 .site-footer .sf-copy{grid-column:1/-1;margin:10px 0 0;font-size:12px;opacity:.7}
 @media(max-width:700px){.site-footer nav{gap:10px 32px}}
@@ -126,7 +129,7 @@ html{scroll-padding-top:84px}
 .qd-cv-col strong{display:block;padding:0 10px 8px;font-size:12.5px;font-weight:700;color:var(--ink-2,#51636f)}
 .qd-nav .qd-cv-panel a{display:flex;align-items:center;gap:11px;min-width:168px;box-sizing:border-box;padding:7px 10px;border:0;border-radius:9px}
 .qd-nav .qd-cv-panel a:hover,.qd-nav .qd-cv-panel a[aria-current=page]{background:var(--hover,#eaf3f4)}
-.qd-cv-ic{flex:none;width:30px;height:30px;background:url(convert-menu-icons.svg) calc(var(--i)*-30px) 0/300px 30px no-repeat}
+.qd-cv-ic{flex:none;width:30px;height:30px;background:url(convert-menu-icons.svg?v=2) calc(var(--i)*-30px) 0/330px 30px no-repeat}
 .qd-nav .qd-cv-panel .qd-cv-more{grid-column:1/-1;justify-content:space-between;margin-top:10px;border-top:1px solid var(--line,#dce7e5);border-radius:0 0 9px 9px;padding-top:12px;font-size:14px;font-weight:600;color:var(--accent-ink,#087c79)}
 :root[data-theme=dark] .qd-cv summary{color:#e6f1f3}
 :root[data-theme=dark] .qd-cv summary:hover,:root[data-theme=dark] .qd-cv[open] summary,:root[data-theme=dark] .qd-cv-here summary,:root[data-theme=dark] .qd-nav .qd-cv-panel .qd-cv-more{color:#4fd0cc}

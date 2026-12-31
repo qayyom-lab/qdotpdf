@@ -1,6 +1,7 @@
-import { objectFont, isBox, isLine, textLines, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-51b';
-import { hasSpans, segmentLines, pieceFont } from './rich-text.js?v=stage-1-51b';
-import { drawOriginal, isOriginal } from './text-lift.js?v=stage-1-50c';
+import { objectFont, isBox, isLine, markAlpha, LINE_HEIGHT } from './object-editor.js?v=stage-1-60-turn';
+import { fontsReady, lineRanges, wrappedLines, wrappedSegments, wraps } from './text-wrap.js?v=stage-1-60-turn';
+import { hasSpans, pieceFont } from './rich-text.js?v=stage-1-51b';
+import { drawOriginal, isOriginal } from './text-lift.js?v=stage-1-60-turn';
 import { embedBlur } from './edit-blur.js?v=stage-1-23b';
 import { embedPdfFont } from './font-catalog.js?v=stage-1-51b';
 import { drawPiece, layoutLine } from './text-layout.js?v=stage-1-51b';
@@ -44,12 +45,14 @@ export async function drawMark(document, target, mark, fonts, getBlurSource, let
       return;
     }
     // Stage 1.45: letters with their own bold, italic, underline, strikethrough or colour are written piece by piece.
+    if (wraps(mark)) await fontsReady(mark);
+    const ranges = lineRanges(mark);
     const rows = hasSpans(mark)
-      ? segmentLines(mark).map(line => line.map(piece => ({ t: piece.t, name: pieceFont(mark, piece), ink: PDFLib.rgb(...piece.c), u: piece.u, s: piece.s })))
-      : textLines(mark).map(line => line ? [{ t: line, name, ink: color, u: mark.underline, s: mark.strike }] : []);
+      ? wrappedSegments(mark).map(line => line.map(piece => ({ t: piece.t, name: pieceFont(mark, piece), ink: PDFLib.rgb(...piece.c), u: piece.u, s: piece.s })))
+      : wrappedLines(mark).map(line => line ? [{ t: line, name, ink: color, u: mark.underline, s: mark.strike }] : []);
     const lines = [];
-    for (const parts of rows) lines.push(await layoutLine(parts, get));
-    const box = Math.max(...lines.map(line => line.width)) * size;
+    for (const [i, parts] of rows.entries()) lines.push(await layoutLine(parts, get, undefined, wraps(mark) && ranges[i].rtl ? true : undefined));
+    const box = wraps(mark) ? mark.boxWidth : Math.max(...lines.map(line => line.width)) * size;
     for (const [index, line] of lines.entries()) {
       const row = -index * size * LINE_HEIGHT;
       let along = line.rtl ? box - line.width * size : 0;

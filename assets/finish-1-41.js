@@ -41,7 +41,7 @@
       ['grayscale-pdf.html', 'Grayscale PDF'], ['multiple-pages-per-sheet.html', 'Pages per sheet'], ['booklet-pdf.html', 'Booklet PDF']]],
     ['Edit & sign', [['edit-pdf.html', 'Edit PDF'], ['sign-pdf.html', 'Sign PDF'], ['fill-pdf-forms.html', 'Fill PDF forms'], ['flatten-pdf.html', 'Flatten PDF'],
       ['add-page-numbers-to-pdf.html', 'Add page numbers'], ['watermark-pdf.html', 'Watermark PDF']]],
-    ['Convert', [['pdf-to-word.html', 'PDF to Word'], ['pdf-to-excel.html', 'PDF to Excel'], ['pdf-to-jpg.html', 'PDF to JPG'], ['pdf-to-png.html', 'PDF to PNG'], ['pdf-to-webp.html', 'PDF to WebP'], ['pdf-to-text.html', 'PDF to text']]],
+    ['Convert', [['pdf-to-word.html', 'PDF to Word'], ['pdf-to-excel.html', 'PDF to Excel'], ['pdf-to-powerpoint.html', 'PDF to PowerPoint'], ['pdf-to-jpg.html', 'PDF to JPG'], ['pdf-to-png.html', 'PDF to PNG'], ['pdf-to-webp.html', 'PDF to WebP'], ['pdf-to-text.html', 'PDF to text']]],
     ['Security', [['protect-pdf.html', 'Protect PDF'], ['unlock-pdf.html', 'Unlock PDF'], ['redact-pdf.html', 'Redact PDF'], ['pdf-metadata.html', 'PDF metadata']]]
   ];
   // Word and Excel results go on with the PDF they were made from (`source`), because the PDF tools open PDFs only.

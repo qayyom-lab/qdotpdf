@@ -1,8 +1,8 @@
 // Stage 1.47c: Text to PDF. Paste or open a .txt/.md file, light formatting above the box, Convert to PDF.
 // "Open in Create PDF" opens the same text in Create PDF (full editor). Both use doc-engine.js.
-import { createDocEditor, fileToHtml, icon, h } from './doc-editor.js?v=stage-1-53';
-import { makePdf, cleanHtml, textToHtml } from './doc-engine.js?v=stage-1-52';
-import { showDone, safeName } from './doc-finish.js?v=stage-1-53';
+import { createDocEditor, fileToHtml, icon, h } from './doc-editor.js?v=stage-1-60f';
+import { makePdf, cleanHtml, textToHtml } from './doc-engine.js?v=stage-1-60f';
+import { showDone, safeName } from './doc-finish.js?v=stage-1-60f';
 import { beginStageProgress, stageYield } from './stage-progress.js?v=141';
 
 const root = document.getElementById('finish');
@@ -79,6 +79,11 @@ function insert(html) {
 }
 
 function toCreate() {
+  // Stage 1.60: Create PDF keeps one draft only, so ask here, where nothing is lost by saying no.
+  let draft = null;
+  try { draft = JSON.parse(localStorage.getItem('qdotpdf-create-doc') || 'null'); } catch {}
+  if (draft?.html && draft.touched !== false && (/<(img|table|hr)\b/i.test(draft.html) || draft.html.replace(/<[^>]*>|&nbsp;|\s/g, ''))
+    && !confirm('Create PDF has your saved draft “' + (draft.name || 'Untitled document') + '”. Only one draft is kept, so opening this text there will replace it. Go on?')) return;
   try { localStorage.setItem(HANDOFF, JSON.stringify({ html: editor.isEmpty() ? '' : editor.getHtml(), settings: editor.settings, name: fileName || '' })); } catch {}
   location.href = 'create-pdf.html?from=text';
 }

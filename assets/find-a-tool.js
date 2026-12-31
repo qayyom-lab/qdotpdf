@@ -15,7 +15,7 @@
   const mobile = window.matchMedia('(max-width: 600px)');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const viewport = window.visualViewport;
-  // Word and Excel work in both directions; PowerPoint does not exist yet.
+  // Word and Excel work in both directions; PowerPoint only from PDF.
   const officeWay = /\b(?:word|excel|docx?|xlsx?|csv|spreadsheet|powerpoint|pptx?)\b.* to pdf\b/;
   const officeWords = /\b(?:word|excel|docx?|xlsx?|powerpoint|pptx?)\b/;
   const aliases = {
@@ -54,6 +54,7 @@
     'pdf-to-word': 'convert PDF to Word document doc docx editable scan to Word Microsoft Office OCR',
     'word-to-pdf': 'convert Word to PDF docx doc docm document letter contract CV to PDF Google Docs Microsoft Office print save',
     'pdf-to-excel': 'convert PDF to Excel spreadsheet xls xlsx csv table tables bank statement extract table Google Sheets Microsoft Office',
+    'pdf-to-powerpoint': 'convert PDF to PowerPoint presentation ppt pptx slides slide deck Keynote Google Slides Microsoft Office editable',
     'excel-to-pdf': 'convert Excel to PDF xlsx xls xlsm csv spreadsheet workbook sheet to PDF Google Sheets Microsoft Office print save',
     'pdf-to-text': 'convert PDF to text',
     'text-to-pdf': 'convert text to PDF txt markdown md notepad plain text paste text',
@@ -158,7 +159,7 @@
         item.words.some(word => word === term || (term.length >= 2 && word.startsWith(term))) ||
         insideTitle(term)
       );
-      if (/^pdf-to-(?:word|excel)$/.test(item.slug) && officeWay.test(value)) return null;
+      if (/^pdf-to-(?:word|excel|powerpoint)$/.test(item.slug) && officeWay.test(value)) return null;
       if (/^(?:word|excel)-to-pdf$/.test(item.slug) && /\bpdf to\b/.test(value)) return null;
       if (!termsMatch && item.slug !== preferred) return null;
       const exactIntent = intent.length && intent.every(term => item.aliasWords.includes(term));

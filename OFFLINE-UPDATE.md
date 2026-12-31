@@ -1,3 +1,50 @@
+# QdotPDF Stage 1.61 (31 Dec 2026, test copy, not live): PDF to PowerPoint
+
+- New tool PDF to PowerPoint with two choices: "Exact look" (every line, picture and shape in its place) and "Easy to edit" (paragraphs, lists and tables). It works on scans too. Charts come back as shapes without their numbers.
+- PDF to PowerPoint is in the Convert menu, on the homepage under All tools, in the search and in the sitemap. The site now counts 40 tools.
+- PDF to Word and PDF to Excel: fonts and table colours are right in files made with "Microsoft Print to PDF". Before, they turned into Times New Roman and grey.
+- PDF to Word, Easy to edit: short texts beside each other no longer break one word too early.
+- Contains the Create PDF fixes of the 1.60a test copy, listed below.
+
+New files: pdf-to-powerpoint.html, assets/slide-reader.js, assets/slide-files.js. No new outside library.
+
+# QdotPDF Stage 1.60a (31 Dec 2026, test copy, not live): side ruler on every page in Create PDF
+
+- Create PDF: every page has its own side ruler. Before, it stopped at the end of page 1. Each ruler measures from the top edge of its own page, so the numbers match the PDF. The editor closes up the empty space between two pages, so on page 2 and later the ruler often starts close to the top margin (about 15 to 20 mm) instead of at 0.
+- Create PDF: the top and bottom margins can be dragged on the ruler of any page where they show.
+- Create PDF: after empty lines, the "Page 2" line now stands where the ruler of page 2 starts. Before, it stood halfway through the empty lines, with a stretch without ruler below it. At a manual page break the line is always at the break, also when nothing is written after it yet. Empty lines that the PDF leaves out are shaded, with a note.
+- Create PDF: "Page 2 of 3" at the bottom names the page in the middle of the screen and changes while you scroll. Before, it followed the text cursor and only changed after an edit.
+- Pasting (Create PDF and Text to PDF): when a web page's diagram is pasted together with its picture, its labels are no longer added as a line of joined words. Without the picture, the labels are kept, with spaces between them.
+
+Changed files: assets/doc-editor.js, assets/doc-editor.css, assets/doc-engine.js, assets/create-pdf.js, and the version numbers in assets/doc-finish.js, assets/text-to-pdf.js, create-pdf.html and text-to-pdf.html.
+
+# QdotPDF Stage 1.60 (30 Dec 2026): new footer, new Guides pages, longer text on 7 tool pages and a better Edit PDF
+
+To test: double-click Start-QdotPDF.cmd in this folder and scroll to the bottom of any page.
+
+- Footer: 21 tools in three groups (Organize & optimize, Convert, Edit & protect) beside the QdotPDF links, on every page with a footer. Before, it had 8 tools and none for Word or Excel. "All 39 tools" opens the full list.
+- Footer: links are brighter and easier to read on the dark theme.
+- Tool pages: links in the text are brighter on the dark theme too.
+- Guides list: a banner with jump buttons, a drawn picture for every guide, one colour for each group, and a small tag with the video length.
+- Inside every guide: picture banner, contents with icons, numbered step circles, coloured Tips and Safety boxes, and "Read next" with three other guides. Apart from the corrections below, the wording is the same.
+- Five guides now have a video: PDF to Word, PDF to Excel, Excel to PDF, booklet, and black and white.
+- Corrected wording: the iLovePDF and Sejda comparisons now say that QdotPDF turns Word into PDF, and the PDF to Word guide sends people to our own Word to PDF tool.
+- Split PDF: the line under the title also names odd and even pages.
+- "Free PDF tools with no daily limit" guide: the answer about a paid plan now says that all online tools are free.
+- Comparison guides: the "Send it to a colleague" box is at the end again. Before, it stood in the middle of the page.
+- Create PDF: when a saved draft is still there, starting a new document first asks "Replace your saved draft?". Before, the old draft was replaced without a warning. "Open in Create PDF" on Text to PDF asks too. A template that nobody changed is no longer kept as a draft, so it brings up neither this question nor "Continue where you left off", and Exit closes it at once.
+- Longer text on 7 tool pages: Create PDF, Organize PDF, Images to PDF, PDF to JPG, Protect PDF, Unlock PDF and Rotate PDF. Each has clearer steps, tips and more questions, with links to the tools it mentions.
+- Corrected: Rotate PDF said that all pages are selected at the start. They are not, and the steps now say what to press. Organize PDF now says that bookmarks and form fields may not carry over.
+- Edit PDF, text: long text wraps inside its box and stops a quarter inch before the page edge. A paragraph keeps its own width when it is edited or replaced. Pasted text loses line breaks that only came from the old layout. The box on screen, the text while typing and the saved PDF have the same lines. A message says so when text runs past the bottom of the page.
+- Edit PDF, handles: the tall handles left and right change the width of a text box; the corners change the letter size and show a round "Aa" and the size. All handles and outlines are teal.
+- Edit PDF, turning: every object turns around its own middle, with the turn dot below it. This also goes for an angle typed in the side panel. Before, it turned around a corner. While turning, the angle shows beside the dot; it holds gently at 0, 45, 90 degrees and so on, with a line through the object. Shift turns in steps of 15 degrees, Alt turns freely.
+- Edit PDF: when a heading with an underline a little longer than its words is moved, the whole underline moves along. Before, it could be lost, with a small piece left behind.
+- Edit PDF: Lock replaces Pin, a chain stands for "width and height change together", and the small toolbar has bigger icons with less empty space.
+- Edit PDF, Repeat on pages: works directly on pictures and text that are already in the PDF, also turned pictures and pictures inside stamps or headers. Pages that already show the same item are left alone, and repeating again replaces the earlier copies. Repeated text keeps the PDF's own font. In a PDF with one page the button is grey and says why.
+- Edit PDF: text in Office's newer fonts (Aptos and others) is matched with a similar font when it is edited. Before, it could turn into Times.
+
+New files: assets/text-wrap.js, assets/guides.css and the pictures assets/guides/cover-*.svg. No new outside library.
+
 # QdotPDF Stage 1.59 (30 Dec 2026): 20 new how-to videos, new Flatten PDF page, better Word to PDF, PDF to Excel and PDF to Word
 
 To test: double-click Start-QdotPDF.cmd in this folder.

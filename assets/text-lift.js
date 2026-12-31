@@ -10,7 +10,9 @@ const lookOf = mark => JSON.stringify([mark.text, mark.fontFamily || '', mark.fo
   (mark.color || []).map(value => Math.round(value * 255)), mark.spans?.length ? mark.spans : null, mark.opacity ?? 1]);
 
 /** True while a moved line still looks as it did in the PDF (it may be moved, turned or scaled). */
-export const isOriginal = mark => Boolean(mark.moved?.shot) && (mark.textScaleX || 1) === 1 && lookOf(mark) === mark.moved.look;
+export const isOriginal = mark => Boolean(mark.moved?.shot) && (mark.textScaleX || 1) === 1 && sameBox(mark) && lookOf(mark) === mark.moved.look;
+// The box of a paragraph may grow with its letters, but a box made wider or narrower wraps the words again.
+const sameBox = mark => Math.abs((mark.boxWidth || 0) / mark.size - (mark.moved.box || 0)) < 0.002;
 
 /** A point given along and above the text's own direction, in PDF points. */
 function pointAlong(origin, rotation, u, v) {
@@ -95,6 +97,41 @@ function drawing(pieces, moved, place) {
 function placing(moved, x, y, turn, scale) {
   const r = turn * Math.PI / 180, c = Math.cos(r) * scale, s = Math.sin(r) * scale;
   return [c, s, -s, c, x - moved.x * c + moved.y * s, y - moved.x * s - moved.y * c];
+}
+
+/**
+ * Letters repeated on another page need the fonts and colours of the page they come from. They get names of their own
+ * in the other page's resource list, so nothing already there changes. Returns the letters with those names.
+ */
+export function lendLetters(PDFLib, doc, home, target, pieces) {
+  const from = inheritedResources(PDFLib, home.node);
+  if (!from) throw Error('No fonts to lend.');
+  const { PDFName, PDFDict } = PDFLib, name = text => PDFName.of(text);
+  const own = (inheritedResources(PDFLib, target.node) || doc.context.obj({})).clone(doc.context);
+  const lists = {};
+  const lend = (kind, key) => {
+    const value = from.lookup(name(kind))?.get?.(name(key));
+    if (!value) return key; // a built-in name, such as DeviceRGB
+    if (!lists[kind]) {
+      const now = own.lookup(name(kind));
+      lists[kind] = now instanceof PDFDict ? now.clone(doc.context) : doc.context.obj({});
+      own.set(name(kind), lists[kind]);
+    }
+    const list = lists[kind], base = 'Qd' + key;
+    for (let i = 0; ; i++) {
+      const next = base + (i || '');
+      const there = list.get(name(next));
+      if (there && there !== value) continue;
+      list.set(name(next), value);
+      return next;
+    }
+  };
+  const swap = (raw, pattern, kind) => raw.replace(pattern, (all, key) => all.replace('/' + key, '/' + lend(kind, key)));
+  const out = pieces.map(p => ({ ...p, font: lend('Font', p.font), looks: p.looks.map(raw => swap(raw, /\/(\S+)\s+gs/, 'ExtGState')),
+    fillSpace: swap(p.fillSpace, /\/(\S+)\s+cs/, 'ColorSpace'), strokeSpace: swap(p.strokeSpace, /\/(\S+)\s+CS/, 'ColorSpace'),
+    fill: swap(p.fill, /\/(\S+)\s+scn/, 'Pattern'), stroke: swap(p.stroke, /\/(\S+)\s+SCN/, 'Pattern') }));
+  target.node.set(name('Resources'), own);
+  return out;
 }
 
 export async function drawOriginal(PDFLib, document, target, mark, letters) {
@@ -194,7 +231,7 @@ function sameInk(page, letters, bg) {
 export async function liftText({ PDFLib, openPdf, page, sheet, mark, runs, rules, bg, pageRotation }) {
   const box = measure(runs), size = box.tall;
   const moved = { x: box.x, y: box.y, rotation: box.rotation, size: mark.size, width: box.width, height: box.height,
-    regions: regionsOf(runs), rules, look: lookOf(mark) };
+    regions: regionsOf(runs), rules, look: lookOf(mark), ...(mark.boxWidth ? { box: mark.boxWidth / mark.size } : {}) };
   const frame = { left: -SIDE * size, up: UP * size, width: box.width + 2 * SIDE * size, height: (UP + DOWN) * size - box.last };
   const scale = Math.min(6, Math.max(2, 60 / size), 4000 / frame.width, 4000 / frame.height);
   // The same place on the page as it is now, with everything outside the lines themselves left clear.

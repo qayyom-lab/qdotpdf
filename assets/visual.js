@@ -1,33 +1,34 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { beginStageProgress, stageYield, checkStageCancel } from './stage-progress.js?v=141';
-import { createObjectEditor, objectFont } from './object-editor.js?v=stage-1-51b';
+import { createObjectEditor, EDGE_GAP, NO_REPEAT, objectFont, textLines, TOO_LOW } from './object-editor.js?v=stage-1-60-turn';
 import { FONT_FAMILIES, embedPdfFont, fontLabel, fontNameFor } from './font-catalog.js?v=stage-1-51b';
 import { hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
 import { sendToSplit } from './split-handoff.js?v=stage-1-52';
-import { moreTools, sendToTool } from './continue-handoff.js?v=stage-1-53';
-import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-49';
+import { moreTools, sendToTool } from './continue-handoff.js?v=stage-1-61c';
+import { createWorkLayout, sideResizer } from './work-layout.js?v=stage-1-60-turn';
 import { createRulers } from './edit-rulers.js?v=stage-1-47b';
 import { resultThumbnailZoom } from './thumbnail-zoom.js';
 import { correctedPage } from './true-letters.js?v=stage-1-51b';
-import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-51b';
-import { readLineFromPage } from './line-reader.js?v=stage-1-51b';
-import { drawMark } from './mark-draw.js?v=stage-1-51b';
+import { readRuns, coverFor, runBox, sampleColors } from './text-runs.js?v=stage-1-60-turn';
+import { readLineFromPage } from './line-reader.js?v=stage-1-60-turn';
+import { drawMark } from './mark-draw.js?v=stage-1-60-turn';
 import { blurWarning, DEFAULT_BLUR } from './edit-blur.js?v=stage-1-23b';
-import { createMediaPanel } from './media-panel.js?v=stage-1-58';
+import { createMediaPanel } from './media-panel.js?v=stage-1-60-turn';
 import { clipboardImage, editorClipboard } from './edit-clipboard.js?v=stage-1-48';
-import { alongText, clearBackground, inOrder, isOriginal, lettersOf, liftText, measure, paragraphOf, regionsOf } from './text-lift.js?v=stage-1-50c';
+import { alongText, clearBackground, inOrder, isOriginal, lendLetters, lettersOf, liftText, measure, paragraphOf, regionsOf } from './text-lift.js?v=stage-1-60-turn';
 import { removeTextInRegions, textRemains, removeImagesInRegions } from './text-removal.js?v=stage-1-50c';
-import { readImages, imagePng } from './page-images.js?v=stage-1-47b';
+import { readImages, imagePng } from './page-images.js?v=stage-1-60-turn';
 import { dropUnreferenced } from './pdf-clean.js';
 import './color-picker.js';
 import { createFormatToggles, styleOf } from './format-toggles.js';
-import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-51b';
-import { createRichEntry } from './rich-entry.js?v=stage-1-51b';
+import { createInlineTextFormat } from './inline-text-format.js?v=stage-1-60-turn';
+import { createRichEntry } from './rich-entry.js?v=stage-1-60-turn';
+import { cleanPaste, fontsReady, joinRuns, shownWidth, wraps } from './text-wrap.js?v=stage-1-60-turn';
 import { hasSpans, segmentLines, pieceFont, rebase } from './rich-text.js?v=stage-1-51b';
-import { icon } from './icons.js?v=stage-1-48';
+import { icon, iconPath } from './icons.js?v=stage-1-60-turn';
 import { attachPen } from './pen-stroke.js?v=stage-1-37';
 import { readLines, boxAt, allCells } from './page-boxes.js?v=stage-1-46e';
-import { createFillPanel } from './fill-panel.js?v=stage-1-51b';
+import { createFillPanel } from './fill-panel.js?v=stage-1-60-turn';
 import * as formModel from './fill-forms-model.js?v=stage-1-51b';
 import { addLinkAnnot, remapLinks, linkUrl } from './link-annots.js?v=stage-1-46';
 import { saveSession, loadSession, clearSession, sessionMeta } from './session.js';
@@ -448,11 +449,26 @@ async function output(list, options = {}) {
   }
   // Stage 1.50: text moved without a change is written again with its own letters, read before the originals go.
   const letters = new Map();
-  const letterFonts = new Map();
+  const letterFonts = new Map(), homes = new Map();
+  let lentPages = false;
   for (const [index, page] of list.entries()) {
     for (const mark of page.marks) {
       if (!isOriginal(mark)) continue;
-      try { letters.set(mark, await lettersOf(PDFLib, document, targets[index], mark.moved, letterFonts)); } catch { /* its picture is used */ }
+      try {
+        const { home } = mark.moved;
+        const away = home && !(page.source?.number === home.number && page.index === home.index);
+        if (!away) { letters.set(mark, await lettersOf(PDFLib, document, targets[index], mark.moved, letterFonts)); continue; }
+        // Text repeated from another page: its letters and fonts are read from that page.
+        const key = home.number + ':' + home.index;
+        if (!homes.has(key)) {
+          const at = list.findIndex(item => item.source?.number === home.number && item.index === home.index);
+          const from = pages.find(item => item.source?.number === home.number)?.source;
+          if (at === -1 && from) lentPages = true;
+          homes.set(key, at !== -1 ? targets[at] : from ? (await document.copyPages(from.doc, [home.index]))[0] : null);
+        }
+        const sheet = homes.get(key);
+        if (sheet) letters.set(mark, lendLetters(PDFLib, document, sheet, targets[index], await lettersOf(PDFLib, document, sheet, mark.moved, letterFonts)));
+      } catch { /* its picture is used */ }
     }
   }
   // Remove the original text that "Replace" covered, then check with a text reader that it is really gone.
@@ -574,7 +590,7 @@ async function output(list, options = {}) {
     }
   }
   // Replaced or flattened content must not stay in the file as an unused object.
-  if (options.removal || relinked) dropUnreferenced(PDFLib, document);
+  if (options.removal || relinked || lentPages) dropUnreferenced(PDFLib, document);
   checkStageCancel(job);
   job?.set('Writing the PDF file…');
   // Untouched form fields keep their own look (pdf-lib would otherwise redraw every field).
@@ -1647,6 +1663,7 @@ async function editRun(page, run) {
         rotation: current.rotation, color: bg, from: run.key,
         removeText: { x: run.x, y: run.y, width: run.width, size: run.size, rotation: run.rotation }
       }];
+      let wrapped = false;
       if (value.trim()) {
         const mark = {
           type: 'text', x: run.x, y: run.y, size, rotation: current.rotation,
@@ -1662,13 +1679,17 @@ async function editRun(page, run) {
           if (spans) mark.spans = spans;
         }
         mark.textWidth = await validateText(value, mark.size, objectFont(mark), mark);
-        if (isRtlLine(value)) shiftAlong(mark, run.width - mark.textWidth); // Stage 1.51: Arabic keeps its right edge
+        const { boxWidth } = objectEditor.fit(mark);
+        if (boxWidth) mark.boxWidth = boxWidth;
+        if (isRtlLine(value)) shiftAlong(mark, run.width - shownWidth(mark)); // Stage 1.51: Arabic keeps its right edge
         marks.push(mark);
+        wrapped = Boolean(boxWidth);
       }
       change(pages.map(item => item === current ? { ...current, marks } : item));
       selectedObject = marks.length - 1;
       chooseEditTool('select');
-      $('editor-hint').textContent = value.trim() ? 'Text replaced. Double-click it to edit again.' : 'Text removed.';
+      $('editor-hint').textContent = wrapped ? 'Text replaced. It now takes more than one line, so check that it does not cover the line below.'
+        : value.trim() ? 'Text replaced. Double-click it to edit again.' : 'Text removed.';
       await render();
     }
   });
@@ -1710,7 +1731,9 @@ function editAddedText(index) {
   const mark = page?.marks[index];
   if (!mark || mark.locked) return;
   const { x, y, scale, width, height } = objectEditor.geometry(mark);
-  openInline({
+  // While typing, a box that wraps keeps its width; letters made larger or smaller wrap again inside it.
+  const box = wraps(mark) ? () => mark.boxWidth * (mark.textScaleX || 1) : undefined;
+  openInline({ box,
     left: x, top: mark.type === 'text' ? y - mark.size * scale * 0.95 : y - height, width, value: mark.text, title: 'Apply',
     format: mark,
     locate: () => {
@@ -1723,18 +1746,22 @@ function editAddedText(index) {
       const text = mark.type === 'stamp' ? value.replace(/\s*\n\s*/g, ' ').trim() : value;
       const formatted = { ...mark, ...style, text };
       if (mark.type !== 'text') delete formatted.spans;
-      const textWidth = await validateText(text, formatted.size, objectFont(formatted), formatted);
+      formatted.textWidth = await validateText(text, formatted.size, objectFont(formatted), formatted);
+      const { boxWidth } = objectEditor.fit(formatted);
+      if (boxWidth) formatted.boxWidth = boxWidth;
       const current = activePage();
       if (!current || current.marks[index] !== mark) return;
-      if (mark.type === 'text' && isRtlLine(text)) shiftAlong(formatted, objectEditor.geometry(mark).width / scale - textWidth * (mark.textScaleX || 1));
+      if (mark.type === 'text' && isRtlLine(text)) shiftAlong(formatted, objectEditor.geometry(mark).width / scale - shownWidth(formatted) * (mark.textScaleX || 1));
       change(pages.map(item => item === current
-        ? { ...current, marks: current.marks.map((entry, i) => i === index ? { ...formatted, textWidth } : entry) } : item));
+        ? { ...current, marks: current.marks.map((entry, i) => i === index ? formatted : entry) } : item));
       if (style && style.color.some((channel, i) => channel !== mark.color[i])) {
         document.dispatchEvent(new CustomEvent('qdot-style', { detail: { type: mark.type, color: style.color } }));
       }
       if (style && mark.type === 'text' && TEXT_KEYS.some(key => (style[key] ?? false) !== (mark[key] ?? false))) rememberDocText(style);
       selectedObject = index;
       await render();
+      if (refined) $('editor-hint').textContent = 'Text changed. Double-click it to edit again.';
+      warnLow();
       focusAfterTask = $('object-layer').children[index];
     }
   });
@@ -2378,7 +2405,7 @@ const objectEditor = createObjectEditor({
         $('editor-hint').textContent = selectHint();
       }
     // Stage 1.37: with Sign, Stamp, Image or Add Text on, objects already on the page can still be moved and resized.
-    }, repeat: pages.length > 1 ? index => openRepeat(index) : undefined,
+    }, repeat: pages.length > 1 || refined ? index => openRepeat(index) : undefined, repeatOff: pages.length < 2,
     linkFor: refined ? index => linkFor(index) : undefined,
     snapTargets: () => snapTargetsFor(activePage()),
     pageLabel: id => { const at = pages.findIndex(item => item.id === id); return at < 0 ? '' : 'page ' + (at + 1); },
@@ -2732,21 +2759,31 @@ const textEntry = refined ? createRichEntry(inlineText.querySelector('textarea')
 const textError = inlineText.querySelector('small');
 const inlineFormatting = createInlineTextFormat({ form: inlineText, entry: textEntry, scroller: documentScroll,
   dock: refined ? $('editor').querySelector('.edit-options') : undefined });
-let inlineHandler, inlineReturnFocus, inlineOriginal, inlineTitle, inlineStyleStart, inlineRun, inlineMinWidth = 0, suppressClick = false, sketch;
+let inlineHandler, inlineReturnFocus, inlineOriginal, inlineTitle, inlineStyleStart, inlineRun, inlineBox, inlineMinWidth = 0, suppressClick = false, sketch;
 function autosize() {
   if (refined) {
     // Grow the box with the text, like typing straight onto the page.
-    textEntry.wrap = 'off';
+    // Text wraps at the box the object has, or a quarter inch before the page edge.
+    const scale = viewport ? viewport.scale * paper.clientWidth / viewport.width : 1;
+    const edge = paper.clientWidth - (parseFloat(inlineText.style.left) || 0) - EDGE_GAP * scale + 3;
+    const room = inlineBox ? inlineBox() * scale + 6 : Math.max(48, edge);
+    textEntry.style.whiteSpace = 'pre';
     textEntry.style.width = '0px';
-    const room = Math.max(80, paper.clientWidth - (parseFloat(inlineText.style.left) || 0) - 4);
-    const needed = Math.max(48, inlineMinWidth, textEntry.scrollWidth + 8);
+    const natural = textEntry.scrollWidth;
+    const needed = inlineBox ? room : Math.max(48, inlineMinWidth, natural + 8);
+    if (inlineBox || natural > room + 1) textEntry.style.whiteSpace = 'pre-wrap';
     // Stage 1.51: a line that starts with Arabic keeps its right edge, so the box grows to the left.
     const back = inlineMinWidth && isRtlLine(textEntry.value) ? Math.min(needed - Math.max(48, inlineMinWidth), parseFloat(inlineText.style.left) || 0) : 0;
     textEntry.style.width = Math.min(room + back, needed) + 'px';
     textEntry.style.marginLeft = back > 0 ? -back + 'px' : '';
   }
   textEntry.style.height = 'auto';
-  textEntry.style.height = Math.min(refined ? 640 : 220, textEntry.scrollHeight + 2) + 'px';
+  textEntry.style.height = Math.min(refined ? 20000 : 220, textEntry.scrollHeight + 2) + 'px';
+  if (refined && !textError.classList.contains('line-read-note')) {
+    const low = (parseFloat(inlineText.style.top) || 0) + textEntry.offsetHeight > paper.clientHeight + 4;
+    if (low) textError.textContent = TOO_LOW;
+    else if (textError.textContent === TOO_LOW) textError.textContent = '';
+  }
 }
 textEntry.oninput = autosize;
 if (refined) {
@@ -2757,7 +2794,8 @@ if (refined) {
   const tip = inlineText.querySelector('.inline-actions span');
   if (tip) tip.textContent = 'Select words to style just them · Enter for a new line · Click outside or Ctrl+Enter to apply · Esc to cancel';
 }
-function openInline({ left, top, width = 0, height = 0, value = '', title = 'Apply', handler, format, locate }) {
+function openInline({ left, top, width = 0, height = 0, value = '', title = 'Apply', handler, format, locate, box }) {
+  inlineBox = refined ? box : undefined;
   fillActiveKey = pendingFillKey;
   pendingFillKey = '';
   inlineHandler = handler;
@@ -2960,7 +2998,7 @@ if (refined) {
   runActions.setAttribute('aria-label', 'Line actions');
   runActions.hidden = true;
   for (const [name, label, glyph] of [['duplicate', 'Duplicate line', 'duplicate'], ['forward', 'Bring forward', 'forward'],
-    ['backward', 'Send backward', 'backward'], ['lock', 'Pin in place', 'pin'], ['delete', 'Delete line', 'delete']]) {
+    ['backward', 'Send backward', 'backward'], ['lock', 'Lock', 'unlock'], ['delete', 'Delete line', 'delete']]) {
     const item = document.createElement('button');
     item.type = 'button';
     item.innerHTML = icon(glyph, 16);
@@ -3003,7 +3041,7 @@ function duplicateRun() {
     const spans = value.trim() && style ? rebase(style.spans, style, copy.text, copy) : undefined;
     if (spans) copy.spans = spans;
     copy.textWidth = await validateText(copy.text, copy.size, objectFont(copy), copy);
-    const marks = [...current.marks, copy];
+    const marks = [...current.marks, objectEditor.fit(copy)];
     change(pages.map(item => item === current ? { ...current, marks } : item));
     selectedObject = marks.length - 1;
     if (editTool !== 'select') chooseEditTool('select');
@@ -3181,6 +3219,11 @@ async function addMark(page, mark) {
   focusAfterTask = $('object-layer').children[selectedObject];
   if (mark.type === 'link' && !mark.link) { const at = selectedObject; setTimeout(() => openLinkDialog(at, true), 0); }
 }
+/** Says so when the text just placed or changed runs past the bottom of the page. */
+function warnLow() {
+  const mark = activePage()?.marks[selectedObject];
+  if (refined && mark && objectEditor.tooLow(mark)) $('editor-hint').textContent = TOO_LOW;
+}
 function newTextStyle() {
   return { fontFamily: $('font-family').value, fontStyle: $('font-style').value,
     underline: $('font-underline').checked, strike: $('font-strike').checked };
@@ -3201,7 +3244,8 @@ async function placeMark([x, y], text, style) {
   if (style && style.color.some((channel, i) => channel !== originalColor[i])) {
     document.dispatchEvent(new CustomEvent('qdot-style', { detail: { type, color: style.color } }));
   }
-  await addMark(page, mark);
+  await addMark(page, objectEditor.fit(mark));
+  warnLow();
 }
 // Stage 1.46: a tick, cross or dot is centred on the click, in a font that has these shapes, at the current text size and colour.
 async function placeSymbol([x, y], symbol, fixedSize) {
@@ -3811,7 +3855,7 @@ function picturesFor(page) {
   if (!pictureCache.has(key)) {
     const entry = { list: null };
     pictureCache.set(key, entry);
-    (async () => {
+    entry.ready = (async () => {
       const sheet = await page.source.pdf.getPage(page.index + 1);
       entry.sheet = sheet;
       entry.list = await readImages(sheet);
@@ -3856,6 +3900,7 @@ const PICK_ACTIONS = [
   ['replace', 'Replace', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 16 4-4 3 3 2-2 3 3"/><circle cx="9" cy="9" r="1.5"/>'],
   ['save', 'Save image', '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'],
   ['copy', 'Copy', '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'],
+  ['repeat', 'Repeat on pages', iconPath('repeat')],
   ['delete', 'Delete', '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>']
 ];
 for (const [name, label, path] of PICK_ACTIONS) {
@@ -3878,7 +3923,7 @@ for (const [name, label, path] of [
   ['move', 'Move', PICK_ACTIONS[0][2]],
   ['edit', 'Edit words', '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>'],
   ['paragraph', 'Whole paragraph', '<path d="M4 6h16M4 10h16M4 14h16M4 18h10"/>'],
-  PICK_ACTIONS[3], PICK_ACTIONS[4]
+  PICK_ACTIONS[3], PICK_ACTIONS[4], PICK_ACTIONS[5]
 ]) {
   const action = document.createElement('button');
   action.type = 'button';
@@ -3918,6 +3963,11 @@ function pictureAt(page, [px, py]) {
   const found = picturesFor(page);
   if (!found) return null;
   const hits = found.list.filter(item => px >= item.left && px <= item.right && py >= item.bottom && py <= item.top);
+  // Words on top of a stamp or header picture stay easy to pick.
+  if (hits.some(item => item.inForm)) {
+    const [vx, vy] = viewport.convertToViewportPoint(px, py), k = paper.clientWidth / viewport.width;
+    if (textAt(page, { x: vx * k, y: vy * k })) return null;
+  }
   hits.sort((a, b) => (a.right - a.left) * (a.top - a.bottom) - (b.right - b.left) * (b.top - b.bottom));
   return hits[0] ? { item: hits[0], sheet: found.sheet } : null;
 }
@@ -3949,10 +3999,16 @@ function showPick() {
     : picked.whole ? 'Paragraph from the PDF' : count > 1 ? count + ' lines picked' : 'Text from the PDF';
   pickBar.hidden = Boolean(words);
   textBar.hidden = !words;
+  if (!words) for (const action of pickBar.children) action.hidden = Boolean(picked.item.inForm) && ['move', 'replace', 'delete'].includes(action.dataset.pick);
+  const repeat = bar.querySelector('[data-pick="repeat"]'), single = pages.length < 2;
+  repeat.setAttribute('aria-disabled', String(single));
+  repeat.dataset.tip = single ? NO_REPEAT : 'Repeat on pages';
+  repeat.setAttribute('aria-label', repeat.dataset.tip);
+  repeat.removeAttribute('title');
   if (words) for (const action of textBar.children) {
     const name = action.dataset.pick;
     // With other objects in the pick, everything is moved by dragging; only Delete makes sense for all of them.
-    action.hidden = name === 'paragraph' ? count > 1 || picked.paragraph.length < 2 : name !== 'delete' && (marks.length > 0 || (name === 'edit' && blocksOf(words).length > 1));
+    action.hidden = name === 'paragraph' ? count > 1 || picked.paragraph.length < 2 : name !== 'delete' && (marks.length > 0 || (['edit', 'repeat'].includes(name) && blocksOf(words).length > 1));
   }
   const width = bar.offsetWidth || 200;
   const left = Math.min(Math.max(0, box.right + 10), paper.clientWidth - width);
@@ -4005,7 +4061,8 @@ function pickPictureAt(event) {
   picked = { pageId: page.id, item: picture.item, sheet: picture.sheet };
   hoverBox.hidden = true;
   showPick();
-  $('editor-hint').textContent = 'Picture picked. Move it, replace it, save it, copy it or delete it with the small bar. Double-click to move it straight away.';
+  $('editor-hint').textContent = picture.item.inForm ? 'This picture is part of a stamp or header, so it stays where it is. You can save, copy or repeat it with the small bar.'
+    : 'Picture picked. Move it, replace it, save it, copy it, repeat it or delete it with the small bar. Double-click to move it straight away.';
 }
 // A double-click on a picture picks it up to move and resize at once (before the text double-click runs).
 paper.addEventListener('dblclick', event => {
@@ -4015,13 +4072,14 @@ paper.addEventListener('dblclick', event => {
   if (!picture) return;
   event.preventDefault();
   event.stopImmediatePropagation();
+  if (picture.item.inForm) { pickPictureAt(event); return; }
   picked = { pageId: page.id, item: picture.item, sheet: picture.sheet };
   void pictureAction('move');
 }, true);
 document.addEventListener('keydown', event => {
   if (!picked || event.defaultPrevented || event.target.closest('input, textarea, select, [contenteditable], dialog')) return;
   if (event.key === 'Escape') { clearPick(); return; }
-  if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); void (picked.runs ? textAction('delete') : pictureAction('delete')); }
+  if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); if (picked.item?.inForm) return; void (picked.runs ? textAction('delete') : pictureAction('delete')); }
 });
 
 // ---- Stage 1.50: move text that is already in the PDF, without editing it ---------------------------------
@@ -4117,6 +4175,7 @@ async function textAction(name) {
     $('editor-hint').textContent = 'The whole paragraph is picked. Drag it to move it, or use the small bar.';
     return;
   }
+  if (name === 'repeat') { repeatPickedText(page, runs); return; }
   if (name === 'edit' && runs.length === 1) { clearPick(); editRun(page, runs[0]); return; }
   const group = picked.marks || [];
   if (name === 'delete' && !runs.length) {
@@ -4146,8 +4205,19 @@ function showEachBox(boxes) {
 function markForRuns(page, runs) {
   const place = measure(runs), first = runs[0];
   return { type: 'text', x: place.x, y: place.y, size: Math.round(first.size * 10) / 10, rotation: page.rotation,
-    color: sampleColors(paper, viewport, first).ink, text: runs.map((run, i) => (i === 0 ? '' : sameRow(runs[i - 1], run) ? '  ' : '\n') + (run.text || ' ')).join(''),
-    fontFamily: first.family, fontStyle: first.style };
+    color: sampleColors(paper, viewport, first).ink, ...wordsOf(runs, place), fontFamily: first.family, fontStyle: first.style };
+}
+/** The words of the lines. The lines of a paragraph are joined and get the paragraph's own width as their box. */
+function wordsOf(runs, place) {
+  const lines = [];
+  for (const run of runs) {
+    const last = lines[lines.length - 1];
+    if (last && sameRow(last.run, run)) { last.text += '  ' + run.text; last.mixed = true; last.room = 0; continue; }
+    const [u] = alongText(place, place.rotation, run.x, run.y);
+    lines.push({ run, text: run.text || ' ', width: run.width, room: hasRtl(run.text) ? place.width - run.width : place.width - u - run.width });
+  }
+  if (lines.length < 2 || lines.some(line => line.mixed)) return { text: lines.map(line => line.text).join('\n') };
+  return { text: joinRuns(lines), boxWidth: place.width + 0.02 * place.size };
 }
 /** Underlines and strike-through lines drawn with the text: they move along with it. */
 async function rulesFor(page, runs) {
@@ -4159,7 +4229,8 @@ async function rulesFor(page, runs) {
     const [from, v] = alongText(origin, origin.rotation, ax, ay), [to] = alongText(origin, origin.rotation, bx, by);
     const owner = runs.find(run => {
       const [u, up] = alongText(origin, origin.rotation, run.x, run.y);
-      return from >= u - 2 && to <= u + run.width + 2 && v - up <= 0.4 * run.size && v - up >= -0.21 * run.size;
+      const spare = Math.max(2, 0.35 * run.size); // an underline is often drawn a little longer than its words
+      return from >= u - spare && to <= u + run.width + spare && v - up <= 0.4 * run.size && v - up >= -0.21 * run.size;
     });
     if (!owner || to - from < 2) continue;
     if (found.some(rule => Math.abs(rule.v - v) < 0.6 && Math.abs(rule.from - from) < 2)) continue;
@@ -4179,6 +4250,15 @@ function blocksOf(runs) {
   }
   return blocks;
 }
+/** The text object with the PDF's own letters that stands exactly where the lines are now. */
+async function liftedText(page, block, rules, bg) {
+  const mark = markForRuns(page, block);
+  // Should the words be edited later, a full underline or strike-through carries on as normal text formatting.
+  if (block.length === 1) for (const rule of rules) if (rule.to - rule.from > 0.8 * block[0].width) mark[rule.v < 0 ? 'underline' : 'strike'] = true;
+  mark.moved = await liftText({ PDFLib, openPdf: pdfView, page: page.source.doc.getPage(page.index),
+    sheet: await page.source.pdf.getPage(page.index + 1), mark, runs: block, rules, bg, pageRotation: page.rotation });
+  return mark;
+}
 /** Lifts text off the page: by moves it (pixels on screen), copy leaves the original, remove only takes it out. */
 async function liftRuns(page, runs, { by, copy, remove, group = [] } = {}) {
   const current = pages.find(other => other.id === page.id);
@@ -4195,19 +4275,17 @@ async function liftRuns(page, runs, { by, copy, remove, group = [] } = {}) {
     if (!copy) {
       // The cover goes under everything else, so it never hides an object that was moved here earlier.
       const place = measure(block);
-      const cover = coverFor({ ...block[0], x: place.x, y: place.y, width: place.width, size: place.tall });
       const radians = place.rotation * Math.PI / 180;
+      const from = Math.min(0, ...rules.map(rule => rule.from)), to = Math.max(place.width, ...rules.map(rule => rule.to));
+      const cover = coverFor({ ...block[0], x: place.x + from * Math.cos(radians), y: place.y + from * Math.sin(radians), width: to - from, size: place.tall });
       const drop = -place.last + (rules.length ? 0.12 * place.tall : 0); // an underline is hidden in full
       marks.unshift({ type: 'whiteout', x: cover.x + drop * Math.sin(radians), y: cover.y - drop * Math.cos(radians), width: cover.width,
         size: cover.height + drop, rotation: place.rotation, color: bg, label: remove ? 'Removed text' : 'Moved text (old place)',
         from: keys[0], fromAll: keys, removeText: regionsOf(block) });
     }
     if (remove) continue;
-    const mark = markForRuns(current, block);
-    // Should the words be edited later, a full underline or strike-through carries on as normal text formatting.
-    if (block.length === 1) for (const rule of rules) if (rule.to - rule.from > 0.8 * block[0].width) mark[rule.v < 0 ? 'underline' : 'strike'] = true;
-    mark.moved = await liftText({ PDFLib, openPdf: pdfView, page: current.source.doc.getPage(current.index),
-      sheet: await current.source.pdf.getPage(current.index + 1), mark, runs: block, rules, bg, pageRotation: current.rotation });
+    const mark = await liftedText(current, block, rules, bg);
+    if (!copy && hasRepeats(textGroup(current, block))) mark.repeat = textGroup(current, block);
     const [dx, dy] = by || (copy ? [12, 12] : [0, 0]);
     const [x, y] = objectEditor.screen(mark.x, mark.y);
     if (dx || dy) [mark.x, mark.y] = objectEditor.documentPoint(x + dx, y + dy);
@@ -4413,6 +4491,7 @@ function markPlace(page, item) {
   const [x, y] = viewport.convertToPdfPoint(Math.min(...xs), Math.max(...ys));
   return { x, y, width: (Math.max(...xs) - Math.min(...xs)) / viewport.scale, height: (Math.max(...ys) - Math.min(...ys)) / viewport.scale };
 }
+const picturePlace = item => ({ x: item.x, y: item.y, width: item.width, height: item.height, rotation: item.angle });
 /** Background colour just outside the picture, to cover the original while editing. */
 function backgroundAround(item) {
   const box = screenBox(item);
@@ -4458,6 +4537,7 @@ async function pictureAction(name) {
     replacePicker.click();
     return;
   }
+  if (name === 'repeat') { repeatPickedPicture(page, item, sheet); return; }
   if (name === 'copy') { await liftPicture(page, item, sheet, { keepOriginal: true }); return; }
   if (name === 'delete') { await liftPicture(page, item, sheet, { deleteOnly: true }); return; }
   await liftPicture(page, item, sheet, {});
@@ -4466,18 +4546,19 @@ async function liftPicture(page, item, sheet, { replacement, keepOriginal, delet
   await task(async () => {
     const current = pages.find(other => other.id === page.id);
     if (!current) return;
-    const place = markPlace(current, item);
+    // The box exactly as the PDF draws it. A replacement on a turned page is placed the way the reader sees the page.
+    const place = replacement && item.angle % 90 === 0 ? { ...markPlace(current, item), rotation: current.rotation } : picturePlace(item);
     const marks = [...current.marks];
     if (!keepOriginal) marks.push({
-      type: 'whiteout', x: place.x, y: place.y, width: place.width, size: place.height, rotation: current.rotation,
+      type: 'whiteout', x: place.x, y: place.y, width: place.width, size: place.height, rotation: place.rotation,
       color: backgroundAround(item), label: 'Removed picture', from: 'picture:' + item.objId,
       removeImage: { left: item.left, bottom: item.bottom, right: item.right, top: item.top }
     });
     if (!deleteOnly) {
-      const info = await readImage(replacement || await imagePng(sheet, item.objId));
+      const info = await readImage(replacement || await imagePng(sheet, item.objId, item.alpha));
       const shift = keepOriginal ? 12 : 0;
-      const radians = current.rotation * Math.PI / 180;
-      const mark = { type: 'image', kind: 'image', label: replacement ? 'Picture' : 'Picture from the PDF', rotation: current.rotation, color: [0, 0, 0],
+      const radians = place.rotation * Math.PI / 180;
+      const mark = { type: 'image', kind: 'image', label: replacement ? 'Picture' : 'Picture from the PDF', rotation: place.rotation, color: [0, 0, 0],
         ...info, size: place.width, x: place.x + shift * (Math.cos(radians) + Math.sin(radians)), y: place.y + shift * (Math.sin(radians) - Math.cos(radians)) };
       // A lifted picture keeps exactly its shape on the page; a replacement keeps its own shape, centred in the old box.
       if (!replacement) mark.ratio = place.height / place.width;
@@ -4486,6 +4567,8 @@ async function liftPicture(page, item, sheet, { replacement, keepOriginal, delet
         mark.x += (place.width - mark.size) / 2 * Math.cos(radians);
         mark.y += (place.width - mark.size) / 2 * Math.sin(radians);
       }
+      const group = pictureGroup(current, item);
+      if (!keepOriginal && hasRepeats(group)) mark.repeat = group; // its copies stay linked to it
       marks.push(mark);
     }
     change(pages.map(other => other === current ? { ...current, marks } : other));
@@ -4521,17 +4604,102 @@ function pageNumbersFrom(text, count) {
   if (!wanted.size) throw Error('Write the pages, for example 2-5, 8.');
   return wanted;
 }
-async function repeatMark(index, choice, rangeText) {
-  const page = activePage();
-  const mark = page?.marks[index];
+// What is part of the PDF itself can be repeated too. The original stays as it is; its copies carry a name made from
+// the place of the original, so repeating it again replaces them instead of adding a second set.
+const pictureGroup = (page, item) => ['pdf-picture', pageKey(page), item.objId, Math.round(item.left), Math.round(item.bottom)].join(':');
+const textGroup = (page, runs) => ['pdf-text', pageKey(page), runs[0].key, runs.length].join(':');
+const hasRepeats = group => pages.some(page => page.marks.some(mark => mark.repeat === group));
+function repeatPickedPicture(page, item, sheet) {
+  openRepeat({ page, group: pictureGroup(page, item), kind: 'picture', make: async () => ({
+    type: 'image', kind: 'image', label: 'Picture from the PDF', color: [0, 0, 0], ...await readImage(await imagePng(sheet, item.objId, item.alpha)),
+    rotation: item.angle, x: item.x, y: item.y, size: item.width, ratio: item.height / item.width }) });
+}
+function repeatPickedText(page, runs) {
+  openRepeat({ page, group: textGroup(page, runs), kind: 'text',
+    make: async () => liftedText(page, runs, await rulesFor(page, runs), sampleColors(paper, viewport, runs[0]).bg) });
+}
+/** A tiny version of a picture, to see whether two pictures are the same one. */
+async function tinyPicture(blob) {
+  const bitmap = await createImageBitmap(blob), canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 24;
+  const pen = canvas.getContext('2d', { willReadFrequently: true });
+  pen.fillStyle = '#fff';
+  pen.fillRect(0, 0, 24, 24);
+  pen.imageSmoothingQuality = 'high';
+  pen.drawImage(bitmap, 0, 0, 24, 24);
+  bitmap.close();
+  return pen.getImageData(0, 0, 24, 24).data;
+}
+const alikePictures = (a, b) => a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / (24 * 24 * 3) < 7;
+const plainWords = text => String(text || '').replace(/\s+/g, '').normalize('NFKC');
+/** The box of a picture mark in page space (its turned corners). */
+function pictureBox(mark) {
+  const r = mark.rotation * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), w = mark.size, h = mark.size * mark.ratio;
+  const xs = [0, w * c, -h * s, w * c - h * s], ys = [0, w * s, h * c, w * s + h * c];
+  return { left: mark.x + Math.min(...xs), right: mark.x + Math.max(...xs), bottom: mark.y + Math.min(...ys), top: mark.y + Math.max(...ys) };
+}
+function sharePlace(a, b) {
+  const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.top, b.top) - Math.max(a.bottom, b.bottom);
+  const area = box => (box.right - box.left) * (box.top - box.bottom);
+  return w > 0 && h > 0 && w * h > 0.6 * Math.max(area(a), area(b));
+}
+/** True when a page already shows this very picture or text in that place, so a copy would only be stacked on it. */
+async function alreadyThere(page, marks, copy, tiny) {
+  const sameWay = (a, b) => Math.abs(((a - b) % 360 + 540) % 360 - 180) < 1; // the same way round
+  if (copy.type === 'image' && copy.ratio) {
+    const box = pictureBox(copy);
+    for (const other of marks) {
+      if (other.type === 'image' && other.ratio && sameWay(other.rotation, copy.rotation) && sharePlace(box, pictureBox(other))
+        && alikePictures(tiny, await tinyPicture(new Blob([other.bytes])))) return true;
+    }
+    if (!refined || !page.source) return false;
+    picturesFor(page);
+    await pictureCache.get(pageKey(page)).ready;
+    const found = picturesFor(page);
+    for (const item of found?.list || []) {
+      if (!sameWay(item.angle, copy.rotation) || !sharePlace(box, item)) continue;
+      try { if (alikePictures(tiny, await tinyPicture(await imagePng(found.sheet, item.objId, item.alpha)))) return true; } catch { /* not readable: not the same */ }
+    }
+  } else if (copy.type === 'text') {
+    const words = plainWords(copy.text);
+    if (marks.some(other => other.type === 'text' && plainWords(other.text) === words && sameWay(other.rotation, copy.rotation)
+      && Math.hypot(other.x - copy.x, other.y - copy.y) < 0.6 * copy.size)) return true;
+    if (!page.source || !words) return false;
+    const gone = replacedText(page), width = shownWidth(copy) || copy.moved?.width || 0;
+    const tall = (copy.moved?.height || copy.size * 1.2 * textLines(copy).length);
+    let near = [];
+    try {
+      near = (await pageRuns(page)).filter(run => {
+        if (gone.has(run.key) || !sameWay(run.rotation, copy.rotation) || Math.abs(run.size - copy.size) > 0.15 * copy.size) return false;
+        const [u, v] = alongText(copy, copy.rotation, run.x, run.y);
+        return u > -0.6 * copy.size && u + run.width < width + 0.8 * copy.size && v < 0.6 * copy.size && v > -tall + 0.5 * copy.size;
+      });
+    } catch { return false; }
+    return near.length > 0 && plainWords(inOrder(near).map(run => run.text).join('')) === words;
+  }
+  return false;
+}
+/** what: the index of an object on this page, or something of the PDF itself: { page, group, kind, make }. */
+async function repeatMark(what, choice, rangeText) {
+  const own = typeof what === 'number', page = own ? activePage() : pages.find(item => item.id === what.page.id);
+  let mark = own ? page?.marks[what] : page && await what.make();
   if (!mark) return;
+  const index = own ? what : -1;
+  if (mark.moved && !isOriginal(mark)) mark = { ...mark, moved: undefined };
+  // Copies are written with the PDF's own letters, read from the page they come from.
+  if (mark.moved && !mark.moved.home && page.source) mark = { ...mark, moved: { ...mark.moved, home: { number: page.source.number, index: page.index } } };
+  const tiny = mark.type === 'image' && mark.ratio ? await tinyPicture(new Blob([mark.bytes])) : undefined;
   const count = pages.length;
   const numbers = choice === 'range' ? pageNumbersFrom(rangeText, count) : null;
-  const group = mark.repeat || 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const group = what.group || mark.repeat || 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const fromView = await baseView(page);
   const [vx, vy] = fromView.convertToViewportPoint(mark.x, mark.y);
   const { width: fromW, height: fromH } = fromView;
-  let placed = 0;
+  // Which edges a turned object keeps its distance from follows from its middle, not from its first corner.
+  const middle = Math.abs((page.rotation - mark.rotation) % 360) > 0.01 ? objectEditor.middle(mark).map(value => value / objectEditor.geometry(mark).scale) : [vx, vy];
+  let placed = 0, there = 0;
+  // Objects above this one that were repeated as well stay above it on the other pages.
+  const above = new Set(own ? page.marks.slice(index + 1).map(other => other.repeat).filter(Boolean) : []);
   const next = [];
   for (const [i, item] of pages.entries()) {
     const number = i + 1;
@@ -4541,43 +4709,54 @@ async function repeatMark(index, choice, rangeText) {
       || (choice === 'even' && number % 2 === 0) || (choice === 'range' && numbers.has(number)));
     if (!wanted) { next.push(kept.length === item.marks.length ? item : { ...item, marks: kept }); continue; }
     const toView = await baseView(item);
-    const x = vx <= fromW / 2 ? vx : toView.width - (fromW - vx);
-    const y = vy <= fromH / 2 ? vy : toView.height - (fromH - vy);
+    const x = middle[0] <= fromW / 2 ? vx : toView.width - (fromW - vx);
+    const y = middle[1] <= fromH / 2 ? vy : toView.height - (fromH - vy);
     const [px, py] = toView.convertToPdfPoint(x, y);
     const copy = { ...mark, x: px, y: py, repeat: group, locked: false, rotation: mark.rotation + (item.rotation - page.rotation) };
     delete copy.from; // a copy never replaces text on its own page
     delete copy.removeText;
     delete copy.fromAll;
-    delete copy.moved; // the other page lacks these letters, so the copy uses the matching font
-    next.push({ ...item, marks: [...kept, copy] });
+    if (await alreadyThere(item, kept, copy, tiny)) {
+      there++;
+      next.push(kept.length === item.marks.length ? item : { ...item, marks: kept });
+      continue;
+    }
+    // A copy made earlier is replaced in its own layer.
+    const before = item.marks.findIndex(other => other.repeat === group);
+    let at = before !== -1 ? before : kept.findIndex(other => above.has(other.repeat));
+    if (at === -1) at = kept.length;
+    next.push({ ...item, marks: [...kept.slice(0, at), copy, ...kept.slice(at)] });
     placed++;
   }
-  const withOriginal = next.map(item => item.id !== page.id ? item
+  const withOriginal = !own ? next : next.map(item => item.id !== page.id ? item
     : { ...item, marks: item.marks.map((other, i) => i === index ? { ...other, repeat: placed ? group : undefined } : other) });
-  change(withOriginal);
+  if (!own) clearPick();
+  if (own || withOriginal.some((item, i) => item !== pages[i])) change(withOriginal);
   selectedObject = index;
   await render();
+  const left = there ? (there === 1 ? '1 page already has it in the same place, so it was left as it is.' : there + ' pages already have it in the same place, so they were left as they are.') : '';
   $('editor-hint').textContent = placed
-    ? 'Repeated on ' + placed + (placed === 1 ? ' other page' : ' other pages') + '. Each copy can still be moved or deleted on its own. Use Undo to take them all back.'
-    : 'No other pages matched, so nothing was repeated.';
+    ? 'Repeated on ' + placed + (placed === 1 ? ' other page' : ' other pages') + '. ' + (left ? left + ' ' : '') + 'Each copy can still be moved or deleted on its own. Use Undo to take them all back.'
+    : left || 'No other pages matched, so nothing was repeated.';
 }
-function removeRepeats(index) {
-  const page = activePage();
-  const mark = page?.marks[index];
+function removeRepeats(what) {
+  const own = typeof what === 'number', page = activePage(), index = own ? what : -1;
+  const mark = own ? page?.marks[index] : { repeat: what.group };
   if (!mark?.repeat) return 0;
   let removed = 0;
   change(pages.map(item => {
-    if (item === page) return { ...item, marks: item.marks.map((other, i) => i === index ? { ...other, repeat: undefined } : other) };
+    if (own && item === page) return { ...item, marks: item.marks.map((other, i) => i === index ? { ...other, repeat: undefined } : other) };
     const kept = item.marks.filter(other => other.repeat !== mark.repeat);
     removed += item.marks.length - kept.length;
     return kept.length === item.marks.length ? item : { ...item, marks: kept };
   }));
   return removed;
 }
-function openRepeat(index) {
-  const page = activePage();
-  const mark = page?.marks[index];
+function openRepeat(what) {
+  const own = typeof what === 'number', index = own ? what : -1, page = activePage();
+  const mark = own ? page?.marks[index] : { type: what.kind === 'picture' ? 'image' : 'text', repeat: hasRepeats(what.group) && what.group };
   if (!mark || busy || mode !== 'workspace') return;
+  if (pages.length < 2) { $('editor-hint').textContent = NO_REPEAT + '.'; return; }
   const dialog = document.createElement('dialog');
   dialog.className = 'repeat-dialog';
   dialog.setAttribute('aria-labelledby', 'repeat-title');
@@ -4603,7 +4782,7 @@ function openRepeat(index) {
   if (remove) remove.onclick = () => {
     dialog.close();
     void task(async () => {
-      const removed = removeRepeats(index);
+      const removed = removeRepeats(what);
       selectedObject = index;
       await render();
       $('editor-hint').textContent = removed + (removed === 1 ? ' copy removed.' : ' copies removed.') + ' Use Undo to bring them back.';
@@ -4615,7 +4794,7 @@ function openRepeat(index) {
     try { if (choice === 'range') pageNumbersFrom(range.value, pages.length); }
     catch (error) { form.querySelector('.repeat-error').textContent = error.message; range.focus(); return; }
     dialog.close();
-    void task(() => repeatMark(index, choice, range.value));
+    void task(() => repeatMark(what, choice, range.value));
   };
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
@@ -4803,7 +4982,7 @@ if (document.body.hasAttribute('data-editor-clipboard')) {
         const [x, y] = viewport.convertToPdfPoint(bounds.x - size * scale / 2, bounds.y + size * image.ratio * scale / 2);
         mark = { type: 'image', kind: 'image', label: 'Pasted image', color:[0,0,0], rotation:page.rotation, ...image, size, x, y };
       } else {
-        const text = payload.value.replace(/\r\n?/g, '\n').replace(/\t/g, '    ');
+        const text = cleanPaste(payload.value);
         if (text.length > 12000 || text.split('\n').length > 150) throw Error('This clipboard text is too long for one object. Paste it in smaller sections.');
         const size = refined ? docText?.size ?? DEFAULT_TEXT_SIZE : Number($('size').value);
         if (!(size >= 1 && size <= 500)) throw Error('Enter a size between 1 and 500 points.');
@@ -4811,9 +4990,13 @@ if (document.body.hasAttribute('data-editor-clipboard')) {
           fontStyle:$('font-style').value, underline:$('font-underline').checked, strike:$('font-strike').checked,
           color:parseColor(editTool === 'text' ? $('color').value : userColors.text ?? toolColors.text) };
         mark.textWidth = await validateText(text, size, objectFont(mark));
-        const height = size * 1.2 * text.split('\n').length;
+        // A pasted paragraph gets a comfortable box: at most the page inside its quarter-inch edges.
+        const most = Math.max(60, paper.clientWidth / scale - 2 * Math.max(EDGE_GAP, paper.clientWidth / scale * .1));
+        if (mark.textWidth > most) mark.boxWidth = most;
+        await fontsReady(mark);
+        const height = size * 1.2 * textLines(mark).length;
         const [x, y] = viewport.convertToPdfPoint(
-          Math.max(2 * scale, bounds.x - mark.textWidth * scale / 2),
+          Math.max((mark.boxWidth ? EDGE_GAP : 2) * scale, Math.min(bounds.x - shownWidth(mark) * scale / 2, paper.clientWidth - (EDGE_GAP + shownWidth(mark)) * scale)),
           Math.max(size * .95 * scale + 2 * scale, bounds.y - (height / 2 - size * .95) * scale));
         Object.assign(mark, { x, y });
       }

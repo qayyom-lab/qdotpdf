@@ -98,8 +98,26 @@ export function cleanHtml(html) {
     if (!para) { para = document.createElement('p'); out.append(para); }
     return para;
   };
+  // Stage 1.60a: a drawn diagram (SVG) can't be pasted, only its labels. They are left out when the picture of
+  // the diagram stands right before or after it, and otherwise kept with spaces between them.
+  const isPicture = n => n.nodeName === 'IMG' && /^data:image\/(png|jpe?g|gif|webp);/i.test(n.getAttribute('src') || '');
+  const pictureBeside = svg => ['nextNode', 'previousNode'].some(step => {
+    const w = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    w.currentNode = svg;
+    for (let n = w[step](); n; n = w[step]()) {
+      if (svg.contains(n)) continue;
+      if (isPicture(n)) return true;
+      if (n.nodeName.toLowerCase() === 'svg' || n.nodeType === 3 && n.textContent.trim()) return false;
+    }
+    return false;
+  });
   const walk = (node, parent) => {
     for (const child of [...node.childNodes]) {
+      if (child.nodeName.toLowerCase() === 'svg') {
+        const labels = [...child.querySelectorAll('text, foreignObject')].map(t => t.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
+        if (labels.length && !pictureBeside(child)) ensurePara(parent).append(' ' + labels.join(' ') + ' ');
+        continue;
+      }
       if (child.nodeType === 3) {
         const text = child.textContent.replace(/[\r\n\t]+/g, ' ');
         if (!text.trim() && parent === out) continue;
@@ -486,19 +504,19 @@ function paginate(items, settings) {
     else bands.push({ top: it.top, bottom: it.bottom, items: [it], forced: it.kind === 'b' });
   }
   const pages = [{ start: top, bands: [] }];
-  let breakNext = false;
+  let breakNext = false, breakAt = null;
   for (const band of bands) {
     let page = pages[pages.length - 1];
-    if (band.forced) { breakNext = true; continue; }
+    if (band.forced) { if (!breakNext) breakAt = (band.top + band.bottom) / 2; breakNext = true; continue; }
     if (breakNext || (band.bottom - page.start > contentH + 0.5 && page.bands.length)) {
       const prevBands = page.bands;
-      page = { start: band.top, bands: [], prev: prevBands.length ? prevBands[prevBands.length - 1].bottom : band.top - 6 };
+      page = { start: band.top, bands: [], prev: prevBands.length ? prevBands[prevBands.length - 1].bottom : band.top - 6, breakAt: breakNext ? breakAt : null };
       pages.push(page);
       breakNext = false;
     }
     page.bands.push(band);
   }
-  if (breakNext) pages.push({ start: Infinity, bands: [] });
+  if (breakNext) pages.push({ start: Infinity, bands: [], breakAt });
   return pages.map(p => ({ ...p, offset: (Number.isFinite(p.start) ? p.start : 0) - top }));
 }
 
@@ -510,7 +528,7 @@ export async function layoutPages(html, settings) {
     const items = measure(host);
     fixMarkerBaselines(host, items);
     const pages = paginate(items, settings);
-    return { pages: pages.map((p, i) => ({ index: i, start: i === 0 ? 0 : Number.isFinite(p.start) ? p.start : null, prev: p.prev })), height: items.height };
+    return { pages: pages.map((p, i) => ({ index: i, start: i === 0 ? 0 : Number.isFinite(p.start) ? p.start : p.breakAt + 12, prev: p.prev, breakAt: p.breakAt })), height: items.height };
   } finally { host.remove(); }
 }
 
