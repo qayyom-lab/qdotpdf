@@ -129,7 +129,7 @@ html{scroll-padding-top:84px}
 .qd-cv-col strong{display:block;padding:0 10px 8px;font-size:12.5px;font-weight:700;color:var(--ink-2,#51636f)}
 .qd-nav .qd-cv-panel a{display:flex;align-items:center;gap:11px;min-width:168px;box-sizing:border-box;padding:7px 10px;border:0;border-radius:9px}
 .qd-nav .qd-cv-panel a:hover,.qd-nav .qd-cv-panel a[aria-current=page]{background:var(--hover,#eaf3f4)}
-.qd-cv-ic{flex:none;width:30px;height:30px;background:url(convert-menu-icons.svg) calc(var(--i)*-30px) 0/300px 30px no-repeat}
+.qd-cv-ic{flex:none;width:30px;height:30px;background:url(convert-menu-icons.svg?v=2) calc(var(--i)*-30px) 0/330px 30px no-repeat}
 .qd-nav .qd-cv-panel .qd-cv-more{grid-column:1/-1;justify-content:space-between;margin-top:10px;border-top:1px solid var(--line,#dce7e5);border-radius:0 0 9px 9px;padding-top:12px;font-size:14px;font-weight:600;color:var(--accent-ink,#087c79)}
 :root[data-theme=dark] .qd-cv summary{color:#e6f1f3}
 :root[data-theme=dark] .qd-cv summary:hover,:root[data-theme=dark] .qd-cv[open] summary,:root[data-theme=dark] .qd-cv-here summary,:root[data-theme=dark] .qd-nav .qd-cv-panel .qd-cv-more{color:#4fd0cc}

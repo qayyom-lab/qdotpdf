@@ -8,6 +8,7 @@ const pictureTag = (image, x, y, w, h) => {
   const url = URL.createObjectURL(new Blob([image.bytes], { type: image.mime })); urls.add(url);
   return '<image href="' + url + '" x="' + n(x) + '" y="' + n(y) + '" width="' + n(w) + '" height="' + n(h) + '" preserveAspectRatio="none"/>';
 };
+export const pictureUrl = image => { const url = URL.createObjectURL(new Blob([image.bytes], { type: image.mime })); urls.add(url); return url; };
 /** Frees the pictures of the result before this one. */
 export function clearViews() { urls.forEach(url => URL.revokeObjectURL(url)); urls.clear(); }
 

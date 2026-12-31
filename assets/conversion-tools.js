@@ -29,6 +29,7 @@ const config = {
   webp: { action: 'Convert to WebP', ready: 'WebP files ready', accept: '.pdf,application/pdf' },
   text: { action: 'Extract text', ready: 'Text extracted', accept: '.pdf,application/pdf' },
   word: { action: 'Convert to Word', ready: 'Word document ready', accept: '.pdf,application/pdf' },
+  powerpoint: { action: 'Convert to PowerPoint', ready: 'Presentation ready', accept: '.pdf,application/pdf' },
   excel: { action: 'Convert to Excel', ready: 'Spreadsheet ready', accept: '.pdf,application/pdf' },
   textpdf: { action: 'Create PDF', ready: 'PDF created', accept: '.txt,text/plain' },
   crop: { action: 'Crop PDF', ready: 'PDF cropped', accept: '.pdf,application/pdf' },
@@ -60,6 +61,8 @@ const formContent = () => {
   // The visual cards for these settings are in option-cards.js.
   if (kind === 'word') return [row(pages(), pf('Result', select('look', [['exact', 'Exact look'], ['edit', 'Easy to edit']], 'exact')), pf('Pictures', select('pictures', [['yes', 'Keep pictures and logos'], ['no', 'Text and tables only']], 'yes')), scans()),
     note('Exact look keeps every line where it is in the PDF, in text boxes. Easy to edit makes normal paragraphs and tables, best for letters and reports you want to rewrite.')];
+  if (kind === 'powerpoint') return [row(pages(), pf('Result', select('look', [['exact', 'Exact look'], ['edit', 'Easy to edit']], 'exact')), pf('Pictures', select('pictures', [['yes', 'Keep pictures and logos'], ['no', 'Leave them out']], 'yes')), scans()),
+    note('Exact look keeps every line where it is in the PDF. Easy to edit joins lines into paragraphs, lists and tables. Every page becomes one slide.')];
   if (kind === 'excel') return [row(pages(), pf('What you get', select('content', [['same', 'Same as the PDF'], ['tables', 'Tables only']], 'same')),
     pf('Save as', select('format', [['xlsx', 'Excel (.xlsx)'], ['csv', 'CSV (.csv)']], 'xlsx')),
     pf('Sheets', select('sheets', [['join', 'Join long lists'], ['pages', 'One sheet per page'], ['single', 'All on one sheet']], 'join')),
@@ -86,7 +89,7 @@ const info = h('div', { class: 'finish-file conversion-toolbar', hidden: true })
 const makeButton = (text, onClick, attrs = {}) => h('button', { type: 'button', class: 'btn btn-secondary', text, onclick: onClick, ...attrs });
 const changePick = h('input', { type: 'file', accept: config.accept, multiple: config.multiple || false, hidden: true });
 const addPick = h('input', { type: 'file', accept: config.accept, multiple: true, hidden: true });
-const thumbTitle = h('h2', { text: live ? 'Pages' : kind === 'images' ? 'Image order' : kind === 'textpdf' ? 'PDF preview' : kind === 'word' || kind === 'excel' ? 'Document preview' : 'Page thumbnails' });
+const thumbTitle = h('h2', { text: live ? 'Pages' : kind === 'images' ? 'Image order' : kind === 'textpdf' ? 'PDF preview' : ['word', 'excel', 'powerpoint'].includes(kind) ? 'Document preview' : 'Page thumbnails' });
 const thumbStatus = h('p', { role: 'status' });
 const thumbGrid = h('div', { class: live ? 'conversion-strip' : 'conversion-grid', 'aria-label': 'Thumbnails' });
 if (thumbGrid.classList.contains('conversion-strip')) thumbGrid.tabIndex = 0;
@@ -721,32 +724,43 @@ async function process(PDFLib, bytes, setProgress, job) {
     }
     return fileBlob('resized_' + baseName(state.primary) + '.pdf', new Blob([await output.save()], { type: 'application/pdf' }));
   }
-  if (kind === 'word' || kind === 'excel') {
+  if (['word', 'excel', 'powerpoint'].includes(kind)) {
     const selected = [...pageRange(fields.range.value, state.pageCount)].sort((a, b) => a - b);
     if (!selected.length) throw Error('Choose at least one page to convert.');
-    const [{ readDocument }, files, views] = await Promise.all([import('./office-reader.js?v=stage-1-59z3'), import('./office-files.js?v=stage-1-59z3'), import('./office-view.js?v=stage-1-59z3')]);
-    const word = kind === 'word', csv = !word && fields.format.value === 'csv', same = !word && !csv && fields.content.value === 'same', pdf = await viewPdf(bytes);
+    const [{ readDocument }, files, views] = await Promise.all([import('./office-reader.js?v=stage-1-61d'), import('./office-files.js?v=stage-1-61d'), import('./office-view.js?v=stage-1-61d')]);
+    const slides = kind === 'powerpoint' && await Promise.all([import('./slide-reader.js?v=stage-1-61d'), import('./slide-files.js?v=stage-1-61d')]);
+    const word = kind === 'word', csv = !word && !slides && fields.format.value === 'csv', same = !word && !slides && !csv && fields.content.value === 'same', pdf = await viewPdf(bytes);
     let doc, source;
     try {
-      doc = await readDocument(pdf, selected, {
-        ocr: fields.scans.value === 'read', pictures: fields.pictures.value === 'yes' && (word || same || !csv && 'copy'), running: word, exact: word && fields.look.value === 'exact', signal: job?.signal,
-        source: () => source ||= PDFLib.PDFDocument.load(bytes, { updateMetadata: false }),
+      const more = {
+        ocr: fields.scans.value === 'read', signal: job?.signal, source: () => source ||= PDFLib.PDFDocument.load(bytes, { updateMetadata: false }),
         step: (done, total, label) => step(label, done, total)
+      };
+      doc = slides ? await slides[0].readSlides(pdf, selected, { ...more, easy: fields.look.value === 'edit', pictures: fields.pictures.value === 'yes' }) : await readDocument(pdf, selected, {
+        ...more, pictures: fields.pictures.value === 'yes' && (word || same || !csv && 'copy'), running: word, exact: word && fields.look.value === 'exact'
       });
     } finally { await pdf.destroy(); }
-    await step(word ? 'Writing the Word document…' : 'Writing the spreadsheet…', selected.length, selected.length);
+    await step(slides ? 'Writing the presentation…' : word ? 'Writing the Word document…' : 'Writing the spreadsheet…', selected.length, selected.length);
     views.clearViews();
+    if (slides) doc.pages = doc.slides;
     const skipped = doc.pages.filter(p => p.unread).map(p => p.number), scanned = doc.pages.filter(p => p.scanned && !p.unread).map(p => p.number);
     const list = numbers => (numbers.length === 1 ? 'page ' : 'pages ') + rangeText(new Set(numbers));
     const notes = [];
     const caution = scanned.length ? (scanned.length === 1 ? 'Page ' + scanned[0] + ' is a scan.' : 'Scans: ' + list(scanned) + '.') + ' If a scan is not clear, a few letters or numbers can be read wrongly. Please check names, dates and amounts with the PDF.' : '';
-    if (scanned.length) notes.push((fields.pictures.value === 'yes' && !csv && doc.pages.some(p => scanned.includes(p.number) && p.shots?.length) ? 'What could not be read as text, such as handwriting, stamps or Arabic, stays in its place as a picture.' : ''));
-    const garbled = skipped.filter(n => doc.pages.find(p => p.number === n).blocks.some(b => b.type !== 'image'));
-    if (garbled.length) notes.push('Some letters on ' + list(garbled) + ' are not stored properly in this PDF. Go back and choose “Run OCR” to read the page as a picture.');
+    if (scanned.length) notes.push((fields.pictures.value === 'yes' && !csv && doc.pages.some(p => scanned.includes(p.number) && (p.shots?.length || p.items?.some(i => i.type === 'picture'))) ? 'What could not be read as text, such as handwriting, stamps or Arabic, stays in its place as a picture.' : ''));
+    const garbled = slides ? [] : skipped.filter(n => doc.pages.find(p => p.number === n).blocks.some(b => b.type !== 'image'));
+    if (slides) {
+      if (skipped.length) notes.push('No text could be read on ' + list(skipped) + ', so the page is kept as a picture.' + (fields.scans.value === 'skip' ? ' To read scans, go back and choose “Run OCR”.' : ''));
+    } else if (garbled.length) notes.push('Some letters on ' + list(garbled) + ' are not stored properly in this PDF. Go back and choose “Run OCR” to read the page as a picture.');
     else if (skipped.length) notes.push('No text found on ' + list(skipped) + (fields.scans.value === 'skip' ? '. To read scans, go back and choose “Run OCR”.' : '.'));
-    if (doc.pages.every(p => !p.blocks.length && !p.floating?.length)) throw Error(fields.scans.value === 'skip' ? 'These pages have no selectable text. Set “OCR (Scanned)” to “Run OCR” and try again.' : 'No text was found on these pages, so there is nothing to convert.');
-    if (files.hasArabic(doc)) notes.push('Arabic text: please compare it with the PDF, as single letters can be wrong.');
+    if (!slides && doc.pages.every(p => !p.blocks.length && !p.floating?.length)) throw Error(fields.scans.value === 'skip' ? 'These pages have no selectable text. Set “OCR (Scanned)” to “Run OCR” and try again.' : 'No text was found on these pages, so there is nothing to convert.');
+    if (slides ? slides[1].slidesHaveArabic(doc) : files.hasArabic(doc)) notes.push('Arabic text: please compare it with the PDF, as single letters can be wrong.');
     const name = 'converted_' + baseName(state.primary);
+    if (slides) {
+      const blob = await slides[1].makeSlides(doc, baseName(state.primary));
+      notes.push('Open it in PowerPoint, Google Slides or LibreOffice. Animations and speaker notes are not stored in a PDF. Fonts you don’t have are replaced with similar ones.');
+      return { ...fileBlob(name + '.pptx', blob), caution, notes, part: async i => slides[1].makeSlides({ slides: [doc.slides[i]] }, baseName(state.primary)), wide: doc.slides[0].width > doc.slides[0].height * 1.2, figures: views.viewStrip(slides[1].slideViews(doc, views.pictureUrl)), count: ['Slides', doc.slides.length] };
+    }
     if (word) {
       const blob = await files.makeWord(doc, baseName(state.primary));
       notes.push((fields.look.value === 'exact' ? 'Open it in Word or LibreOffice; the text stands in text boxes.' : 'Open it in Word, Google Docs or LibreOffice to edit.') + ' Fonts you don’t have are replaced with similar ones.');
@@ -1333,7 +1347,7 @@ options.onsubmit = async event => {
     const url = outputUrl = URL.createObjectURL(result.blob), ext = result.name.split('.').pop();
     resultUrls.forEach(URL.revokeObjectURL); resultUrls = [];
     const images = (ext === 'zip' || /^(jpg|png|webp)$/.test(ext)) && result.thumbs?.length;
-    const preview = result.quick ? h('div', { class: 'office-look', tabindex: 0, role: 'region', 'aria-label': 'Quick look at the result' }, result.quick) : result.figures ? h('div', { class: 'finish-preview-strip office-strip' + (result.figures.length < 3 ? ' office-few' : ''), tabindex: 0 }, ...result.figures) : ext === 'pdf' ? h('div', { class: 'finish-preview-strip' })
+    const preview = result.quick ? h('div', { class: 'office-look', tabindex: 0, role: 'region', 'aria-label': 'Quick look at the result' }, result.quick) : result.figures ? h('div', { class: 'finish-preview-strip office-strip' + (result.figures.length < 3 ? ' office-few' : result.wide ? ' office-slides' : ''), tabindex: 0 }, ...result.figures) : ext === 'pdf' ? h('div', { class: 'finish-preview-strip' })
       : images ? h('div', { class: 'finish-preview-strip conversion-strip conversion-image-results', tabindex: 0, 'aria-label': 'Scroll horizontally to preview converted images' })
       : document.createTextNode('');
     if (images) {
@@ -1350,7 +1364,7 @@ options.onsubmit = async event => {
     if (doneOutputPdf) { await doneOutputPdf.destroy(); doneOutputPdf = null; }
     if (result.count) { previewInfo.classList.add('office-notes'); previewInfo.dataset.count = result.count.join('|'); }
     done.qdotPart = result.part ? { href: url, make: result.part } : null; // one page as a file of its own, for the page tiles
-    done.qdotSource = kind === 'word' || kind === 'excel' ? state.primary : null; // the finish page can go on with the original PDF
+    done.qdotSource = ['word', 'excel', 'powerpoint'].includes(kind) ? state.primary : null; // the finish page can go on with the original PDF
     done.replaceChildren(h('div', { class: 'tick', text: '✓' }), h('h2', { text: config.ready + '!' }), h('p', { class: 'finish-size', text: sizeText(result.blob.size) }), ...(result.caution ? [h('p', { class: 'scan-note', text: result.caution })] : []), previewInfo, ...(previewZoom ? [previewZoom] : []), preview,
       h('div', { class: 'finish-downloads' }, h('a', { class: 'download', href: url, download: result.name, text: 'Download ' + ext.toUpperCase() })),
       h('p', { class: 'done-note', text: 'Your original file was not changed. Processing happened on this device; nothing was uploaded.' }),

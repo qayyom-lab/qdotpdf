@@ -1,3 +1,24 @@
+# QdotPDF Stage 1.61 (31 Dec 2026): PDF to PowerPoint
+
+- New tool PDF to PowerPoint with two choices: "Exact look" (every line, picture and shape in its place) and "Easy to edit" (paragraphs, lists and tables). It works on scans too. Charts come back as shapes without their numbers.
+- PDF to PowerPoint is in the Convert menu, on the homepage under All tools, in the search and in the sitemap. The site now counts 40 tools.
+- Homepage: a new row of six coloured file tabs under the 8 big cards, for Word, Excel and PowerPoint in both directions. PowerPoint to PDF is marked "Soon" and has no link yet. The big cards PDF to Word, PDF to Excel and Excel to PDF are now JPG to PDF, Organize PDF and Protect PDF.
+- PDF to Word and PDF to Excel: fonts and table colours are right in files made with "Microsoft Print to PDF". Before, they turned into Times New Roman and grey.
+- PDF to Word, Easy to edit: short texts beside each other no longer break one word too early.
+- Contains the Create PDF fixes of 1.60a, listed below.
+
+New files: pdf-to-powerpoint.html, assets/slide-reader.js, assets/slide-files.js. No new outside library.
+
+# QdotPDF Stage 1.60a (31 Dec 2026, published with 1.61): side ruler on every page in Create PDF
+
+- Create PDF: every page has its own side ruler. Before, it stopped at the end of page 1. Each ruler measures from the top edge of its own page, so the numbers match the PDF. The editor closes up the empty space between two pages, so on page 2 and later the ruler often starts close to the top margin (about 15 to 20 mm) instead of at 0.
+- Create PDF: the top and bottom margins can be dragged on the ruler of any page where they show.
+- Create PDF: after empty lines, the "Page 2" line now stands where the ruler of page 2 starts. Before, it stood halfway through the empty lines, with a stretch without ruler below it. At a manual page break the line is always at the break, also when nothing is written after it yet. Empty lines that the PDF leaves out are shaded, with a note.
+- Create PDF: "Page 2 of 3" at the bottom names the page in the middle of the screen and changes while you scroll. Before, it followed the text cursor and only changed after an edit.
+- Pasting (Create PDF and Text to PDF): when a web page's diagram is pasted together with its picture, its labels are no longer added as a line of joined words. Without the picture, the labels are kept, with spaces between them.
+
+Changed files: assets/doc-editor.js, assets/doc-editor.css, assets/doc-engine.js, assets/create-pdf.js, and the version numbers in assets/doc-finish.js, assets/text-to-pdf.js, create-pdf.html and text-to-pdf.html.
+
 # QdotPDF Stage 1.60 (30 Dec 2026): new footer, new Guides pages, longer text on 7 tool pages and a better Edit PDF
 
 To test: double-click Start-QdotPDF.cmd in this folder and scroll to the bottom of any page.

@@ -735,7 +735,7 @@
     info: line('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.1"/>')
   };
   function office(form) {
-    const word = kind === 'word', pictures = fieldOf('pictures'), scans = fieldOf('scans'), content = fieldOf(word ? 'look' : 'content'), format = fieldOf('format'), sheets = fieldOf('sheets'), range = fieldOf('range');
+    const deck = kind === 'powerpoint', word = kind === 'word' || deck, pictures = fieldOf('pictures'), scans = fieldOf('scans'), content = fieldOf(word ? 'look' : 'content'), format = fieldOf('format'), sheets = fieldOf('sheets'), range = fieldOf('range');
     if (!pictures || !scans || !content || !range) return;
     [content, pictures, scans, format, sheets].filter(Boolean).forEach(restore);
     const tip = el('span', 'os-tip');
@@ -749,7 +749,10 @@
       watchValue(control, sync); sync();
       return { set, about: () => options.find(o => o[0] === control.value)?.[2] || '', off: v => { set.classList.toggle('os-off', v); list.forEach(r => { r.disabled = v; }); } };
     };
-    const main = word ? choice('Result', 'result', content, [
+    const main = deck ? choice('Result', 'result', content, [
+      ['exact', 'Exact look', 'Exact look keeps every line where it is in the PDF. A scanned page stays as the background, with the words on top.'],
+      ['edit', 'Easy to edit', 'Easy to edit joins lines into paragraphs, lists and tables. Good for slides you want to rewrite.']
+    ]) : word ? choice('Result', 'result', content, [
       ['exact', 'Exact look', 'Exact look keeps every line where it is in the PDF, in text boxes. Good for forms and designs.'],
       ['edit', 'Easy to edit', 'Easy to edit makes normal paragraphs and tables. Good for letters and reports you want to rewrite.']
     ]) : choice('Result', 'result', content, [
@@ -767,7 +770,7 @@
     ]);
     const picture = choice('Pictures', 'pictures', pictures, [
       ['yes', 'Keep', 'Pictures and logos stay at their place.'],
-      ['no', 'Exclude', 'Only text and tables are taken, no pictures or logos.']
+      ['no', 'Exclude', deck ? 'Text, tables, shapes and colours are kept, but no photos or logos made of pictures.' : 'Only text and tables are taken, no pictures or logos.']
     ]);
     const scan = choice('OCR (Scanned)', 'scans', scans, [
       ['read', 'Run OCR', 'Run OCR reads the English text in scanned pages on your device, 5 to 20 seconds a page.'],
@@ -802,7 +805,7 @@
     const fit = () => { // a CSV file is one plain list of tables
       const csv = format?.value === 'csv';
       if (!word) for (const s of [main, sheet, picture]) s.off(csv);
-      const want = word ? '.docx' : csv ? '.csv' : '.xlsx';
+      const want = deck ? '.pptx' : word ? '.docx' : csv ? '.csv' : '.xlsx';
       if (type.textContent !== want) type.textContent = want;
     };
     const showScanTip = () => { scanTip.hidden = scans.value !== 'read'; };
@@ -834,7 +837,7 @@
   }
 
   function start() {
-    if (kind === 'word' || kind === 'excel') {
+    if (kind === 'word' || kind === 'excel' || kind === 'powerpoint') {
       const form = document.querySelector('#finish form.finish-form');
       if (!form || !fieldOf('scans') || !form.querySelector(':scope > .bar')) return false;
       office(form); return true;

@@ -1,6 +1,6 @@
 // Stage 1.53: reads scanned pages for PDF to Word and PDF to Excel with the local English OCR engine (no upload).
 // It also finds the lines of printed tables in the page picture.
-import { skewOf, takeTints, inkBoxes, atEdge, inkPictures, spaced, lookAt, styleLines } from './office-print.js?v=stage-1-59z3';
+import { skewOf, takeTints, inkBoxes, atEdge, inkPictures, spaced, lookAt, styleLines } from './office-print.js?v=stage-1-61d';
 const vendorOcr = new URL('./vendor/ocr/', import.meta.url);
 function loadScript() {
   if (globalThis.Tesseract) return Promise.resolve();
@@ -118,7 +118,7 @@ export async function startOcr(signal, onLoad) {
   await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.AUTO, user_defined_dpi: '216', preserve_interword_spaces: '1' });
   return {
     /** `tell(share)` is called with 0 to 1 while the page is read. */
-    async read(page, wantPictures, tell = () => {}) {
+    async read(page, wantPictures, tell = () => {}, wantPaper = false) {
       let told = 0;
       const reached = async share => { if (share > told + 0.02) { told = share; await tell(share); } };
       const unit = page.getViewport({ scale: 1 });
@@ -278,7 +278,9 @@ export async function startOcr(signal, onLoad) {
         // Straight strokes inside a logo or stamp are part of that picture, not lines of a table.
         const drawn = (x0, x1, y0, y1) => pictures.some(i => Math.max(0, Math.min(x1, i.x1 - 2) - Math.max(x0, i.x0 + 2)) * Math.max(0, Math.min(y1, i.y1 - 2) - Math.max(y0, i.y0 + 2)) > 0.7 * (x1 - x0) * (y1 - y0));
         lines.h = lines.h.filter(l => !drawn(l.x0, l.x1, l.y - 0.1, l.y + 0.1)); lines.v = lines.v.filter(l => !drawn(l.x - 0.1, l.x + 0.1, l.y0, l.y1));
-        return { pieces, pictures, ...lines, bands: [...tints, ...lines.bands] };
+        let paper; // slides can keep the straightened page itself, with the words that were read taken off it
+        if (wantPaper) { paper = document.createElement('canvas'); paper.width = original.width; paper.height = original.height; paper.getContext('2d', { willReadFrequently: true }).drawImage(original, 0, 0); }
+        return { pieces, pictures, ...lines, bands: [...tints, ...lines.bands], paper };
       } finally { canvas.width = canvas.height = original.width = original.height = 0; }
     },
     async stop() { await worker.terminate().catch(() => {}); }

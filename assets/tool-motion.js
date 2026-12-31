@@ -8,7 +8,7 @@
     'merge-pdf':'merge','split-pdf':'split','organize-pdf':'organize','rotate-pdf':'rotate','extract-pdf-pages':'extract',
     'delete-pdf-pages':'delete','add-blank-page-to-pdf':'blank','compress-pdf':'compress','resize-pdf':'resize','crop-pdf':'crop',
     'ocr-pdf':'ocr','grayscale-pdf':'grayscale','multiple-pages-per-sheet':'perSheet','booklet-pdf':'booklet',
-    'pdf-to-jpg':'toJpg','pdf-to-png':'toPng','pdf-to-webp':'toWebp','pdf-to-text':'toText','pdf-to-word':'toWord','pdf-to-excel':'toExcel','excel-to-pdf':'excelTo','word-to-pdf':'wordTo','images-to-pdf':'imgsTo',
+    'pdf-to-jpg':'toJpg','pdf-to-png':'toPng','pdf-to-webp':'toWebp','pdf-to-text':'toText','pdf-to-word':'toWord','pdf-to-excel':'toExcel','pdf-to-powerpoint':'toPpt','excel-to-pdf':'excelTo','word-to-pdf':'wordTo','images-to-pdf':'imgsTo',
     'jpg-to-pdf':'jpgTo','png-to-pdf':'pngTo','webp-to-pdf':'webpTo','text-to-pdf':'textTo','edit-pdf':'edit','sign-pdf':'sign',
     'fill-pdf-forms':'forms','flatten-pdf':'flatten','add-page-numbers-to-pdf':'numbers','watermark-pdf':'watermark',
     'compare-pdf':'compare','protect-pdf':'protect','unlock-pdf':'unlock','redact-pdf':'redact','pdf-metadata':'meta'
@@ -49,6 +49,7 @@
     booklet:()=>`<path d="M-22 -18h22v36h-22z" fill="#fff" stroke="${T}" stroke-width="2"/>`+lines(-11,0,22,36,3)+g(K('ob','--sx:-1','L'),`<path d="M0 -18h22v36h-22z" fill="${TI}" stroke="${T}" stroke-width="2"/>`+lines(11,0,22,36,3,T))+`<line x1="0" y1="-20" x2="0" y2="20" stroke="${O}" stroke-width="2.5"/>`,
     toJpg:()=>toImg('JPG'),toPng:()=>toImg('PNG'),toWebp:()=>toImg('WEBP'),
     toWord:()=>g(K('ob','--dx:-21px;--s:.62'),pdf(0,0,36,46))+g(K('ic','--dx:-16px;--s:.3;--o:0'),page(18,0,30,38,lines(18,0,30,38,3,T)+badge(18,9,'DOC',.85))),
+    toPpt:()=>g(K('ob','--dx:-21px;--s:.62'),pdf(0,0,36,46))+g(K('ic','--dx:-16px;--s:.3;--o:0'),`<rect x="2" y="-15" width="34" height="25" rx="3" fill="#fff" stroke="${T}" stroke-width="2"/><path d="M8 -8h14M8 -2h20" stroke="${T}" stroke-width="2"/>`+badge(18.5,15,'PPT',.85)),
     toExcel:()=>g(K('ob','--dx:-21px;--s:.62'),pdf(0,0,36,46))+g(K('ic','--dx:-16px;--s:.3;--o:0'),`<rect x="3" y="-18" width="31" height="30" rx="3" fill="#fff" stroke="${T}" stroke-width="2"/><path d="M3 -9h31M3 -2h31M3 5h31M13.5 -18v30M24 -18v30" stroke="${T}" stroke-width="1.5"/>`+badge(18.5,15,'XLS',.85)),
     wordTo:()=>g(K('ob','--dx:-21px;--s:.62'),page(0,-2,36,46,lines(0,-6,36,40,4,T)+badge(0,19,'DOC',1)))+g(K('ic','--dx:-16px;--s:.3;--o:0'),pdf(18,0,28,36)),
     excelTo:()=>g(K('ob','--dx:-21px;--s:.62'),`<rect x="-21" y="-22" width="42" height="40" rx="4" fill="#fff" stroke="${T}" stroke-width="2.4"/><path d="M-21 -12h42M-21 -2h42M-21 8h42M-7 -22v40M7 -22v40" stroke="${T}" stroke-width="1.8"/>`+badge(0,21,'XLS',1))+g(K('ic','--dx:-16px;--s:.3;--o:0'),pdf(18,0,28,36)),

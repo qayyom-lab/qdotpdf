@@ -40,15 +40,22 @@ export function fontFiles(PDFLib, pdf) {
   if (asked.has(pdf)) return asked.get(pdf);
   const { PDFName, PDFDict, PDFRawStream, decodePDFRawStream } = PDFLib, found = new Map();
   asked.set(pdf, found);
-  for (const [, object] of pdf.context.enumerateIndirectObjects()) {
-    if (!(object instanceof PDFDict)) continue;
+  const read = object => {
     const file = object.get(PDFName.of('FontFile2')) || object.get(PDFName.of('FontFile3')), name = object.get(PDFName.of('FontName'));
-    if (!file || !name) continue;
+    if (!file || !name) return;
     try {
       const stream = pdf.context.lookup(file);
-      if (!(stream instanceof PDFRawStream)) continue;
+      if (!(stream instanceof PDFRawStream)) return;
       const facts = insideOf(decodePDFRawStream(stream).decode());
       if (facts.name || facts.weight) found.set(name.decodeText?.() || String(name).slice(1), facts);
+    } catch { /* measured from its letters instead */ }
+  };
+  for (const [, object] of pdf.context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFDict)) continue;
+    read(object);
+    try { // "Microsoft Print to PDF" writes the facts inside the font itself
+      const list = object.get(PDFName.of('DescendantFonts')) && object.lookup(PDFName.of('DescendantFonts')), inner = list ? list.lookup(0) : object, facts = inner?.get?.(PDFName.of('FontDescriptor'));
+      if (facts instanceof PDFDict) read(facts);
     } catch { /* measured from its letters instead */ }
   }
   return found;

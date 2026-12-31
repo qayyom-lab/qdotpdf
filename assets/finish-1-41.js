@@ -28,7 +28,7 @@
     + ';stroke-dasharray:' + C + ';stroke-dashoffset:' + (C * (1 - fraction)) + '"/>'
     + (big != null ? '<text x="75" y="80">' + esc(big) + '</text><text class="s" x="75" y="101">' + esc(small || '') + '</text>' : '')
     + '</svg>';
-  const ICONS = { PDF: 'PDF file', XLSX: 'Excel file', CSV: 'CSV file', DOCX: 'Word file' }; // these have an icon of their own
+  const ICONS = { PDF: 'PDF file', XLSX: 'Excel file', CSV: 'CSV file', DOCX: 'Word file', PPTX: 'PowerPoint file' }; // these have an icon of their own
   const iconHtml = (label) => ICONS[label]
     ? '<img src="assets/brand/qdotpdf-file-' + label.toLowerCase() + '.png" alt="' + ICONS[label] + '" width="129" height="150">'
     : '<span class="f141-file"><img src="assets/brand/qdotpdf-file-blank.png" alt="" aria-hidden="true" width="129" height="150"><b class="' + (label.length > 4 ? 'long' : '') + '">' + esc(label) + '</b></span>';
@@ -41,7 +41,7 @@
       ['grayscale-pdf.html', 'Grayscale PDF'], ['multiple-pages-per-sheet.html', 'Pages per sheet'], ['booklet-pdf.html', 'Booklet PDF']]],
     ['Edit & sign', [['edit-pdf.html', 'Edit PDF'], ['sign-pdf.html', 'Sign PDF'], ['fill-pdf-forms.html', 'Fill PDF forms'], ['flatten-pdf.html', 'Flatten PDF'],
       ['add-page-numbers-to-pdf.html', 'Add page numbers'], ['watermark-pdf.html', 'Watermark PDF']]],
-    ['Convert', [['pdf-to-word.html', 'PDF to Word'], ['pdf-to-excel.html', 'PDF to Excel'], ['pdf-to-jpg.html', 'PDF to JPG'], ['pdf-to-png.html', 'PDF to PNG'], ['pdf-to-webp.html', 'PDF to WebP'], ['pdf-to-text.html', 'PDF to text']]],
+    ['Convert', [['pdf-to-word.html', 'PDF to Word'], ['pdf-to-excel.html', 'PDF to Excel'], ['pdf-to-powerpoint.html', 'PDF to PowerPoint'], ['pdf-to-jpg.html', 'PDF to JPG'], ['pdf-to-png.html', 'PDF to PNG'], ['pdf-to-webp.html', 'PDF to WebP'], ['pdf-to-text.html', 'PDF to text']]],
     ['Security', [['protect-pdf.html', 'Protect PDF'], ['unlock-pdf.html', 'Unlock PDF'], ['redact-pdf.html', 'Redact PDF'], ['pdf-metadata.html', 'PDF metadata']]]
   ];
   // Word and Excel results go on with the PDF they were made from (`source`), because the PDF tools open PDFs only.
@@ -71,7 +71,7 @@
     const plain = link && page === 'redact-pdf.html' && !v.preview.querySelector('figure') && v.drawn !== link.href; // Redact draws no preview of its own
     if (!plain && !v.preview.querySelector('figure:not([data-fp])')) return;
     if (plain) v.drawn = link.href;
-    pagesKit ||= import('./finish-pages.js?v=stage-1-59z3');
+    pagesKit ||= import('./finish-pages.js?v=stage-1-61d');
     pagesKit.then((kit) => { kit.prepare(v.done, v.preview); if (plain) return kit.drawPages(v.done, v.preview); }).catch(() => {});
   };
 
@@ -246,6 +246,7 @@
     if (e === 'pdf') return ['Done.', 'Your PDF is ready'];
     if (e === 'txt') return ['Done.', 'Your text file is ready'];
     if (e === 'docx') return ['Done.', 'Your Word document is ready'];
+    if (e === 'pptx') return ['Done.', 'Your presentation is ready'];
     if (e === 'xlsx') return ['Done.', 'Your Excel file is ready'];
     if (e === 'csv') return ['Done.', 'Your CSV file is ready'];
     if (isImg(e)) return ['Done.', 'Your image is ready'];
@@ -356,7 +357,7 @@
     const list = v.preview.querySelector('.sp-results');
     const strip = list || v.preview.querySelector('.merge-result-strip, .preview-strip, .finish-preview-strip');
     const n = list && parts > 1 ? parts : isPdf ? (pagesFromInfo || figures) : figures;
-    const what = list && parts > 1 ? 'PDF' : isPdf || strip?.classList.contains('office-strip') ? 'page' : 'preview';
+    const what = list && parts > 1 ? 'PDF' : isPdf || strip?.classList.contains('office-strip') ? (links.some((l) => extOf(l.getAttribute('download')) === 'pptx') ? 'slide' : 'page') : 'preview';
     const gh = strip ? (String(n) === '1' ? '<b>1 ' + what + '</b> · open it to see it large' : n ? '<b>All ' + n + ' ' + what + 's</b> · ' + (list && parts > 1 ? 'open or download any page' : 'open any one large, or download only that one') : '<b>Your result</b>') : '';
     if (v.gridText.dataset.v !== gh) { v.gridText.dataset.v = gh; v.gridText.innerHTML = gh; }
     if (strip && strip.getAttribute('aria-label') !== 'Preview of the result. Scroll to check every page.') strip.setAttribute('aria-label', 'Preview of the result. Scroll to check every page.');
