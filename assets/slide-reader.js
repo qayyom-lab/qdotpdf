@@ -2,7 +2,7 @@
 // Words and tables come from office-reader.js. This file adds what presentations are made of: shapes, colour blends,
 // cut pictures and see-through parts, in the order they are painted. All positions are in points from the top left.
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { readDocument, makeLines, lineSegs, lineBoxes, ruledTables, isChart, fillCells, paragraphs, joinLines, encode, blendOf, channels, colorAt, getObject, near, area, hits, overlapArea } from './office-reader.js?v=stage-1-61c';
+import { readDocument, makeLines, lineSegs, lineBoxes, ruledTables, isChart, fillCells, paragraphs, joinLines, encode, blendOf, channels, colorAt, getObject, near, area, hits, overlapArea } from './office-reader.js?v=stage-1-61d';
 
 const { OPS, Util } = pdfjs;
 const hex = (r, g, b) => [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('').toUpperCase();

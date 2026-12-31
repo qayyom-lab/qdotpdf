@@ -28,7 +28,7 @@
     + ';stroke-dasharray:' + C + ';stroke-dashoffset:' + (C * (1 - fraction)) + '"/>'
     + (big != null ? '<text x="75" y="80">' + esc(big) + '</text><text class="s" x="75" y="101">' + esc(small || '') + '</text>' : '')
     + '</svg>';
-  const ICONS = { PDF: 'PDF file', XLSX: 'Excel file', CSV: 'CSV file', DOCX: 'Word file' }; // these have an icon of their own
+  const ICONS = { PDF: 'PDF file', XLSX: 'Excel file', CSV: 'CSV file', DOCX: 'Word file', PPTX: 'PowerPoint file' }; // these have an icon of their own
   const iconHtml = (label) => ICONS[label]
     ? '<img src="assets/brand/qdotpdf-file-' + label.toLowerCase() + '.png" alt="' + ICONS[label] + '" width="129" height="150">'
     : '<span class="f141-file"><img src="assets/brand/qdotpdf-file-blank.png" alt="" aria-hidden="true" width="129" height="150"><b class="' + (label.length > 4 ? 'long' : '') + '">' + esc(label) + '</b></span>';
@@ -71,7 +71,7 @@
     const plain = link && page === 'redact-pdf.html' && !v.preview.querySelector('figure') && v.drawn !== link.href; // Redact draws no preview of its own
     if (!plain && !v.preview.querySelector('figure:not([data-fp])')) return;
     if (plain) v.drawn = link.href;
-    pagesKit ||= import('./finish-pages.js?v=stage-1-61c');
+    pagesKit ||= import('./finish-pages.js?v=stage-1-61d');
     pagesKit.then((kit) => { kit.prepare(v.done, v.preview); if (plain) return kit.drawPages(v.done, v.preview); }).catch(() => {});
   };
 

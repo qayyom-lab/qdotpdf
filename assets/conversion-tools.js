@@ -727,8 +727,8 @@ async function process(PDFLib, bytes, setProgress, job) {
   if (['word', 'excel', 'powerpoint'].includes(kind)) {
     const selected = [...pageRange(fields.range.value, state.pageCount)].sort((a, b) => a - b);
     if (!selected.length) throw Error('Choose at least one page to convert.');
-    const [{ readDocument }, files, views] = await Promise.all([import('./office-reader.js?v=stage-1-61c'), import('./office-files.js?v=stage-1-61c'), import('./office-view.js?v=stage-1-61c')]);
-    const slides = kind === 'powerpoint' && await Promise.all([import('./slide-reader.js?v=stage-1-61c'), import('./slide-files.js?v=stage-1-61c')]);
+    const [{ readDocument }, files, views] = await Promise.all([import('./office-reader.js?v=stage-1-61d'), import('./office-files.js?v=stage-1-61d'), import('./office-view.js?v=stage-1-61d')]);
+    const slides = kind === 'powerpoint' && await Promise.all([import('./slide-reader.js?v=stage-1-61d'), import('./slide-files.js?v=stage-1-61d')]);
     const word = kind === 'word', csv = !word && !slides && fields.format.value === 'csv', same = !word && !slides && !csv && fields.content.value === 'same', pdf = await viewPdf(bytes);
     let doc, source;
     try {
