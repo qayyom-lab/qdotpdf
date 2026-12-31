@@ -163,26 +163,33 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     setDirections(paper);
   }
   async function relayout() {
-    const token = ++layoutToken;
+    const token = ++layoutToken, laidTop = state.settings.marginTop;
     try {
       const result = await layoutPages(paper.innerHTML, state.settings);
       if (token !== layoutToken) return;
       state.pages = result.pages;
+      state.laidTop = laidTop;
       drawMarks();
+      rulers?.draw();
       status();
     } catch (error) { console.warn('Page layout failed', error); }
+  }
+  // Where each page starts on the screen: "top" is the dashed line, "paperTop" the top edge of the printed page.
+  function pageBands() {
+    const bands = [], marginTop = state.laidTop ?? state.settings.marginTop;
+    state.pages.forEach((p, i) => {
+      if (p.start == null) return;
+      const y = i === 0 ? 0 : p.prev != null && p.prev < p.start ? (p.prev + p.start) / 2 : p.start - 3;
+      bands.push({ page: i, top: y, paperTop: i === 0 ? 0 : p.start - marginTop });
+    });
+    return bands;
   }
   function drawMarks() {
     const [, pageH] = pageBox(state.settings);
     marks.replaceChildren();
     Object.assign(marks.style, { top: paper.offsetTop + 'px', left: paper.offsetLeft + 'px', width: paper.offsetWidth + 'px' });
-    const s = state.settings, bands = [];
-    state.pages.forEach((p, i) => {
-      if (p.start == null) return;
-      const y = i === 0 ? 0 : p.prev != null && p.prev < p.start ? (p.prev + p.start) / 2 : p.start - 3;
-      bands.push({ page: i, top: y, paperTop: i === 0 ? 0 : p.start - s.marginTop });
-      if (i > 0) marks.append(h('div', { class: 'doc-page-mark', style: `top:${y}pt` }, h('span', { text: 'Page ' + (i + 1) })));
-    });
+    const s = state.settings, bands = pageBands();
+    for (const b of bands) if (b.page > 0) marks.append(h('div', { class: 'doc-page-mark', style: `top:${b.top}pt` }, h('span', { text: 'Page ' + (b.page + 1) })));
     if (full) {
       const last = state.pages[state.pages.length - 1];
       const lastStart = last.start == null ? 0 : last.start;
@@ -882,7 +889,7 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
   const rulers = full ? makeRulers() : null;
   function makeRulers() {
     const top = h('div', { class: 'doc-hruler', 'aria-hidden': 'true' });
-    const side = h('div', { class: 'doc-vruler', 'aria-hidden': 'true' });
+    const side = h('div', { class: 'doc-vrulers', 'aria-hidden': 'true' });
     const unitLabel = h('button', { type: 'button', class: 'doc-ruler-unit', title: 'Change ruler unit', onclick: () => {
       const keys = Object.keys(UNITS); unit = keys[(keys.indexOf(unit) + 1) % keys.length];
       try { localStorage.setItem(UNIT_KEY, unit); } catch {}
@@ -912,9 +919,39 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     }
     const handle = (cls, title) => h('span', { class: 'doc-ruler-h ' + cls, title, role: 'slider', 'aria-label': title });
     const hLeft = handle('ml', 'Left margin'), hRight = handle('mr', 'Right margin'), hFirst = handle('fi', 'First line indent'), hIndent = handle('li', 'Left indent');
-    const vTop = handle('mt', 'Top margin'), vBottom = handle('mb', 'Bottom margin');
     top.append(h('span', { class: 'doc-ruler-margin a' }), h('span', { class: 'doc-ruler-margin b' }), hLeft, hRight, hFirst, hIndent);
-    side.append(h('span', { class: 'doc-ruler-margin a' }), h('span', { class: 'doc-ruler-margin b' }), vTop, vBottom);
+    // Stage 1.60a: one side ruler per page. Each measures from the top edge of its own printed page and shows
+    // only the part that is on the screen (the editor closes up the empty space between two pages).
+    const strips = [];
+    function makeStrip() {
+      const scale = h('div', { class: 'doc-vruler-scale' });
+      const vTop = handle('mt', 'Top margin'), vBottom = handle('mb', 'Bottom margin');
+      const a = h('span', { class: 'doc-ruler-margin a' }), b = h('span', { class: 'doc-ruler-margin b' });
+      scale.append(a, b, vTop, vBottom);
+      const el = h('div', { class: 'doc-vruler' }, scale);
+      side.append(el);
+      drag(vTop, 'y', pt => { const v = clampM(pt); custom({ marginTop: v }); return v; }, 'Top margin', scale);
+      drag(vBottom, 'y', pt => { const v = clampM(pageBox(state.settings)[1] - pt); custom({ marginBottom: v }); return v; }, 'Bottom margin', scale);
+      return { el, scale, a, b, vTop, vBottom, key: '' };
+    }
+    function drawSide(s, hgt) {
+      const bands = pageBands();
+      while (strips.length > bands.length) strips.pop().el.remove();
+      const key = [unit, hgt, state.zoom < 0.8].join();
+      bands.forEach((band, i) => {
+        const strip = strips[i] || (strips[i] = makeStrip());
+        const from = Math.max(band.top, band.paperTop);
+        const to = Math.min(i < bands.length - 1 ? bands[i + 1].top : Infinity, band.paperTop + hgt);
+        strip.el.style.top = from + 'pt';
+        strip.el.style.height = Math.max(0, to - from) + 'pt';
+        strip.scale.style.top = band.paperTop - from + 'pt';
+        strip.scale.style.height = hgt + 'pt';
+        if (strip.key !== key) { ticks(strip.scale, hgt, true); strip.key = key; } // typing only moves the strips
+        strip.a.style.height = strip.vTop.style.top = s.marginTop + 'pt';
+        strip.b.style.height = s.marginBottom + 'pt';
+        strip.vBottom.style.top = (hgt - s.marginBottom) + 'pt';
+      });
+    }
     function currentBlock() {
       const node = savedRange?.startContainer;
       const el = node && (node.nodeType === 1 ? node : node.parentElement);
@@ -922,15 +959,12 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     }
     function draw() {
       const s = state.settings, [w, hgt] = pageBox(s);
-      top.style.width = w + 'pt'; side.style.height = hgt + 'pt';
-      ticks(top, w, false); ticks(side, hgt, true);
+      top.style.width = w + 'pt';
+      ticks(top, w, false); drawSide(s, hgt);
       unitLabel.textContent = unit;
       top.querySelector('.a').style.width = s.marginLeft + 'pt';
       top.querySelector('.b').style.width = s.marginRight + 'pt';
-      side.querySelector('.a').style.height = s.marginTop + 'pt';
-      side.querySelector('.b').style.height = s.marginBottom + 'pt';
       hLeft.style.left = s.marginLeft + 'pt'; hRight.style.left = (w - s.marginRight) + 'pt';
-      vTop.style.top = s.marginTop + 'pt'; vBottom.style.top = (hgt - s.marginBottom) + 'pt';
       const b = currentBlock();
       const cs = b ? getComputedStyle(b) : null;
       const pr = paper.getBoundingClientRect(), k = pr.width / w || 1;
@@ -938,10 +972,10 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
       const indent = cs ? parseFloat(cs.textIndent) * 0.75 : 0;
       hIndent.style.left = left + 'pt'; hFirst.style.left = left + indent + 'pt';
     }
-    function drag(el, axis, onMove, label) {
+    function drag(el, axis, onMove, label, scale = top) {
       el.addEventListener('pointerdown', e => {
         e.preventDefault(); el.setPointerCapture(e.pointerId); commit();
-        const origin = (axis === 'x' ? top : side).getBoundingClientRect();
+        const origin = scale.getBoundingClientRect();
         const k = (axis === 'x' ? origin.width / pageBox(state.settings)[0] : origin.height / pageBox(state.settings)[1]) || 1;
         tip.hidden = false;
         const move = ev => {
@@ -960,8 +994,6 @@ export function createDocEditor({ mount, toolbarMount, mode = 'full', settings =
     const custom = patch => { Object.assign(state.settings, patch, { margins: 'custom' }); applySettings(); };
     drag(hLeft, 'x', pt => { const v = clampM(pt); custom({ marginLeft: v }); return v; }, 'Left margin');
     drag(hRight, 'x', pt => { const v = clampM(pageBox(state.settings)[0] - pt); custom({ marginRight: v }); return v; }, 'Right margin');
-    drag(vTop, 'y', pt => { const v = clampM(pt); custom({ marginTop: v }); return v; }, 'Top margin');
-    drag(vBottom, 'y', pt => { const v = clampM(pageBox(state.settings)[1] - pt); custom({ marginBottom: v }); return v; }, 'Bottom margin');
     drag(hIndent, 'x', pt => {
       const v = Math.max(0, pt - state.settings.marginLeft);
       for (const b of blocksInSelection()) b.style.marginLeft = (b.tagName === 'LI' ? 0 : v) + 'pt';

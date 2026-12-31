@@ -1,3 +1,10 @@
+# QdotPDF Stage 1.60a (31 Dec 2026, test copy, not live): side ruler on every page in Create PDF
+
+- Create PDF: every page has its own side ruler. Before, it stopped at the end of page 1. Each ruler measures from the top edge of its own page, so the numbers match the PDF. The editor closes up the empty space between two pages, so on page 2 and later the ruler often starts close to the top margin (about 15 to 20 mm) instead of at 0.
+- Create PDF: the top and bottom margins can be dragged on the ruler of any page where they show.
+
+Changed files: assets/doc-editor.js, assets/doc-editor.css, and the version numbers in assets/doc-finish.js, assets/create-pdf.js, assets/text-to-pdf.js, create-pdf.html and text-to-pdf.html.
+
 # QdotPDF Stage 1.60 (30 Dec 2026): new footer, new Guides pages, longer text on 7 tool pages and a better Edit PDF
 
 To test: double-click Start-QdotPDF.cmd in this folder and scroll to the bottom of any page.
