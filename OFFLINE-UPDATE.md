@@ -1,15 +1,15 @@
-# QdotPDF Stage 1.61 (31 Dec 2026, test copy, not live): PDF to PowerPoint
+# QdotPDF Stage 1.61 (31 Dec 2026): PDF to PowerPoint
 
 - New tool PDF to PowerPoint with two choices: "Exact look" (every line, picture and shape in its place) and "Easy to edit" (paragraphs, lists and tables). It works on scans too. Charts come back as shapes without their numbers.
 - PDF to PowerPoint is in the Convert menu, on the homepage under All tools, in the search and in the sitemap. The site now counts 40 tools.
 - Homepage: a new row of six coloured file tabs under the 8 big cards, for Word, Excel and PowerPoint in both directions. PowerPoint to PDF is marked "Soon" and has no link yet. The big cards PDF to Word, PDF to Excel and Excel to PDF are now JPG to PDF, Organize PDF and Protect PDF.
 - PDF to Word and PDF to Excel: fonts and table colours are right in files made with "Microsoft Print to PDF". Before, they turned into Times New Roman and grey.
 - PDF to Word, Easy to edit: short texts beside each other no longer break one word too early.
-- Contains the Create PDF fixes of the 1.60a test copy, listed below.
+- Contains the Create PDF fixes of 1.60a, listed below.
 
 New files: pdf-to-powerpoint.html, assets/slide-reader.js, assets/slide-files.js. No new outside library.
 
-# QdotPDF Stage 1.60a (31 Dec 2026, test copy, not live): side ruler on every page in Create PDF
+# QdotPDF Stage 1.60a (31 Dec 2026, published with 1.61): side ruler on every page in Create PDF
 
 - Create PDF: every page has its own side ruler. Before, it stopped at the end of page 1. Each ruler measures from the top edge of its own page, so the numbers match the PDF. The editor closes up the empty space between two pages, so on page 2 and later the ruler often starts close to the top margin (about 15 to 20 mm) instead of at 0.
 - Create PDF: the top and bottom margins can be dragged on the ruler of any page where they show.
