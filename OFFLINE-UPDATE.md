@@ -1,3 +1,10 @@
+# QdotPDF Stage 1.62 (test copy, not live): PowerPoint in the comparisons, dates and footer year
+
+- Sejda comparison: PDF to PowerPoint is in the table and the questions. It also says that PowerPoint to PDF is not available here yet.
+- Homepage question and the "Free PDF tools" guide: PDF to PowerPoint added. The guide's tool table also names Word to PDF.
+- Both comparisons and the "Free PDF tools" guide: new "Updated" date. "Checked on 6 December 2026" stays. Set the dates to the day of publishing.
+- Footer: the year is 2027 on every page and moves on by itself each January.
+
 # QdotPDF Stage 1.61 (31 Dec 2026): PDF to PowerPoint
 
 - New tool PDF to PowerPoint with two choices: "Exact look" (every line, picture and shape in its place) and "Easy to edit" (paragraphs, lists and tables). It works on scans too. Charts come back as shapes without their numbers.
