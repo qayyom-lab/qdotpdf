@@ -282,7 +282,7 @@ async function convert() {
     const book = await job.kit.Book.create(), nodes = []; let last = performance.now();
     for (const [i, page] of pages.entries()) {
       nodes.push(await paintPage(book, page, i, pages.length));
-      if (performance.now() - last > 60) { progress.set('Creating page ' + (i + 1) + ' of ' + pages.length + '…', i + 1, pages.length + 1); await new Promise(done => setTimeout(done, 0)); checkStageCancel(progress); last = performance.now(); }
+      if (performance.now() - last > 60) { progress.set('Creating page ' + (i + 1) + ' of ' + pages.length + '…', i + 1, pages.length + 1); await (document.hidden ? stageYield() : new Promise(done => setTimeout(done, 0))); checkStageCancel(progress); last = performance.now(); }
     }
     innerLinks(book.doc, nodes); if (outline.checked) bookmarks(book.doc);
     book.doc.setTitle(job.deck.title && !/^(powerpoint presentation|presentation|slide \d+)$/i.test(job.deck.title) ? job.deck.title : job.stem, { showInWindowTitleBar: true }); book.doc.setCreator('QdotPDF'); book.doc.setProducer('QdotPDF (https://qdotpdf.com)');
