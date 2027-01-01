@@ -3,6 +3,7 @@
 - Sejda comparison: PDF to PowerPoint is in the table and the questions. It also says that PowerPoint to PDF is not available here yet.
 - Homepage question and the "Free PDF tools" guide: PDF to PowerPoint added. The guide's tool table also names Word to PDF.
 - Both comparisons and the "Free PDF tools" guide: new "Updated" date. "Checked on 6 December 2026" stays. Set the dates to the day of publishing.
+- Homepage: the 8 big cards have a coloured line on top, orange or teal like their icon.
 - Footer: the year is 2027 on every page and moves on by itself each January.
 - "Watch on YouTube" is there for PNG to PDF, PDF to PNG, Compare PDF, PDF to Text and Text to PDF. Nine more follow when Duet has uploaded them: Grayscale, Resize, Add blank pages, Multiple pages per sheet, Booklet, Flatten, Metadata, WebP to PDF, PDF to WebP. The links work for visitors only when the videos are Public.
 
