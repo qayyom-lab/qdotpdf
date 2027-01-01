@@ -61,12 +61,14 @@ function plan() {
   for (let i = 0; i < use.length; i += count) pages.push({ paper: { w: W, h: H }, framed: count > 1 && frame.checked, slots: use.slice(i, i + count).map((slide, n) => ({ slide, x: x0 + (n % cols) * (sw + gx), y: y0 + Math.floor(n / cols) * (sh + gy), scale })) });
   return pages;
 }
+/** With one slide per page the numbers are the slide's own, as in PowerPoint. A handout has page numbers. */
+const bySlide = () => radio('pp-layout') !== 'many', label = (page, index, total) => bySlide() ? { word: 'Slide', number: job.deck.slides[page.slots[0].slide].number, total: job.deck.slides.at(-1).number } : { word: 'Page', number: index + 1, total };
 /** Draws one page: its slides, their frames and the page number. Returns { node, jumps }. */
 async function paintPage(book, page, index, total) {
   const { kit, deck } = job, pen = new kit.SlidePen(book, page.paper.w, page.paper.h), { w, h } = deck.size;
   for (const s of page.slots) { pen.push(s.scale, s.x, s.y); await kit.paintSlide(pen, deck.slides[s.slide], deck); if (page.framed) pen.stroke([['M', 0, 0], ['L', w, 0], ['L', w, h], ['L', 0, h], ['Z']], { hex: '8C969B', width: .6 / s.scale, join: 0 }); pen.pop(); }
   if (numbers.value !== 'off' && !(skip.checked && !index)) {
-    const text = numberStyle.value.replace('&P', index + 1).replace('&N', total), k = Math.max(1, Math.min(page.paper.w, page.paper.h) / 595), size = 10 * k, tw = kit.measure(text, NUMBER, size), side = 24 * k, x = { L: side, C: (page.paper.w - tw) / 2, R: page.paper.w - side - tw }[numbers.value[1]], y = numbers.value[0] === 't' ? side * .9 : page.paper.h - side * .55;
+    const at = label(page, index, total), text = numberStyle.value.replace('Page', at.word).replace('&P', at.number).replace('&N', at.total), k = Math.max(1, Math.min(page.paper.w, page.paper.h) / 595), size = 10 * k, tw = kit.measure(text, NUMBER, size), side = 24 * k, x = { L: side, C: (page.paper.w - tw) / 2, R: page.paper.w - side - tw }[numbers.value[1]], y = numbers.value[0] === 't' ? side * .9 : page.paper.h - side * .55;
     if (radio('pp-layout') === 'slide') { pen.push(); pen.fade(.8); pen.rect(x - 4 * k, y - size * .95, tw + 8 * k, size * 1.3, 'FFFFFF'); pen.pop(); } // readable on a dark slide too
     await pen.text(text, NUMBER, x, y, { size, color: '333333' });
   }
@@ -95,7 +97,9 @@ function refresh(again = true) {
   $('pp-range-hint').textContent = !range.value.trim() ? 'This presentation has ' + plural(total, 'slide') + '.' : use.length ? plural(use.length, 'slide') + ' of ' + total + ' chosen.' : 'Type slide numbers from 1 to ' + total + ', such as 1-3, 5.';
   $('pp-bookmarks').hidden = !slides.some(s => s.title); $('pp-slides-group').hidden = total < 2; run.disabled = !use.length;
   [...form.querySelectorAll('.oc-group')].filter(g => !g.hidden).forEach((g, i) => { g.querySelector('.oc-step').textContent = i + 1; });
-  const on = numbers.value !== 'off', doubled = on && layout === 'slide' && job.ownNumbers; $('xl-style').hidden = !on; $('pp-skip-line').hidden = !on || pages.length < 2;
+  const word = bySlide() ? 'Slide' : 'Page'; $('pp-numbers-title').textContent = word + ' numbers'; $('pp-numbers-group').setAttribute('aria-label', word + ' numbers'); $('pp-skip-text').textContent = 'No number on the first ' + word.toLowerCase();
+  for (const option of numberStyle.options) option.textContent = option.value.replace('Page', word).replace('&P', 1).replace('&N', 9);
+  const on = numbers.value !== 'off', doubled = on && layout !== 'many' && job.ownNumbers; $('xl-style').hidden = !on; $('pp-skip-line').hidden = !on || pages.length < 2;
   $('pp-numbers-hint').hidden = !doubled; $('pp-numbers-hint').textContent = doubled ? 'This file already has its own slide numbers. Choose Off to keep only those.' : '';
   $('xl-summary').textContent = !use.length ? 'Choose at least one slide' : [plural(pages.length, 'page'), sizeName(pages[0].paper), layout === 'many' ? plural(use.length, 'slide') : pages[0].paper.w > pages[0].paper.h ? 'Landscape' : 'Portrait'].join(' · ');
   showPage();
@@ -109,7 +113,7 @@ function showPage() {
   const { pages } = job, total = pages.length, version = ++turn, page = pages[job.page];
   clearTimeout(wait);
   previous.disabled = job.page <= 0; next.disabled = job.page >= total - 1;
-  $('print-preview-number').textContent = total ? 'Page ' + (job.page + 1) + ' of ' + total : ''; markPage();
+  $('print-preview-number').textContent = total ? (at => at.word + ' ' + at.number + ' of ' + at.total)(label(page, job.page, total)) : ''; markPage();
   $('xl-scale').textContent = !total ? 'Type the slides you want.' : radio('pp-layout') === 'slide' ? 'Each page has the size of the slide, as in PowerPoint.' : 'Slides are shown at ' + Math.round(page.slots[0].scale * 100) + '% of their size.';
   stage.style.visibility = total ? '' : 'hidden'; if (!total) return;
   stage.style.setProperty('--shape', page.paper.w / page.paper.h); applyZoom();
@@ -172,9 +176,9 @@ function listPages() {
   strip.replaceChildren(...pages.map((page, i) => {
     const button = document.createElement('button'), small = document.createElement('canvas'), number = document.createElement('span');
     button.type = 'button'; button.className = 'xl-mini'; button.dataset.page = i; button.tabIndex = -1; button.style.setProperty('--shape', page.paper.w / page.paper.h);
-    button.setAttribute('aria-label', 'Page ' + (i + 1));
+    const at = label(page, i, pages.length); button.setAttribute('aria-label', at.word + ' ' + at.number);
     const old = before[i]?.querySelector('canvas'); small.width = small.height = 1; if (old?.width > 1) { small.width = old.width; small.height = old.height; small.getContext('2d').drawImage(old, 0, 0); } // the old picture stays until the new one is ready
-    number.textContent = i + 1; button.append(small, number); return button;
+    number.textContent = at.number; button.append(small, number); return button;
   }));
   strip.scrollLeft = from; for (const button of strip.children) watcher.observe(button);
 }
