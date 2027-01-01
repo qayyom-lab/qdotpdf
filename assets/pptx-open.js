@@ -255,7 +255,7 @@ async function shapeOf(n, ctx, deck, owner) {
   if (n.localName === 'graphicFrame') {
     const data = kid(n, 'graphic/graphicData'), uri = attr(data, 'uri') || '';
     if (/\/table$/.test(uri)) return { ...base, type: 'table', table: await tableOf(kid(data, 'tbl'), ctx, deck) };
-    if (/\/chart$/.test(uri)) { const chart = (await ctx.art.chart(relAttr(kids(data, 'chart')[0], 'id')))?.chart; if (chart) { chart.line ||= { none: true }; chart.fill ||= { none: true }; } /* on a slide a chart has no paper of its own */ return { ...base, type: chart ? 'chart' : 'empty', chart }; }
+    if (/\/chart$/.test(uri)) { const chart = (await ctx.art.chart(relAttr(kids(data, 'chart')[0], 'id')))?.chart; if (chart) { chart.slide = true; chart.line ||= { none: true }; chart.fill ||= { none: true }; } /* on a slide a chart has no paper of its own */ return { ...base, type: chart ? 'chart' : 'empty', chart }; }
     if (/\/diagram$/.test(uri)) return { ...base, type: 'group', ...await smartArt(data, ctx, deck, rect) };
     const pic = [...data?.getElementsByTagName('*') || []].find(e => e.localName === 'pic'); if (pic) { const s = await shapeOf(pic, ctx, deck, owner); if (s) return { ...s, rect, turn: base.turn }; }
     ctx.notes.add(/ole|chartex/.test(uri) ? /ole/.test(uri) ? 'object' : 'chart' : 'drawing'); return { ...base, type: 'empty' };

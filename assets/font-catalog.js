@@ -95,11 +95,16 @@ function loadFontkit() {
 const ASSETS_SLIDES = { 'Quattrocento Sans': { regular: 'fonts/quattrocentosans/QuattrocentoSans-Regular.ttf', bold: 'fonts/quattrocentosans/QuattrocentoSans-Bold.ttf', italic: 'fonts/quattrocentosans/QuattrocentoSans-Italic.ttf', boldItalic: 'fonts/quattrocentosans/QuattrocentoSans-BoldItalic.ttf' }, Liter: { regular: 'fonts/liter/Liter-Regular.ttf' }, Oranienbaum: { regular: 'fonts/oranienbaum/Oranienbaum-Regular.ttf' } };
 /** The styles a slide font really has, or null when it is not one of them. */
 export const slideFont = family => Object.hasOwn(ASSETS_SLIDES, family) ? ASSETS_SLIDES[family] : null;
+// Fonts that a presentation carries inside itself: only for that file, never kept.
+const OWN = new Map();
+export function addOwnFont(files) { const family = 'File font ' + (OWN.size + 1); OWN.set(family, files); return family; }
+export const ownFont = family => OWN.get(family) || null;
 export async function embedPdfFont(pdfDocument, name) {
   if (!name.startsWith('@embedded:')) return pdfDocument.embedFont(name);
   const [, family, style] = name.split(':');
+  const own = OWN.get(family);
   const files = Object.hasOwn(ASSETS, family) ? ASSETS : Object.hasOwn(ASSETS_SLIDES, family) ? ASSETS_SLIDES : ASSETS_ARABIC;
-  const path = Object.hasOwn(files, family) && (files[family][style] || files === ASSETS_SLIDES && files[family].regular);
+  const path = own ? 'own' : Object.hasOwn(files, family) && (files[family][style] || files === ASSETS_SLIDES && files[family].regular);
   if (!path) throw Error('This font style is unavailable.');
   if (!registered.has(pdfDocument)) {
     await loadFontkit();
@@ -109,7 +114,7 @@ export async function embedPdfFont(pdfDocument, name) {
     pdfDocument.registerFontkit(globalThis.fontkit);
     registered.add(pdfDocument);
   }
-  let pending = fontBytes.get(path);
+  let pending = own ? own[style] || own.regular || Object.values(own)[0] : fontBytes.get(path);
   if (!pending) {
     pending = fetch(new URL(path, import.meta.url)).then(response => {
       if (!response.ok) throw Error(`Could not load ${family} from the local package.`);

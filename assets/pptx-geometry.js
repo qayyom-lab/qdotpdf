@@ -18,8 +18,8 @@ function guides(shape, w, h, adj) {
   return get;
 }
 /** An arc as curves. Angles are those seen on the ellipse, as in the file. */
-function arc(out, px, py, rx, ry, start, sweep) {
-  if (!rx || !ry || !sweep) return [px, py]; const on = a => Math.atan2(rx * Math.sin(a), ry * Math.cos(a));
+function arc(out, px, py, rx, ry, start, sweep, ownX = rx, ownY = ry) {
+  if (!rx || !ry || !sweep) return [px, py]; const on = a => Math.atan2(ownX * Math.sin(a), ownY * Math.cos(a)); // angles count before the shape is stretched
   const s = start * RAD, whole = Math.abs(sweep) >= FULL, from = on(s); let turn = whole ? Math.sign(sweep) * 2 * Math.PI : on(s + sweep * RAD) - from; if (!whole) { while (sweep > 0 && turn < 0) turn += 2 * Math.PI; while (sweep < 0 && turn > 0) turn -= 2 * Math.PI; while (Math.abs(sweep) > FULL / 2 && Math.abs(turn) < Math.PI - .01 && Math.abs(turn) < 1e-9) turn += Math.sign(sweep) * 2 * Math.PI; }
   const cx = px - rx * Math.cos(from), cy = py - ry * Math.sin(from), n = Math.max(1, Math.ceil(Math.abs(turn) / (Math.PI / 2) - 1e-9)), d = turn / n, k = 4 / 3 * Math.tan(d / 4); let a = from;
   for (let i = 0; i < n; i++) { const b = a + d, [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)]; out.push(['C', cx + rx * (ca - k * sa), cy + ry * (sa + k * ca), cx + rx * (cb + k * sb), cy + ry * (sb - k * cb), px = cx + rx * cb, py = cy + ry * sb]); a = b; }
@@ -32,7 +32,7 @@ export function outline(geom, width, height) {
     const [flags, pw, ph, body] = p.split('|'), kx = (+pw ? w / +pw : 1) / EMU, ky = (+ph ? h / +ph : 1) / EMU, list = []; let x = 0, y = 0, sx = 0, sy = 0, open = false, drawn = false;
     for (const step of (body || '').split(',')) {
       const [op, ...names] = step.split(' '), q = names.map(get);
-      if (op === 'A') { [x, y] = arc(list, x, y, Math.abs(q[0] * kx), Math.abs(q[1] * ky), q[2], q[3]); drawn = true; continue; }
+      if (op === 'A') { [x, y] = arc(list, x, y, Math.abs(q[0] * kx), Math.abs(q[1] * ky), q[2], q[3], Math.abs(q[0]), Math.abs(q[1])); drawn = true; continue; }
       if (op === 'Z') { list.push(['Z']); x = sx; y = sy; drawn = false; continue; }
       const P = q.map((v, i) => v * (i % 2 ? ky : kx));
       if (op === 'M') { if (drawn) open = true; list.push(['M', ...P]); [x, y] = P; sx = x; sy = y; drawn = false; }

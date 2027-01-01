@@ -1,7 +1,7 @@
 // PowerPoint to PDF: puts the words of every box in lines the way PowerPoint does and draws the slides.
 import bidiFactory from './vendor/bidi.min.mjs';
-import { Book, face, hasRtl, isExactFont, loadFonts, measure, readable } from './xlsx-pen.js?v=stage-1-61d';
-import { slideFont } from './font-catalog.js?v=stage-1-51b';
+import { Book, face, hasRtl, isExactFont, loadFont, loadFonts, measure, readable, useOwnFonts } from './xlsx-pen.js?v=stage-1-61d';
+import { addOwnFont, slideFont } from './font-catalog.js?v=stage-1-51b';
 import { drawArt } from './xlsx-drawing.js?v=stage-1-61d';
 import { arabicWidth, latinWidth, realFont } from './docx-widths.js?v=stage-1-61d';
 import { rectList, SlidePen } from './pptx-pen.js?v=stage-1-63a';
@@ -13,12 +13,13 @@ const faces = new Map(), EAST = /[\u1100-\u11ff\u2e80-\u9fff\ua960-\ua97f\uac00-
 /** One object per font, size 1; the size is given where it is used. */
 function fontOf(name, bold, italic) { const id = name + '|' + !!bold + !!italic; if (!faces.has(id)) faces.set(id, { name, bold: !!bold, italic: !!italic, size: 1 }); return faces.get(id); }
 /** A font without a bold file of its own: PowerPoint makes its letters thicker. */
-const thin = name => { const own = Object.entries(FAMILY).find(([k]) => k === (name || '').toLowerCase()); return !!own && !slideFont(own[1])?.bold; }, FAMILY = { liter: 'Liter', oranienbaum: 'Oranienbaum' };
+const carried = new Map(), thin = name => { if (carried.has((name || '').toLowerCase())) return !carried.get(name.toLowerCase()).bold; const own = Object.entries(FAMILY).find(([k]) => k === (name || '').toLowerCase()); return !!own && !slideFont(own[1])?.bold; }, FAMILY = { liter: 'Liter', oranienbaum: 'Oranienbaum' };
 const nameOf = (face, theme, other = 'Calibri') => { if (!face) return other; if (face[0] === '+') return theme.faces[face] || (/-(ea|cs)$/.test(face) ? theme.faces[face.slice(0, 4) + 'lt'] : '') || other; return face; };
 const kerned = new Map();
 function kerning(text, f) { if (text.length < 2 || hasRtl(text)) return 0; const v = face(f), id = v.main.key + '|' + text; let k = kerned.get(id); if (k === undefined) { try { const { real } = v.main; k = real.layout(text, { kern: true, liga: false, clig: false, calt: false }).advanceWidth; for (const g of real.glyphsForString(text)) k -= g.advanceWidth; k /= real.unitsPerEm; } catch { k = 0; } if (kerned.size > 60000) kerned.clear(); kerned.set(id, k); } return k * v.stretch; }
 /** Width for size 1: the real font's numbers where they are known, else those of its stand-in. */
-function wide(text, f) {
+const wide = (text, f) => letters1(text, f) * (f.bold && thin(f.name) ? .984 : 1); // made-up bold is a little narrower in PowerPoint
+function letters1(text, f) {
   if (!text) return 0; const real = realFont(f.name, f.bold)?.widths;
   if (hasRtl(text)) return arabicWidth(text, f.name, f.bold, c => wide(c, f)) ?? measure(text, f, 1);
   if (!real) return latinWidth(text, f.name, t => measure(t, f, 1)) ?? measure(text, f, 1);
@@ -28,10 +29,11 @@ function wide(text, f) {
 function rise(f) { if (f.rise === undefined) { const real = realFont(f.name, f.bold)?.win, one = face(f).main, [up, down] = real || [one.up, one.down]; f.rise = 1.2 * up / (up + down); } return f.rise; }
 function lineMark(size, F, space, less) {
   let p = space?.pct ?? 1; if (space?.pts) p = space.pts / (1.2 * size); else p = Math.max(.1, p - less);
-  const up = space?.pts && p >= 1 ? .75 * space.pts / size : Math.max(F - 1.2 * Math.max(0, 1 - p), .9 * p); return { up: up * size, down: (1.2 * p - up) * size };
+  const up = space?.pts && p >= 1 ? .75 * space.pts / size : Math.max(F - 1.2 * Math.max(0, 1 - p), .9 * p); return { up: up * size, down: (1.2 * p - up) * size, rest: (1.2 - F) * size };
 }
 
 /* ---------- Words into lines ---------- */
+const scaled = (size, k) => k < 1 ? Math.max(1, Math.round(size * k)) : size * k; // shrunk text gets whole sizes in PowerPoint
 let bidi;
 const ROMAN = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
 function counted(type, v) {
@@ -44,9 +46,9 @@ const script = c => EAST.test(c) ? 'ea' : hasRtl(c) ? 'cs' : 'latin';
 function bits(par, k, env) {
   const out = []; let soft = null;
   for (const r of par.runs) {
-    const o = r.look, size = (o.size || 18) * k, rised = o.rise ? size * 2 / 3 : size; let text = r.field === 'number' ? String(env.number) : r.t; if (o.caps) text = text.toLocaleUpperCase?.() ?? text;
+    const o = r.look, size = scaled(o.size || 18, k), rised = o.rise ? size * 2 / 3 : size; let text = r.field === 'number' ? String(env.number) : r.t; if (o.caps) text = text.toLocaleUpperCase?.() ?? text; text = text.replace(/[\uff01-\uff5e]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\u3000/g, ' '); // wide signs of an East Asian keyboard
     const small = o.caps === 'small', main = nameOf(o.latin, env.theme, env.theme.faces['+mn-lt'] || 'Calibri'), signs = /^(wingdings|webdings|symbol)/i.test(main);
-    const add = (t, kind, name = main) => { if (signs && kind === 'w') { t = readable(t, main); name = 'Calibri'; } const f = fontOf(name, o.bold, o.italic), s = small ? rised * .8 : rised, letter = o.spc || 0, kern = o.kern !== undefined && o.kern !== null && o.kern > 0 && size >= o.kern; out.push({ kind, t, f, size: s, full: size, o, letter, up: o.rise ? o.rise * size : 0, w: kind === 'br' || kind === 'tab' ? 0 : (wide(t, f) + (kern ? kerning(t, f) : 0)) * s + letter * [...t].length, soft }); soft = null; };
+    const add = (t, kind, name = main) => { if (signs && kind === 'w') { t = readable(t, main); name = 'Calibri'; } const f = fontOf(name, o.bold, o.italic), s = small ? rised * .8 : rised, letter = o.spc || 0, kern = o.kern === undefined || o.kern === null || o.kern > 0 && size >= o.kern; out.push({ kind, t, f, size: s, full: size, o, letter, up: o.rise ? o.rise * size : 0, w: kind === 'br' || kind === 'tab' ? 0 : (wide(t, f) + (kern ? kerning(t, f) : 0)) * s + letter * [...t].length, soft }); soft = null; };
     for (const part of text.match(/\v|\t| +|[^\v\t ]+/g) || []) {
       if (part === '\v') add('', 'br'); else if (part === '\t') add('', 'tab'); else if (part[0] === ' ') add(part, 's');
       else for (const word of part.match(/[^-\u2013\u2014\u00ad\u200b]+[-\u2013\u2014\u00ad\u200b]*|[-\u2013\u2014\u00ad\u200b]+/g)) { let run = '', was = null; const flush = () => { if (run) add(run.replace(/[\u00ad\u200b]/g, ''), 'w', was === 'latin' ? main : nameOf(o[was], env.theme, main)); run = ''; }; for (const c of word) { const now = script(c); if (now !== was || now === 'ea') flush(); if (now === 'ea' || was === 'ea') soft = true; was = now; run += c; } flush(); soft = true; }
@@ -61,7 +63,7 @@ function cut(b, room) { const chars = [...b.t]; let n = 1, w = 0; for (; n <= ch
 function setLines(text, width, env) {
   const { box } = text, k = box.scale || 1, less = box.less || 0, lines = [], counts = [], wrap = box.wrap !== 'none';
   for (const [index, par] of text.paras.entries()) {
-    const all = bits(par, k, env), first = all.find(b => b.kind !== 'br') || null, end = par.end, endSize = (all.length ? all[all.length - 1].full : (end.size || 18) * k), endFont = all.length ? all[all.length - 1].f : fontOf(nameOf(end.latin, env.theme), end.bold, end.italic);
+    const all = bits(par, k, env), first = all.find(b => b.kind !== 'br') || null, end = par.end, endSize = (all.length ? all[all.length - 1].full : scaled(end.size || 18, k)), endFont = all.length ? all[all.length - 1].f : fontOf(nameOf(end.latin, env.theme), end.bold, end.italic);
     let mark = null; const lv = par.level, empty = !all.some(b => b.kind !== 'br');
     for (let i = lv + 1; i < 9; i++) counts[i] = null;
     if (par.bullet && !empty) {
@@ -72,9 +74,9 @@ function setLines(text, width, env) {
     const left = par.left, hang = par.left + par.indent, stops = par.tabs || [], lead = mark ? (hang + mark.w > left + .01 ? null : left) : hang; let line = null, x = 0, started = false;
     const open = () => { const firstLine = !started; line = { items: [], par, first: firstLine, x0: firstLine ? Math.max(0, mark ? hang : hang) : left, soft: 0 }; x = firstLine ? mark ? hang : hang : left; if (firstLine && mark) { line.items.push({ ...mark, x: hang }); x = lead ?? next(hang + mark.w, stops, par, left).at; } line.start = x; started = true; };
     const close = hard => {
-      const real = line.items.filter(i => i.kind !== 'br'); let up = 0, down = 0;
-      for (const i of real.length ? real.filter(i => i.kind !== 'mark' || real.length === 1) : [{ full: endSize, f: endFont }]) { const m = lineMark(i.full, rise(i.f), par.line, less); up = Math.max(up, m.up); down = Math.max(down, m.down); }
-      let last = line.items.length; while (last && line.items[last - 1].kind === 's') last--; line.trail = line.items.slice(last); line.body = line.items.slice(0, last); line.end = line.body.reduce((a, i) => Math.max(a, i.x + i.w), line.start); line.hard = hard; line.up = up; line.down = down; lines.push(line); line = null;
+      const real = line.items.filter(i => i.kind !== 'br'); let up = 0, down = 0, rest = 0;
+      for (const i of real.length ? real.filter(i => i.kind !== 'mark' || real.length === 1) : [{ full: endSize, f: endFont }]) { const m = lineMark(i.full, rise(i.f), par.line, less); up = Math.max(up, m.up); down = Math.max(down, m.down); rest = Math.max(rest, m.rest); }
+      let last = line.items.length; while (last && line.items[last - 1].kind === 's') last--; line.trail = line.items.slice(last); line.body = line.items.slice(0, last); line.end = line.body.reduce((a, i) => Math.max(a, i.x + i.w), line.start); line.hard = hard; line.up = up; line.down = down; line.rest = rest; lines.push(line); line = null;
     };
     const room = width - par.right; open();
     for (let i = 0; i < all.length; i++) {
@@ -94,7 +96,7 @@ function setLines(text, width, env) {
     if (line && (line.items.length || !lines.length || lines[lines.length - 1].par !== par)) close(true); else if (line && !all.length) close(true);
     const own = lines.filter(l => l.par === par), gap = s => !s ? 0 : s.pct !== undefined ? 1.2 * s.pct * (first?.full || endSize) : s.pts * (k < 1 ? 1 - less : 1); if (own.length) { own[0].before = index ? gap(par.before) : 0; own[own.length - 1].after = gap(par.after); own[own.length - 1].last = true; }
   }
-  return lines;
+  if (lines.length) { const end = lines[lines.length - 1]; end.down = Math.min(end.down, end.rest); } return lines; // below the last line PowerPoint adds no extra room
 }
 function next(x, stops, par, left) { const s = stops.find(t => t.at > x + .01); if (par.indent < 0 && left > x + .01 && (!s || s.at >= left)) return { at: left, align: 'l' }; if (s) return s; const d = par.tab || 72; return { at: (Math.floor(x / d + .0001) + 1) * d, align: 'l' }; }
 /** Places for the words of one line, from left to right on paper. */
@@ -146,7 +148,7 @@ function ends(list, line) {
     else if (e.type === 'stealth') { heads.push({ list: [['M', ...tip], ['L', ...at(L, W)], ['L', ...at(L * .65, 0)], ['L', ...at(L, -W)], ['Z']] }); set(at(Math.min(L * .6, far(tip, back)), 0)); }
     else if (e.type === 'diamond') heads.push({ list: [['M', ...at(-L / 2, 0)], ['L', ...at(0, W)], ['L', ...at(L / 2, 0)], ['L', ...at(0, -W)], ['Z']] });
     else if (e.type === 'oval') { const p = (d, s) => at(d * L / 2, s * W); heads.push({ list: [['M', ...p(-1, 0)], ['C', ...p(-1, c), ...p(-c, 1), ...p(0, 1)], ['C', ...p(c, 1), ...p(1, c), ...p(1, 0)], ['C', ...p(1, -c), ...p(c, -1), ...p(0, -1)], ['C', ...p(-c, -1), ...p(-1, -c), ...p(-1, 0)], ['Z']] }); }
-    else heads.push({ list: [['M', ...at(L * .9, W * .9)], ['L', ...at(w * .6, 0)], ['L', ...at(L * .9, -W * .9)]], open: true });
+    else { const long = ({ sm: 2, med: 3, lg: 4 }[e.len] || 3) + .5, wide = ({ sm: 2, med: 3, lg: 4 }[e.w] || 3) + .5, E = (long - .254) * w, half = (wide - .86) / 2 * w; heads.push({ list: [['M', ...at(E, half)], ['L', ...at(w * .985, 0)], ['L', ...at(E, -half)]], open: true }); set(at(Math.min(w * .985, far(tip, back)), 0)); }
   }, far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), steps = out.filter(q => q[0] !== 'Z'); if (steps.length < 2) return { list: out, heads };
   const a = steps[0], b = steps[1], y = steps[steps.length - 2], z = steps[steps.length - 1], before = z[0] === 'C' ? far(z.slice(3, 5), z.slice(5)) > .01 ? z.slice(3, 5) : z.slice(1, 3) : y.slice(-2), after = b[0] === 'C' && far(b.slice(1, 3), a.slice(1)) < .01 ? b.slice(3, 5) : b.slice(1, 3);
   one(line.tail, z.slice(-2), before, p => z.splice(-2, 2, ...p)); one(line.head, a.slice(1), after, p => a.splice(1, 2, ...p)); return { list: out, heads };
@@ -154,14 +156,14 @@ function ends(list, line) {
 function paintLine(pen, paths, line, box) {
   const f = line?.fill; if (!f || f.none || !(f.hex || f.stops) || line.width === undefined && !f) return; const hex = f.hex, width = Math.max(line.width || .01, .01), alpha = f.stops ? f.stops.reduce((a, s) => a + s[2], 0) / f.stops.length : f.alpha; if (!alpha) return;
   if (alpha < 1) { pen.push(); pen.fade(alpha); } const look = { hex, width, dash: line.dash?.map(v => Math.max(.01, v * width)), cap: line.cap || 0, join: line.join ?? 1, blend: f.stops && !(box.w < .1 && box.h < .1) ? f : null, box };
-  for (const p of paths) { const { list, heads } = p.open ? ends(p.list, { ...line, width }) : { list: p.list, heads: [] }; if (line.cmpd === 'dbl' && width > 2) { pen.stroke(list, look); pen.stroke(list, { ...look, hex: 'FFFFFF', width: width / 3, blend: null }); } else pen.stroke(list, look); for (const h of heads) if (h.open) pen.stroke(h.list, { ...look, dash: null, cap: 1 }); else pen.solid(h.list, hex); }
+  for (const p of paths) { const { list, heads } = p.open ? ends(p.list, { ...line, width }) : { list: p.list, heads: [] }; if (line.cmpd === 'dbl' && width > 2) { pen.stroke(list, look); pen.stroke(list, { ...look, hex: 'FFFFFF', width: width / 3, blend: null }); } else pen.stroke(list, look); for (const h of heads) if (h.open) pen.stroke(h.list, { ...look, dash: null, cap: 0, join: 0 }); else pen.solid(h.list, hex); }
   if (alpha < 1) pen.pop();
 }
 async function paintEffects(pen, s, paths, box, line) {
   const e = s.effects; if (!e || !e.shadow && !e.glow) return; const filled = paths.filter(p => p.fill !== false), body = solidOf(s.fill), lists = (body && filled.length ? filled : paths).map(p => p.list), edge = line?.fill && !line.fill.none && (line.fill.hex || line.fill.stops) ? line.width || .75 : 0; if (!body && !edge) return;
-  const look = { lists, stroke: body ? 0 : edge, w: box.w, h: box.h, picture: s.picture && s.fill.blip.image.kind === 'png' && s.fill.blip.image.clear && !s.fill.blip.crop ? await looked(s.fill.blip.image, s.fill.blip.looks) : null };
-  if (e.glow) { const p = await softShape({ ...look, hex: e.glow.hex, alpha: e.glow.alpha, blur: e.glow.r, grow: e.glow.r / 2 }); await pen.pictureIn(p.image, p.x, p.y, p.w, p.h); }
-  if (e.shadow) { const d = e.shadow, k = body && s.fill.hex && !s.fill.stops ? s.fill.alpha ?? 1 : 1, p = await softShape({ ...look, hex: d.hex, alpha: d.alpha * k, blur: d.blur }); if (!p) return; const a = (d.dir - (d.turns ? 0 : s.turn || 0)) * Math.PI / 180, dx = d.dist * Math.cos(a), dy = d.dist * Math.sin(a), ax = /l$/.test(d.algn) ? 0 : /r$/.test(d.algn) ? 1 : .5, ay = /^t/.test(d.algn) ? 0 : /^b/.test(d.algn) ? 1 : .5; await pen.pictureIn(p.image, box.w * ax * (1 - d.sx) + p.x * d.sx + dx, box.h * ay * (1 - d.sy) + p.y * d.sy + dy, p.w * d.sx, p.h * d.sy); }
+  const look = { lists, stroke: body ? 0 : edge, dash: body ? null : line?.dash?.map(v => Math.max(.01, v * (line.width || .75))), cap: line?.cap, w: box.w, h: box.h, picture: s.picture && s.fill.blip.image.kind === 'png' && s.fill.blip.image.clear && !s.fill.blip.crop ? await looked(s.fill.blip.image, s.fill.blip.looks) : null };
+  if (e.glow) { const p = await softShape({ ...look, hex: e.glow.hex, alpha: e.glow.alpha, blur: e.glow.r * .525, grow: e.glow.r * .45 }); await pen.pictureIn(p.image, p.x, p.y, p.w, p.h); }
+  if (e.shadow) { const d = e.shadow, see = body && s.fill.stops?.some(q => q[2] < 1) ? { ...s.fill, box: around(lists) || box } : null, k = body && s.fill.hex && !s.fill.stops ? s.fill.alpha ?? 1 : 1, p = await softShape({ ...look, hex: d.hex, alpha: d.alpha * k, blur: d.blur, see }); if (!p) return; const a = (d.dir - (d.turns ? 0 : s.turn || 0)) * Math.PI / 180, dx = d.dist * Math.cos(a), dy = d.dist * Math.sin(a), ax = /l$/.test(d.algn) ? 0 : /r$/.test(d.algn) ? 1 : .5, ay = /^t/.test(d.algn) ? 0 : /^b/.test(d.algn) ? 1 : .5; await pen.pictureIn(p.image, box.w * ax * (1 - d.sx) + p.x * d.sx + dx, box.h * ay * (1 - d.sy) + p.y * d.sy + dy, p.w * d.sx, p.h * d.sy); }
 }
 /** One line of words. x, y = left end and baseline. */
 async function paintWords(pen, items, x0, y, line, env, whole) {
@@ -174,13 +176,21 @@ async function paintWords(pen, items, x0, y, line, env, whole) {
     const write = async (color, dx = 0, dy = 0) => { if (i.kind === 'tab' || !i.t.trim()) return; const plain = measure(i.t, i.f, i.size), n = [...i.t].length, body = i.w - i.letter * n, stretch = plain > 0 && body > 0 ? body / plain : 1; await pen.text(i.t, i.f, x + dx, yb + dy, { size: i.size, color, stretch: Math.abs(stretch - 1) < .0005 ? 1 : stretch, gap: i.letter, rtl: !!line.par.rtl, edge: edge === 'bold' ? { color, width: i.size * .032 } : edge, base: i.level === undefined ? undefined : !!(i.level & 1) }); };
     const sh = o.effects?.shadow; if (sh && i.t.trim()) { const a = sh.dir * Math.PI / 180; pen.push(); pen.fade(sh.alpha * (sh.blur > 2 ? .6 : 1) * (see || 1)); await write(sh.hex, sh.dist * Math.cos(a), sh.dist * Math.sin(a)); pen.pop(); }
     if (see || edge) { const clear = see > 0 && see < 1; if (clear) { pen.push(); pen.fade(see); } if (f?.stops) { pen.push(); pen.blendColor(f, whole || { x, y: yb - i.size, w: i.w, h: i.size * 1.2 }, false, hex); await write(hex); pen.pop(); } else await write(hex);
-      const real = face(i.f).main.real, em = real.unitsPerEm, bar = (at, t, double) => { const c = at === 'u' && o.underFill?.hex || hex, pos = at === 'u' ? -(real.underlinePosition || -.1 * em) / em : -.25, h = Math.max(.02, (real.underlineThickness || .05 * em) / em) * i.size * (/heavy/i.test(t) ? 2 : 1), Y = yb + pos * i.size; if (/dash|dot/i.test(t)) pen.stroke([['M', x, Y + h / 2], ['L', x + i.w, Y + h / 2]], { hex: c, width: h, dash: /dash/i.test(t) ? [4 * h, 3 * h] : [h, h] }); else { pen.rect(x, Y - (at === 'u' ? 0 : h / 2), i.w, h, c); if (double) pen.rect(x, Y + (at === 'u' ? 2 : 1.5) * h, i.w, h, c); } };
+      const real = face(i.f).main.real, em = real.unitsPerEm, bar = (at, t, double) => { const c = at === 'u' && o.underFill?.hex || hex, pos = at === 'u' ? -(real.underlinePosition || -.1 * em) / em : -.25, h = Math.max(.02, (real.underlineThickness || .05 * em) / em) * i.size * (/heavy/i.test(t) ? 1.4 : double ? .41 : .7), Y = yb + pos * i.size; if (/dash|dot/i.test(t)) pen.stroke([['M', x, Y + h / 2], ['L', x + i.w, Y + h / 2]], { hex: c, width: h, dash: /dash/i.test(t) ? [4 * h, 3 * h] : [h, h] }); else { pen.rect(x, Y - (at === 'u' ? 0 : h / 2), i.w, h, c); if (double) pen.rect(x, Y + 3.8 * h, i.w, h, c); } };
       if (o.underline && i.kind !== 'mark') bar('u', o.underline, /dbl/i.test(o.underline)); if (o.strike && i.kind !== 'mark') bar('s', o.strike, /dbl/i.test(o.strike)); if (clear) pen.pop(); }
     if (o.link && i.w > 0) pen.link(o.link, x, yb - i.size * .95, i.w, i.size * 1.2);
   }
 }
+/** One letter below the other, in columns. */
+async function stacked(pen, text, w, h, env) {
+  const { box } = text, room = h - box.t - box.b, k = box.scale || 1, columns = []; let col = null, y = 0; const open = () => { columns.push(col = { items: [], wide: 0 }); y = 0; };
+  for (const par of text.paras) { open(); for (const b of bits(par, k, env)) { if (b.kind === 'br') { open(); continue; } const step = b.full * 1.417, signs = [...b.t]; col.wide = Math.max(col.wide, b.full * 1.2); if (b.kind === 's' || b.kind === 'tab') { if (y) y += step * signs.length; continue; } if (y && y + step * signs.length > room + .1) { open(); col.wide = b.full * 1.2; } for (const t of signs) { if (y + step > room + .1 && y) { open(); col.wide = b.full * 1.2; } col.items.push({ b, t, y, par }); y += step; } } if (!col.wide) col.wide = (par.end.size || 18) * k * 1.2; }
+  const all = columns.reduce((n, c) => n + c.wide, 0), W = w - box.l - box.r, back = /Rtl$/.test(box.vert); let x = box.l + (box.anchor === 'ctr' ? (W - all) / 2 : (box.anchor === 'b') !== back ? W - all : 0);
+  for (const c of back ? columns.reverse() : columns) { for (const { b, t, y: at, par } of c.items) { const lw = wide(t, b.f) * b.size; await paintWords(pen, [{ ...b, t, w: lw, letter: 0, x: (c.wide - lw) / 2 }], x, box.t + at + rise(b.f) * b.full, { par }, env); } x += c.wide; } return h;
+}
 /** Text in a box of w x h points (corner 0, 0). */
 async function paintText(pen, text, w, h, env) {
+  if (/^wordArtVert/.test(text.box.vert) && !text.paras.some(p => p.runs.some(r => hasRtl(r.t)))) return stacked(pen, text, w, h, env);
   if (/^wordArtVert/.test(text.box.vert)) text = { ...text, box: { ...text.box, vert: 'horz' }, paras: text.paras.map(p => ({ ...p, align: 'ctr', runs: p.runs.map(r => ({ ...r, t: [...r.t].join('\v') })) })) }; // one letter below the other
   const { box } = text, way = /^(vert|eaVert|wordArtVert|wordArtVertRtl|mongolianVert)$/.test(box.vert) ? 90 : box.vert === 'vert270' ? 270 : 0; if (way) { pen.place({ x: 0, y: 0, w, h }, 0); pen.turn(way, w / 2, h / 2); pen.push(1, -h / 2, -w / 2); [w, h] = [h, w]; }
   const cols = Math.max(1, +box.numCol || 1), gap = (+box.spcCol || 0) / 12700, turned = way === 90 ? { l: box.t, r: box.b, t: box.r, b: box.l } : way ? { l: box.b, r: box.t, t: box.l, b: box.r } : box, W = Math.max(1, (w - turned.l - turned.r - gap * (cols - 1)) / cols), H = h - turned.t - turned.b, all = laid(text, W, env), groups = [];
@@ -191,10 +201,16 @@ async function paintText(pen, text, w, h, env) {
   for (const [n, g] of groups.entries()) for (const l of g.list) { const room = free && mid ? all.w : W, x = turned.l + n * (W + gap) + (mid ? (W - Math.min(all.w, free ? all.w : W)) / 2 * (l.par.align === 'l' || free ? 1 : 0) : 0), y = top + l.y - g.from; await paintWords(pen, arranged(l, room), x, y, l, env, { x: turned.l, y: top, w: W, h: tall }); }
   if (way) { pen.pop(); pen.pop(); pen.pop(); } return tall;
 }
+/** The box that outlines really fill. */
+function around(lists) {
+  let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity; const put = (x, y) => { l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); };
+  for (const list of lists) { let x = 0, y = 0; for (const [op, ...q] of list) { if (op === 'C') for (let i = 1; i < 12; i++) { const k = i / 12, m = 1 - k, mix = j => m * m * m * (j ? y : x) + 3 * m * m * k * q[j] + 3 * m * k * k * q[2 + j] + k * k * k * q[4 + j]; put(mix(0), mix(1)); } if (q.length) { [x, y] = q.slice(-2); put(x, y); } } }
+  return r > l && b > t ? { x: l, y: t, w: r - l, h: b - t } : null;
+}
 async function paintShape(pen, s, env) {
   const r = s.rect, box = { x: 0, y: 0, w: r.w, h: r.h }, made = outline(s.geom, r.w, r.h); env = { ...env, at: r, groupFill: env.groupFill && { ...env.groupFill, box: () => ({ x: env.groupFill.r.x - r.x, y: env.groupFill.r.y - r.y, w: env.groupFill.r.w, h: env.groupFill.r.h }) } };
-  pen.place(r, s.turn, s.flipX, s.flipY); await paintEffects(pen, s, made.paths, box, s.line); if (s.back) for (const p of made.paths) if (p.fill) await paintFill(pen, p.list, s.back, box, env);
-  for (const p of made.paths) { if (p.fill && !p.open | p.list.length > 2 && p.fill) await paintFill(pen, p.list, shaded(s.fill, p.fill), box, env); if (p.stroke) paintLine(pen, [p], s.line, box); }
+  const seen = s.fill?.stops ? around(made.paths.filter(p => p.fill).map(p => p.list)) || box : box; pen.place(r, s.turn, s.flipX, s.flipY); await paintEffects(pen, s, made.paths, box, s.line); if (s.back) for (const p of made.paths) if (p.fill) await paintFill(pen, p.list, s.back, box, env);
+  for (const p of made.paths) { if (p.fill && !p.open | p.list.length > 2 && p.fill) await paintFill(pen, p.list, shaded(s.fill, p.fill), seen, env); if (p.stroke) paintLine(pen, [p], s.line, box); }
   if (s.link) pen.link(s.link, 0, 0, r.w, r.h); pen.pop();
   if (s.text) { const t = s.textRect || made.text, own = s.textRect?.turn || 0, spin = (numeric(s.text.box.rot) / 6e4) + (s.flipY ? 180 : 0) + own; let { x } = t; const { y } = t; if (!s.textRect && !!s.flipX !== !!s.flipY) x = r.w - t.x - t.w; pen.place(r, s.turn); if (spin) { pen.turn(spin, r.w / 2, r.h / 2); pen.push(1, -r.w / 2, -r.h / 2); } pen.push(1, x, y); await paintText(pen, s.text, t.w, t.h, env); pen.pop(); if (spin) { pen.pop(); pen.pop(); } pen.pop(); }
 }
@@ -230,14 +246,23 @@ async function paintAll(pen, list, env) {
     else if (s.type === 'shape') await paintShape(pen, s, env);
   }
 }
+/** Fonts that the presentation carries inside itself and that the site does not have. */
+async function unpack(deck, seen) {
+  const names = []; for (const e of deck.embedded || []) {
+    const files = {}; if (!e.name || !seen.has(e.name) || isExactFont(e.name)) continue;
+    for (const [style, part] of Object.entries(e.files)) try { const { eotToTtf, parseEotMetadata } = await import('./vendor/mtx/mtx-decompressor.mjs'), bytes = await deck.zip.read(part); if ((parseEotMetadata(bytes).permissions & 15) !== 2) files[style] = eotToTtf(bytes); } catch (error) { console.warn('font in the file', error); }
+    if (Object.keys(files).length) { const family = addOwnFont(files); try { for (const style of Object.keys(files)) await loadFont('@embedded:' + family + ':' + style); names.push([e.name, family]); carried.set(e.name.toLowerCase(), files); } catch { /* not usable */ } }
+  } useOwnFonts(names);
+}
 /** Every font of the slides, loaded before anything is measured. */
 export async function getFonts(deck) {
+  faces.clear(); carried.clear(); useOwnFonts([]);
   const fonts = new Set(), seen = new Set(); let odd = false, arabic = false; const theme = { current: null };
   const look = (o, t = '') => { const main = nameOf(o.latin, theme.current, theme.current.faces['+mn-lt'] || 'Calibri'); for (const n of new Set([/^(wingdings|webdings|symbol)/i.test(main) ? 'Calibri' : main, EAST.test(t) && nameOf(o.ea, theme.current, main), hasRtl(t) && nameOf(o.cs, theme.current, main)])) if (n) { fonts.add(fontOf(n, o.bold, o.italic)); if (t.trim() && (n !== main || [...t].some(c => c.trim() && script(c) === 'latin'))) seen.add(n); } if (/[^\x20-\x7e\u00a0-\u017f\u2013\u2014\u2018-\u201d\u2022\u2026\v\t]/.test(t)) odd = true; if (hasRtl(t)) arabic = true; };
   const words = t => { for (const p of t?.paras || []) { look(p.end); for (const r of p.runs) look(r.look, r.t); if (p.bullet) { odd = true; const o = p.runs[0]?.look || p.end, n = nameOf(p.bulletFont, theme.current, nameOf(o.latin, theme.current)); fonts.add(fontOf(/^(wingdings|webdings|symbol)/i.test(n) ? 'Calibri' : n, false, false)); fonts.add(fontOf(n, o.bold, o.italic)); } } };
   const walk = list => { for (const s of list) { if (s.list) walk(s.list); if (s.text) words(s.text); if (s.table) for (const r of s.table.rows) for (const c of r.cells) words(c.text); } };
   for (const s of deck.slides) { if (!s.theme) continue; theme.current = s.theme; fonts.add(fontOf('Calibri')); walk(s.under); walk(s.list); }
-  await loadFonts(fonts, arabic ? 'arabic' : odd ? 'odd' : false); if (deck.artFonts.length) await loadFonts(deck.artFonts, true);
+  await unpack(deck, seen); await loadFonts(fonts, arabic ? 'arabic' : odd ? 'odd' : false); if (deck.artFonts.length) await loadFonts(deck.artFonts, true);
   return { names: [...seen], other: [...seen].filter(n => !isExactFont(n)) };
 }
 /** One slide on the pen, whose place and scale are set already. */

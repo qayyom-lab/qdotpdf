@@ -7,18 +7,22 @@ import { FILL, gapChar } from './xlsx-format.js?v=stage-1-61d';
 
 const TWIN = { 'quattrocento sans': ['Quattrocento Sans'], liter: ['Liter'], oranienbaum: ['Oranienbaum'], calibri: ['Carlito'], 'calibri light': ['Carlito'], carlito: ['Carlito'], arial: ['Liberation Sans'], helvetica: ['Liberation Sans'], 'arial black': ['Montserrat', 1, true], 'arial narrow': ['Liberation Sans', .82], 'times new roman': ['Tinos'], times: ['Tinos'], cambria: ['Caladea'], 'courier new': ['Cousine'], courier: ['Cousine'],
   verdana: ['DejaVu Sans'], tahoma: ['Noto Sans', .955], 'segoe ui': ['Open Sans', .945], 'segoe ui light': ['Open Sans', .92], 'segoe ui semibold': ['Open Sans', .96, true], aptos: ['Open Sans', .97], 'aptos narrow': ['Carlito'], 'aptos display': ['Open Sans', .95], consolas: ['Cousine', .916], 'lucida console': ['Cousine'], 'trebuchet ms': ['Fira Sans', .96], 'century gothic': ['Poppins', .93],
-  georgia: ['PT Serif', 1.02], garamond: ['PT Serif', .86], 'book antiqua': ['PT Serif'], 'palatino linotype': ['PT Serif'], 'century': ['Noto Serif', .97], impact: ['Oswald', 1.05, true], 'franklin gothic book': ['Source Sans 3', 1.04], 'franklin gothic medium': ['Source Sans 3', 1.06, true], 'gill sans mt': ['Lato', .95], candara: ['Lato', .94], corbel: ['Lato', .94], constantia: ['Caladea'], 'comic sans ms': ['Nunito', 1.02], 'ms sans serif': ['Liberation Sans'], 'microsoft sans serif': ['Liberation Sans'], 'sakkal majalla': ['Tinos', .85], 'traditional arabic': ['Tinos'], 'arabic typesetting': ['Tinos', .8], 'simplified arabic': ['Tinos'], 'arabic transparent': ['Liberation Sans'], 'dubai': ['Open Sans', .95], 'dubai light': ['Open Sans', .93], 'google sans': ['Open Sans', .97], proxima: ['Montserrat', .9] };
+  georgia: ['PT Serif', 1.02], garamond: ['PT Serif', .86], 'book antiqua': ['PT Serif'], 'palatino linotype': ['PT Serif'], 'century': ['Noto Serif', .97], impact: ['Oswald', 1.05, true], 'franklin gothic book': ['Source Sans 3', 1.04], 'franklin gothic medium': ['Source Sans 3', 1.06, true], 'gill sans mt': ['Lato', .95], candara: ['Lato', .94], corbel: ['Lato', .94], constantia: ['Caladea'], 'comic sans ms': ['Nunito', 1.02], 'ms sans serif': ['Liberation Sans'], 'microsoft sans serif': ['Liberation Sans'], 'sakkal majalla': ['Tinos', .85], 'traditional arabic': ['Tinos'], 'arabic typesetting': ['Tinos', .8], 'simplified arabic': ['Tinos'], 'arabic transparent': ['Liberation Sans'], 'dubai': ['Open Sans', .95], 'dubai light': ['Open Sans', .93], 'google sans': ['Open Sans', .97], proxima: ['Montserrat', .9], 'microsoft yahei': ['Open Sans', 1.05], '微软雅黑': ['Open Sans', 1.05], 'microsoft yahei ui': ['Open Sans', 1.02], 'microsoft jhenghei': ['Open Sans', 1.02], '等线': ['Carlito'], dengxian: ['Carlito'], '宋体': ['Tinos'], simsun: ['Tinos'] };
 const EXACT = new Set(['quattrocento sans', 'liter', 'oranienbaum', 'calibri', 'calibri light', 'carlito', 'arial', 'helvetica', 'times new roman', 'times', 'cambria', 'courier new', 'courier', 'verdana', 'arial narrow', 'liberation sans', 'tinos', 'cousine', 'caladea']);
 const known = new Map(FONT_FAMILIES.filter(f => !['Helvetica', 'Times', 'Courier'].includes(f)).map(f => [f.toLowerCase(), f]));
+const own = new Map();
+/** Fonts inside the file itself: [[name, family of font-catalog]]. Replaces those of the file before. */
+export function useOwnFonts(list) { own.clear(); for (const [name, family] of list) own.set(name.toLowerCase().trim(), [family]); }
 function twin(name) {
   const key = (name || 'Calibri').toLowerCase().trim();
+  if (own.has(key)) return own.get(key);
   if (TWIN[key]) return TWIN[key];
   if (known.has(key)) return [known.get(key)];
   const start = [...known.keys()].find(k => key.startsWith(k));
   if (start) return [known.get(start)];
   return /serif(?! sans)|roman|garamond|book|bodoni|baskerville/.test(key) && !/sans/.test(key) ? ['Tinos'] : /mono|code|console/.test(key) ? ['Cousine'] : ['Liberation Sans'];
 }
-export const isExactFont = name => EXACT.has((name || 'Calibri').toLowerCase().trim()) || known.has((name || '').toLowerCase().trim());
+export const isExactFont = name => own.has((name || '').toLowerCase().trim()) || EXACT.has((name || 'Calibri').toLowerCase().trim()) || known.has((name || '').toLowerCase().trim());
 
 // Symbol fonts keep pictures behind ordinary letters. The usual ones, as the real signs.
 const SIGNS = {
