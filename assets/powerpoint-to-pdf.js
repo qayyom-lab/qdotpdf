@@ -235,12 +235,13 @@ async function load(file) {
 const LEFT = {
   drawing: 'a drawing', smartart: 'a SmartArt drawing that the file holds only as data', object: 'an embedded object', picture: 'a picture in an old Windows format (EMF, WMF) that browsers can’t read', chart: 'a chart of a type that is not supported yet', slide: 'the content of a slide that could not be read'
 };
+const ENGLISH = { '微软雅黑': 'Microsoft YaHei', '宋体': 'SimSun', '黑体': 'SimHei', '等线': 'DengXian', '楷体': 'KaiTi', '仿宋': 'FangSong', '微軟正黑體': 'Microsoft JhengHei', '新細明體': 'PMingLiU', 'ＭＳ Ｐゴシック': 'MS PGothic', 'メイリオ': 'Meiryo', '游ゴシック': 'Yu Gothic', '맑은 고딕': 'Malgun Gothic', '굴림': 'Gulim' }, english = name => ENGLISH[name] || name;
 /** Fonts that stand in for others, by name. */
 const stood = () => job.fonts.other.filter(n => !/^(wingdings|webdings|symbol)/i.test(n));
 function notes() {
   const { notes: found } = job.deck, out = [], left = Object.keys(LEFT).filter(key => found.has(key)).map(key => LEFT[key]), fonts = stood();
   if (left.length) out.push('Left out: ' + left.join('; ') + '.');
-  if (fonts.length) out.push('Similar free fonts stand in for ' + fonts.slice(0, 5).join(', ') + (fonts.length > 5 ? ' and others' : '') + ', so some lines can break differently.');
+  if (fonts.length) out.push('Similar free fonts stand in for ' + fonts.slice(0, 5).map(english).join(', ') + (fonts.length > 5 ? ' and others' : '') + ', so some lines can break differently.');
   if (found.has('equation')) out.push('Equations are written on one line; check them.');
   if (found.has('warp')) out.push('Bent WordArt is written straight.');
   if (found.has('reflection')) out.push('Mirror effects under shapes are left out.');

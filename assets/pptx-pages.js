@@ -88,8 +88,8 @@ function setLines(text, width, env) {
         let w = b.w, j = i + 1; while (j < all.length && all[j].kind === 'w' && !all[j].soft) w += all[j++].w;
         const held = line.items.findLast?.(q => q.kind === 'tab') || line.items.slice().reverse().find(q => q.kind === 'tab'), pull = held && held.stop.align !== 'l' ? 0 : w;
         const started2 = line.items.some(q => q.kind === 'w' || q.kind === 'tab');
-        if (wrap && x + pull > room + .2 && started2 && !(i && !b.soft && all[i - 1].kind === 'w')) { close(false); open(); }
-        if (wrap && x + b.w > room + .2 && !line.items.some(q => q.kind === 'w')) { const [a, rest] = cut(b, room - x); if (rest) { line.items.push({ ...a, x }); x += a.w; close(false); open(); all.splice(i + 1, 0, rest); continue; } }
+        if (wrap && x + pull > room + .02 && started2 && !(i && !b.soft && all[i - 1].kind === 'w')) { close(false); open(); }
+        if (wrap && x + b.w > room + .02 && !line.items.some(q => q.kind === 'w')) { const [a, rest] = cut(b, room - x); if (rest) { line.items.push({ ...a, x }); x += a.w; close(false); open(); all.splice(i + 1, 0, rest); continue; } }
       }
       line.items.push({ ...b, x }); x += b.w;
     }
@@ -179,7 +179,7 @@ async function paintWords(pen, items, x0, y, line, env, whole) {
   for (const i of list) {
     const x = x0 + i.x, yb = y - i.up, o = i.o; let f = o.fill; if (i.picture) { await paintBlip(pen, rectList(x, yb - i.size * .8, i.size, i.size), { ...i.picture, tile: null }, { x, y: yb - i.size * .8, w: i.size, h: i.size }); continue; }
     if (i.w <= 0 && i.kind !== 'w') continue; const edge = o.edge?.fill && !o.edge.fill.none && o.edge.fill.hex ? { color: o.edge.fill.hex, width: o.edge.width || .75 } : i.f.bold && thin(i.f.name) ? 'bold' : null, see = f?.none ? 0 : f?.stops ? 1 : f?.alpha ?? 1, hex = f?.hex || '000000';
-    const write = async (color, dx = 0, dy = 0) => { if (i.kind === 'tab' || !i.t.trim()) return; const plain = measure(i.t, i.f, i.size), n = [...i.t].length, body = i.w - i.letter * n, stretch = plain > 0 && body > 0 ? body / plain : 1; await pen.text(i.t, i.f, x + dx, yb + dy, { size: i.size, color, stretch: Math.abs(stretch - 1) < .0005 ? 1 : stretch, gap: i.letter, rtl: !!line.par.rtl, edge: edge === 'bold' ? { color, width: i.size * .032 } : edge, base: i.level === undefined ? undefined : !!(i.level & 1) }); };
+    const write = async (color, dx = 0, dy = 0) => { if (i.kind === 'tab' || !i.t.trim()) return; const plain = measure(i.t, i.f, i.size), n = [...i.t].length, body = i.w - i.letter * n, stretch = plain > 0 && body > 0 ? body / plain : 1; const arrows = /^[\u2190\u2192\u2194]$/.test(i.t) && /^arial$/i.test(i.f.name) ? 1.45 : 1; await pen.text(i.t, i.f, x + dx - (arrows - 1) * i.w / 2, yb + dy, { size: i.size, color, stretch: arrows > 1 ? arrows : Math.abs(stretch - 1) < .0005 ? 1 : stretch, gap: i.letter, rtl: !!line.par.rtl, edge: edge === 'bold' ? { color, width: i.size * .032 } : edge, base: i.level === undefined ? undefined : !!(i.level & 1) }); };
     const sh = o.effects?.shadow || env.wordShadow, glow = o.effects?.glow, letters = (sh?.blur > .4 || glow) && i.t.trim() && i.kind !== 'tab' ? lettersOf(i) : null, soft = async q => { const p = await softShape({ lists: [letters], full: true, w: i.w, h: i.size * 1.3, ...q }); return p; };
     if (letters && glow) { const p = await soft({ hex: glow.hex, alpha: glow.alpha, blur: glow.r * .525, grow: glow.r * .45 }); await pen.pictureIn(p.image, x + p.x, yb - i.size + p.y, p.w, p.h); }
     if (letters && sh) { const a = sh.dir * Math.PI / 180, p = await soft({ hex: sh.hex, alpha: sh.alpha * (see || 1), blur: sh.blur }); await pen.pictureIn(p.image, x + p.x + sh.dist * Math.cos(a), yb - i.size + p.y + sh.dist * Math.sin(a), p.w, p.h); }
