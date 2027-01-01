@@ -6,7 +6,7 @@ import { isFileDrag } from './conversion-refinements.js?v=stage-1-48';
 const $ = id => document.getElementById(id);
 const pick = $('pick'), drop = $('drop'), dropTitle = drop.querySelector('.qdot-drop-title'), status = $('finish-status'), filebar = $('print-filebar');
 const work = $('print-workspace'), form = $('print-form'), result = $('finish-done'), run = $('print-run'), download = $('print-download'), output = $('print-output');
-const canvas = $('print-preview'), stage = $('xl-stage'), tabs = $('xl-tabs'), list = $('xl-sheets'), previous = $('print-prev'), next = $('print-next');
+const canvas = $('print-preview'), stage = $('xl-stage'), tabs = $('xl-tabs'), tabBar = $('xl-tabbar'), list = $('xl-sheets'), previous = $('print-prev'), next = $('print-next');
 const paper = $('f-paper'), margins = $('f-margins'), grid = $('xl-grid'), sides = $('xl-sides'), strip = $('xl-strip');
 const titles = $('f-titles'), rowFrom = $('xl-row-from'), rowTo = $('xl-row-to'), numbers = $('f-numbers'), numberStyle = $('f-number-style');
 const plural = (n, one) => n.toLocaleString('en') + ' ' + one + (n === 1 ? '' : 's');
@@ -94,8 +94,7 @@ function refresh() {
   run.disabled = !total;
   $('xl-summary').textContent = !sheets.length ? 'Choose at least one sheet' : !total ? 'Nothing to print on ' + (sheets.length === 1 ? 'this sheet' : 'these sheets')
     : [used.length > 1 && plural(used.length, 'sheet'), plural(total, 'page'), sizes.size === 1 ? [...sizes][0] : 'different paper sizes', turns.size === 1 ? used[0].landscape ? 'Landscape' : 'Portrait' : 'Portrait and Landscape'].filter(Boolean).join(' · ');
-  tabs.hidden = used.length < 2;
-  tabs.replaceChildren(...used.map(p => { const b = document.createElement('button'); b.type = 'button'; b.className = 'xl-tab'; b.textContent = p.name; b.dataset.from = p.from; b.onclick = () => { job.page = p.from; showPage(); }; return b; }));
+  listTabs();
   $('xl-style').hidden = numbers.value === 'off';
   const doubled = numbers.value !== 'off' && used.some(p => Object.values(job.book.sheets[p.index].hf || {}).some(t => typeof t === 'string' && /&P/.test(t)));
   $('xl-numbers-hint').hidden = !doubled; $('xl-numbers-hint').textContent = doubled ? 'This file also has its own page numbers. Choose the same place to replace them, or Off to keep only those.' : '';
@@ -123,16 +122,60 @@ function rowsChanged(target) {
   if (to - from > 19) { if (target === rowFrom) to = from + 19; else from = to - 19; }
   rowFrom.value = from; rowTo.value = to; job.titles[part.index] = { r1: from, r2: to };
 }
+/** Sheet tabs as in Excel, under the page. A grey one has no page in the PDF: it is empty or not ticked. */
+function listTabs() {
+  const { sheets } = job.book, { parts } = job.made, ticked = chosen(), shown = sheets.map((sheet, i) => i).filter(i => sheets[i].state === 'visible' || ticked.includes(i));
+  tabBar.hidden = shown.length < 2;
+  tabs.replaceChildren(...shown.map(i => {
+    const part = parts.find(p => p.index === i), tab = document.createElement('button'), why = part ? 'empty' : 'not in the PDF';
+    tab.type = 'button'; tab.className = 'xl-tab'; tab.textContent = sheets[i].name; tab.title = sheets[i].name; tab.dataset.sheet = i;
+    if (!part?.count) { tab.classList.add('off'); tab.title += ' (' + why + ')'; tab.setAttribute('aria-label', sheets[i].name + ', ' + why); }
+    return tab;
+  }));
+  if (job.blank !== undefined && !shown.includes(job.blank)) job.blank = undefined;
+  const part = parts.find(p => p.index === job.blank); if (part?.count) { job.page = part.from; job.blank = undefined; }
+}
+/** The sheet whose tab is open, and the arrows when the tabs need more room than there is. */
+function markTab(index) {
+  for (const tab of tabs.children) if (+tab.dataset.sheet === index) tab.setAttribute('aria-current', 'true'); else tab.removeAttribute('aria-current');
+  fitTabs();
+  const now = tabs.querySelector('[aria-current]'); if (!now || job.tab === index) return; job.tab = index;
+  const left = now.offsetLeft - tabs.offsetLeft, right = left + now.offsetWidth; if (left < tabs.scrollLeft || right > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = left - 40;
+}
+function fitTabs() {
+  const arrows = $('xl-tab-arrows'); if (tabBar.hidden) return;
+  arrows.hidden = true; arrows.hidden = tabs.scrollWidth <= tabs.clientWidth + 1; tabEnds();
+}
+function tabEnds() { $('xl-tabs-left').disabled = tabs.scrollLeft < 2; $('xl-tabs-right').disabled = tabs.scrollLeft + tabs.clientWidth > tabs.scrollWidth - 2; }
+function moveTabs(way) { tabs.scrollBy({ left: way * Math.max(120, tabs.clientWidth * .7), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+$('xl-tabs-left').onclick = () => moveTabs(-1); $('xl-tabs-right').onclick = () => moveTabs(1);
+tabs.addEventListener('scroll', tabEnds, { passive: true });
+new ResizeObserver(() => { if (job?.made) fitTabs(); }).observe(tabBar);
+tabs.addEventListener('click', event => {
+  const index = +event.target.closest('.xl-tab')?.dataset.sheet; if (!job || !Number.isInteger(index)) return;
+  const part = job.made.parts.find(p => p.index === index);
+  if (part?.count) goTo(part.from); else { job.blank = index; showPage(); }
+});
+function goTo(page) { job.blank = undefined; job.page = page; showPage(); }
+/** A grey tab is open: its name and why it has no page. The arrows go to the pages before and after it. */
+function showBlank() {
+  const { made, book, blank } = job, name = '“' + book.sheets[blank].name + '”', from = made.parts.filter(p => p.index < blank).reduce((n, p) => n + p.count, 0), empty = $('xl-empty');
+  job.page = Math.min(from, Math.max(0, made.pages.length - 1)); job.before = from - 1; job.after = from;
+  previous.disabled = from < 1; next.disabled = from >= made.pages.length; $('print-preview-number').textContent = made.parts.some(p => p.index === blank) ? 'Empty sheet' : 'Not in the PDF';
+  empty.textContent = made.parts.some(p => p.index === blank) ? name + ' is empty, so it has no page in the PDF.' : name + ' is not in the PDF. Tick it in the list of sheets to add it.';
+  empty.hidden = false; canvas.hidden = true; $('xl-scale').textContent = ''; showTitles(null); markPage(); markTab(blank); applyZoom(); stage.classList.remove('waiting'); void paintStrip();
+}
 function showPage() {
   const { made } = job, total = made.pages.length, version = ++turn;
   clearTimeout(wait);
+  if (job.blank !== undefined) return showBlank();
   previous.disabled = job.page <= 0; next.disabled = job.page >= total - 1;
   $('print-preview-number').textContent = total ? 'Page ' + (job.page + 1) + ' of ' + total : '';
   const empty = $('xl-empty'); empty.hidden = !!total; canvas.hidden = !total;
   markPage();
-  if (!total) { empty.textContent = chosen().length ? 'There is nothing on the chosen sheets.' : 'Choose a sheet to see its pages.'; $('xl-scale').textContent = ''; showTitles(null); stage.classList.remove('waiting'); return; }
+  if (!total) { empty.textContent = chosen().length ? 'There is nothing on the chosen sheets.' : 'Choose a sheet to see its pages.'; $('xl-scale').textContent = ''; showTitles(null); markTab(-1); stage.classList.remove('waiting'); return; }
   const page = made.pages[job.page], part = made.parts.find(p => job.page >= p.from && job.page < p.from + p.count);
-  for (const tab of tabs.children) { const on = +tab.dataset.from === part.from; if (on) { tab.setAttribute('aria-current', 'true'); tabs.scrollLeft = Math.max(0, tab.offsetLeft - tabs.offsetLeft - 40); } else tab.removeAttribute('aria-current'); }
+  markTab(part.index);
   $('xl-scale').textContent = advice(part, page); showTitles(part);
   stage.style.setProperty('--shape', page.paper.w / page.paper.h); applyZoom();
   stage.classList.add('waiting');
@@ -183,7 +226,7 @@ function applyZoom() {
   const w = stage.clientWidth, h = stage.clientHeight; stage.classList.add('zoomed'); stage.style.height = h + 'px'; canvas.style.width = Math.round(w * zoom) + 'px'; canvas.style.height = Math.round(h * zoom) + 'px'; stage.tabIndex = 0;
   stage.scrollLeft = (was ? x : .5) * stage.scrollWidth - stage.clientWidth / 2; stage.scrollTop = was && !top ? y * stage.scrollHeight - stage.clientHeight / 2 : 0;
 }
-function setZoom(value) { if (!job || value === zoom) return; zoom = value; applyZoom(); clearTimeout(wait); const version = ++turn, page = job.made.pages[job.page]; if (page) wait = setTimeout(() => void draw(page, version), 120); }
+function setZoom(value) { if (!job || value === zoom) return; zoom = value; applyZoom(); clearTimeout(wait); const version = ++turn, page = job.blank === undefined && job.made.pages[job.page]; if (page) wait = setTimeout(() => void draw(page, version), 120); }
 $('xl-in').onclick = () => setZoom(ZOOMS.find(z => z > zoom) || zoom);
 $('xl-out').onclick = () => setZoom(ZOOMS.filter(z => z < zoom).at(-1) || 1);
 $('xl-fit').onclick = () => setZoom(1);
@@ -211,7 +254,7 @@ function listPages() {
   strip.scrollLeft = from; for (const button of strip.children) watcher.observe(button);
 }
 function markPage() {
-  const old = strip.querySelector('[aria-current]'), now = strip.children[job.page]; if (old && old !== now) { old.removeAttribute('aria-current'); old.tabIndex = -1; }
+  const old = strip.querySelector('[aria-current]'), now = job.blank === undefined ? strip.children[job.page] : undefined; if (old && old !== now) { old.removeAttribute('aria-current'); old.tabIndex = -1; }
   if (!now) return; now.setAttribute('aria-current', 'true'); now.tabIndex = 0;
   const left = now.offsetLeft - strip.offsetLeft, right = left + now.offsetWidth; if (left < strip.scrollLeft + 30 || right > strip.scrollLeft + strip.clientWidth - 30) strip.scrollLeft = left - (strip.clientWidth - now.offsetWidth) / 2;
 }
@@ -227,10 +270,10 @@ async function paintStrip() {
     }
   } finally { painting = false; }
 }
-strip.addEventListener('click', event => { const button = event.target.closest('.xl-mini'); if (button && job) { job.page = +button.dataset.page; showPage(); } });
+strip.addEventListener('click', event => { const button = event.target.closest('.xl-mini'); if (button && job) goTo(+button.dataset.page); });
 strip.addEventListener('keydown', event => {
   const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: -1e9, End: 1e9 }[event.key]; if (!step || !job) return;
-  event.preventDefault(); job.page = Math.max(0, Math.min(job.made.pages.length - 1, job.page + step)); showPage(); strip.children[job.page]?.focus({ preventScroll: true });
+  event.preventDefault(); goTo(Math.max(0, Math.min(job.made.pages.length - 1, job.page + step))); strip.children[job.page]?.focus({ preventScroll: true });
 });
 
 /* ---------- Opening a file ---------- */
@@ -250,7 +293,7 @@ function listSheets() {
   if (rows.length > 3) {
     const row = document.createElement('label'), input = document.createElement('input'), name = document.createElement('span'), sub = document.createElement('small');
     row.className = 'oc-row xl-all'; input.type = 'checkbox'; input.id = 'xl-all'; input.value = -1; name.className = 'xl-name'; name.textContent = 'All sheets'; sub.className = 'oc-sub'; sub.textContent = '';
-    input.onchange = event => { event.stopPropagation(); for (const box of list.querySelectorAll('input:not(#xl-all)')) box.checked = input.checked && job.book.sheets[box.value].state === 'visible'; job.page = 0; refresh(); };
+    input.onchange = event => { event.stopPropagation(); for (const box of list.querySelectorAll('input:not(#xl-all)')) box.checked = input.checked && job.book.sheets[box.value].state === 'visible'; job.page = 0; job.blank = undefined; refresh(); };
     row.append(input, name, sub); rows.unshift(row);
   }
   list.replaceChildren(...rows);
@@ -382,7 +425,7 @@ form.addEventListener('change', event => {
   if (!job || loading) return;
   if (target === margins && margins.value === 'custom' && marginsWere !== 'custom') fillSides();
   if (target === rowFrom || target === rowTo) rowsChanged(target);
-  if (target.closest('#xl-sheets')) job.page = job.made.parts.find(p => p.index === +target.value)?.from || 0;
+  if (target.closest('#xl-sheets')) job.blank = undefined, job.page = job.made.parts.find(p => p.index === +target.value)?.from || 0;
   refresh();
 });
 // Enter in a margin box shows the new margin; it does not start the conversion.
@@ -391,7 +434,7 @@ function reset() {
   if (running || loading) return;
   for (const select of [paper, margins, titles, numbers, numberStyle]) select.value = [...select.options].find(o => o.defaultSelected)?.value || select.options[0].value;
   for (const side of SIDES) { sideBox(side).value = sideBox(side).defaultValue; delete sideBox(side).dataset.last; }
-  if (job) { job.page = 0; job.titles = {}; zoom = 1; listSheets(); defaults(); refresh(); setStatus('Settings reset. Your file is still loaded.'); }
+  if (job) { job.page = 0; job.blank = job.tab = undefined; job.titles = {}; zoom = 1; listSheets(); defaults(); refresh(); setStatus('Settings reset. Your file is still loaded.'); }
 }
 function startOver() {
   if (running || loading || !confirm('Clear this job and start over? Download any results you want to keep first.')) return;
@@ -404,8 +447,8 @@ $('print-change').onclick = () => window.qdotChangeFile(() => pick.click());
 $('print-reset').onclick = reset;
 $('print-start').onclick = $('print-result-start').onclick = startOver;
 $('print-back').onclick = () => { closeJobResult(result, run); showPage(); };
-previous.onclick = () => { job.page--; showPage(); };
-next.onclick = () => { job.page++; showPage(); };
+previous.onclick = () => goTo(job.blank === undefined ? job.page - 1 : job.before);
+next.onclick = () => goTo(job.blank === undefined ? job.page + 1 : job.after);
 let resized; addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(() => { if (job && !work.hidden && result.hidden && (zoom > 1 || canvas.width < stage.clientWidth * Math.min(devicePixelRatio || 1, 2) - 20)) showPage(); }, 200); });
 
 const quiet = () => { drop.classList.remove('pdf-print-drop-active'); dropTitle.textContent = 'Drop your Excel file here'; };

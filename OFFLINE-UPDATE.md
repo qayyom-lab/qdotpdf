@@ -3,6 +3,7 @@
 - New tool PowerPoint to PDF (.pptx and .ppsx): one slide per page as in PowerPoint, fitted to a paper size, or a handout with 2 to 9 slides per page. Choose slides, hidden slides, slide numbers and bookmarks. Text stays real text. Animations, videos and speaker notes are left out.
 - PowerPoint to PDF is in the Convert menu, on the homepage (the "Soon" tab is now a link), in the search and in the sitemap. The site now counts 41 tools. The comparisons, guides and the About page say so too.
 - New free fonts, loaded only when a file needs them: Quattrocento Sans, Liter, Oranienbaum and our own Qdot Calm Light (in place of Calibri Light). A small unpacker (assets/vendor/mtx, MPL 2.0) reads fonts that are stored inside a presentation.
+- Excel to PDF: the sheets are now tabs under the page, as in Excel, in place of the round buttons above it. Empty and unticked sheets are grey, and clicking one says why it has no page. In the list on the left the sheets stand one step in under "All sheets".
 - Sejda comparison: PowerPoint is in the table and the questions, in both directions.
 - Homepage question and the "Free PDF tools" guide: PDF to PowerPoint added. The guide's tool table also names Word to PDF.
 - Both comparisons and the "Free PDF tools" guide: new "Updated" date. "Checked on 6 December 2026" stays. Set the dates to the day of publishing.
