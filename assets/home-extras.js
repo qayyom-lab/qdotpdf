@@ -178,7 +178,7 @@
     const kind = KIND[ext] || (ext ? ext + ' file' : 'Unknown file type');
     panel.innerHTML = `<div class="dz-card dz-bad"><button type="button" class="dz-x" aria-label="Close">×</button>
       <h2 id="dz-title"><span class="dz-warn" aria-hidden="true">!</span>This file isn’t supported yet</h2>
-      <div class="dz-badbox"><p><b></b> · ${kind}</p><p class="dz-badline">QdotPDF opens PDFs, images (JPG, PNG, WebP), Word (.docx), Excel (.xlsx), CSV and text files.${ext === 'DOC' ? ' Save this file as .docx in Word first.' : ''}${ext === 'XLS' ? ' Save this file as .xlsx in Excel first.' : ''}${ext === 'PPT' ? ' Save this file as .pptx in PowerPoint first.' : ''}</p></div>
+      <div class="dz-badbox"><p><b></b> · ${kind}</p><p class="dz-badline">QdotPDF opens PDFs, images (JPG, PNG, WebP), Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV and text files.${ext === 'DOC' ? ' Save this file as .docx in Word first.' : ''}${ext === 'XLS' ? ' Save this file as .xlsx in Excel first.' : ''}${ext === 'PPT' ? ' Save this file as .pptx in PowerPoint first.' : ''}</p></div>
       <button type="button" class="dz-again">Choose another file</button></div>`;
     panel.querySelector('.dz-badbox b').textContent = f.name + (list.length > 1 ? ' and ' + (list.length - 1) + ' more' : '');
     files = []; panel.hidden = false;
@@ -234,7 +234,7 @@
   if (field) {
     const pick = document.createElement('label');
     pick.className = 'ft-file'; pick.title = coarse ? 'Add a file' : 'Drop a file here, or click to choose one';
-    pick.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle class="ft-disc" cx="12" cy="12" r="10.6" fill="#fff2dd" stroke="none"/><path d="M12 7v10M7 12h10" stroke="#ff9100" stroke-width="2.6"/></svg><span>' + (coarse ? 'Add file' : 'Drop file') + '</span><input type="file" multiple accept=".pdf,application/pdf,image/jpeg,image/png,image/webp,.txt,text/plain,.xlsx,.xlsm,.csv" aria-label="Choose a file to see the right tools" hidden>';
+    pick.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle class="ft-disc" cx="12" cy="12" r="10.6" fill="#fff2dd" stroke="none"/><path d="M12 7v10M7 12h10" stroke="#ff9100" stroke-width="2.6"/></svg><span>' + (coarse ? 'Add file' : 'Drop file') + '</span><input type="file" multiple accept=".pdf,application/pdf,image/jpeg,image/png,image/webp,.txt,text/plain,.xlsx,.xlsm,.csv,.docx,.docm,.dotx,.dotm,.pptx,.pptm,.ppsx,.ppsm,.potx,.potm" aria-label="Choose a file to see the right tools" hidden>';
     field.appendChild(pick);
     const fi = pick.querySelector('input');
     fi.addEventListener('change', () => { files = [...fi.files]; fi.value = ''; if (files.length) openPanel(); });
