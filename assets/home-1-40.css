@@ -182,3 +182,6 @@ a.office-tab:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--c)}
 @media(max-width:700px){.office-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.office-tab.powerpoint{grid-column:auto}}
 @media(max-width:380px){.office-tab em.is-new{display:none}}
 @media(prefers-reduced-motion:reduce){.office-tab,.office-tab img,.office-tab::after{transition:none}}
+/* 1.62: top line on the 8 Popular cards, colour follows the icon tile */
+.popular-tools .tool-card.feature{border-top:4px solid #0a979f}
+.popular-tools .tool-card.feature:has(.tool-icon.orange){border-top-color:#ff9100}
