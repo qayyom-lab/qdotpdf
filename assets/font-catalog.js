@@ -91,11 +91,15 @@ function loadFontkit() {
   }
   return fontkitLoading;
 }
+// Stage 1.63: fonts that presentations often use. Not in the font lists; a missing bold or italic file means the plain one.
+const ASSETS_SLIDES = { 'Quattrocento Sans': { regular: 'fonts/quattrocentosans/QuattrocentoSans-Regular.ttf', bold: 'fonts/quattrocentosans/QuattrocentoSans-Bold.ttf', italic: 'fonts/quattrocentosans/QuattrocentoSans-Italic.ttf', boldItalic: 'fonts/quattrocentosans/QuattrocentoSans-BoldItalic.ttf' }, Liter: { regular: 'fonts/liter/Liter-Regular.ttf' }, Oranienbaum: { regular: 'fonts/oranienbaum/Oranienbaum-Regular.ttf' } };
+/** The styles a slide font really has, or null when it is not one of them. */
+export const slideFont = family => Object.hasOwn(ASSETS_SLIDES, family) ? ASSETS_SLIDES[family] : null;
 export async function embedPdfFont(pdfDocument, name) {
   if (!name.startsWith('@embedded:')) return pdfDocument.embedFont(name);
   const [, family, style] = name.split(':');
-  const files = Object.hasOwn(ASSETS, family) ? ASSETS : ASSETS_ARABIC;
-  const path = Object.hasOwn(files, family) && files[family][style];
+  const files = Object.hasOwn(ASSETS, family) ? ASSETS : Object.hasOwn(ASSETS_SLIDES, family) ? ASSETS_SLIDES : ASSETS_ARABIC;
+  const path = Object.hasOwn(files, family) && (files[family][style] || files === ASSETS_SLIDES && files[family].regular);
   if (!path) throw Error('This font style is unavailable.');
   if (!registered.has(pdfDocument)) {
     await loadFontkit();
