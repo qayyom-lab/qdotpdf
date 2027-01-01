@@ -88,8 +88,8 @@ function setLines(text, width, env) {
         let w = b.w, j = i + 1; while (j < all.length && all[j].kind === 'w' && !all[j].soft) w += all[j++].w;
         const held = line.items.findLast?.(q => q.kind === 'tab') || line.items.slice().reverse().find(q => q.kind === 'tab'), pull = held && held.stop.align !== 'l' ? 0 : w;
         const started2 = line.items.some(q => q.kind === 'w' || q.kind === 'tab');
-        if (wrap && x + pull > room + .02 && started2 && !(i && !b.soft && all[i - 1].kind === 'w')) { close(false); open(); }
-        if (wrap && x + b.w > room + .02 && !line.items.some(q => q.kind === 'w')) { const [a, rest] = cut(b, room - x); if (rest) { line.items.push({ ...a, x }); x += a.w; close(false); open(); all.splice(i + 1, 0, rest); continue; } }
+        if (wrap && x + pull > room + .2 && started2 && !(i && !b.soft && all[i - 1].kind === 'w')) { close(false); open(); }
+        if (wrap && x + b.w > room + .2 && !line.items.some(q => q.kind === 'w')) { const [a, rest] = cut(b, room - x); if (rest) { line.items.push({ ...a, x }); x += a.w; close(false); open(); all.splice(i + 1, 0, rest); continue; } }
       }
       line.items.push({ ...b, x }); x += b.w;
     }
