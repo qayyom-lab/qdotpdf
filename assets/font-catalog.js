@@ -92,7 +92,7 @@ function loadFontkit() {
   return fontkitLoading;
 }
 // Stage 1.63: fonts that presentations often use. Not in the font lists; a missing bold or italic file means the plain one.
-const ASSETS_SLIDES = { 'Quattrocento Sans': { regular: 'fonts/quattrocentosans/QuattrocentoSans-Regular.ttf', bold: 'fonts/quattrocentosans/QuattrocentoSans-Bold.ttf', italic: 'fonts/quattrocentosans/QuattrocentoSans-Italic.ttf', boldItalic: 'fonts/quattrocentosans/QuattrocentoSans-BoldItalic.ttf' }, Liter: { regular: 'fonts/liter/Liter-Regular.ttf' }, Oranienbaum: { regular: 'fonts/oranienbaum/Oranienbaum-Regular.ttf' } };
+const ASSETS_SLIDES = { 'Quattrocento Sans': { regular: 'fonts/quattrocentosans/QuattrocentoSans-Regular.ttf', bold: 'fonts/quattrocentosans/QuattrocentoSans-Bold.ttf', italic: 'fonts/quattrocentosans/QuattrocentoSans-Italic.ttf', boldItalic: 'fonts/quattrocentosans/QuattrocentoSans-BoldItalic.ttf' }, 'Qdot Calm Light': { regular: 'fonts/calm-light/QdotCalmLight-Regular.ttf', italic: 'fonts/calm-light/QdotCalmLight-Italic.ttf' }, Liter: { regular: 'fonts/liter/Liter-Regular.ttf' }, Oranienbaum: { regular: 'fonts/oranienbaum/Oranienbaum-Regular.ttf' } };
 /** The styles a slide font really has, or null when it is not one of them. */
 export const slideFont = family => Object.hasOwn(ASSETS_SLIDES, family) ? ASSETS_SLIDES[family] : null;
 // Fonts that a presentation carries inside itself: only for that file, never kept.
