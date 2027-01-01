@@ -2,7 +2,7 @@
 import { startPrintTool, fileStem } from './booklet-pdf-job.js?v=stage-1-56';
 import { beginStageProgress, checkStageCancel, stageYield } from './stage-progress.js?v=141';
 import { sendToTool } from './continue-handoff.js?v=stage-1-61d';
-import { inspect, flatten } from './flatten-pdf-model.js?v=stage-1-59';
+import { inspect, flatten } from './flatten-pdf-model.js?v=stage-1-62b';
 import * as pdfjs from './vendor/pdf.min.mjs';
 
 const $ = id => document.getElementById(id);

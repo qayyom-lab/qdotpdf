@@ -1,7 +1,7 @@
 // PowerPoint to PDF: reads a .pptx file. Everything a slide takes over from its layout, its master and the theme is
 // filled in here, so that the drawing part (pptx-pages.js) gets finished shapes, pictures, tables and paragraphs in points.
-import { Zip, attr, kid, kids, numAttr, onAttr, relAttr, relations, readTheme, val, toHsl, fromHsl, rgbOf, hexOf } from './xlsx-open.js?v=stage-1-61d';
-import { artReader } from './xlsx-drawing.js?v=stage-1-61d';
+import { Zip, attr, kid, kids, numAttr, onAttr, relAttr, relations, readTheme, val, toHsl, fromHsl, rgbOf, hexOf } from './xlsx-open.js?v=stage-1-62b';
+import { artReader } from './xlsx-drawing.js?v=stage-1-62b';
 
 const EMU = 12700, pt = v => v / EMU;
 
@@ -92,7 +92,7 @@ function effectsOf(list, ctx, own) {
 }
 
 /* ---------- Shapes: the 187 standard outlines, and free ones ---------- */
-let shapes; const loadShapes = () => shapes ||= fetch(new URL('./pptx-shapes.json?v=1', import.meta.url)).then(r => { if (!r.ok) throw Error('A part of this tool could not be loaded. Check your connection and try again.'); return r.json(); }).catch(error => { shapes = undefined; throw error; });
+let shapes; const loadShapes = () => shapes ||= fetch(new URL('./pptx-shapes.json?v=stage-1-62b', import.meta.url)).then(r => { if (!r.ok) throw Error('A part of this tool could not be loaded. Check your connection and try again.'); return r.json(); }).catch(error => { shapes = undefined; throw error; });
 const LETTER = { moveTo: 'M', lnTo: 'L', cubicBezTo: 'C', quadBezTo: 'Q', arcTo: 'A', close: 'Z' }, SHADE = { none: 'n', lighten: 'l', lightenLess: 'k', darken: 'd', darkenLess: 'e' };
 /** A free shape in the same short form as the table of standard shapes. */
 function freeShape(node) {
@@ -288,7 +288,7 @@ async function smartArt(data, ctx, deck, rect) {
 /** Pictures and links of one part of the file. */
 async function partTools(zip, part, shared, deck) {
   const rels = await relations(zip, part), art = artReader(zip, rels, deck.chartBook(shared), { notes: { add: n => shared.notes.add(n) } });
-  const image = async id => { const target = rels.get(id)?.target; if (!target) return null; if (!deck.images.has(target)) deck.images.set(target, (async () => { const bytes = await zip.read(target).catch(() => null); if (!bytes?.length) return null; const { readPicture } = await import('./pptx-pictures.js?v=stage-1-63a'); return readPicture(bytes, shared.notes); })()); return deck.images.get(target); };
+  const image = async id => { const target = rels.get(id)?.target; if (!target) return null; if (!deck.images.has(target)) deck.images.set(target, (async () => { const bytes = await zip.read(target).catch(() => null); if (!bytes?.length) return null; const { readPicture } = await import('./pptx-pictures.js?v=stage-1-62b'); return readPicture(bytes, shared.notes); })()); return deck.images.get(target); };
   const link = n => { const action = attr(n, 'action') || '', rel = rels.get(relAttr(n, 'id')); if (/hlinksldjump/.test(action)) return rel ? { slide: rel.target } : null; const jump = /hlinkshowjump\?jump=(\w+)/.exec(action); if (jump) return { jump: jump[1] }; const url = rel?.external || /^(https?|mailto|tel|ftp):/i.test(rel?.target || '') ? rel?.url || rel?.target : null; return url && /^(https?|mailto|tel|ftp):/i.test(url) ? { url } : null; };
   return { rels, art, image, link, part, zip };
 }

@@ -1,6 +1,6 @@
 // Finds editable lines of text on a PDF page and samples their colours so they can be covered and replaced.
-import { hasRtl, isRtlLine, readingOrder } from './text-layout.js?v=stage-1-51b';
-import { straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-51b';
+import { hasRtl, isRtlLine, readingOrder } from './text-layout.js?v=stage-1-62b';
+import { straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-62b';
 const DESCENT = 0.22;
 const descentOf = run => hasRtl(run.text) ? 0.36 : DESCENT; // Stage 1.51: Arabic letters reach lower
 const BROKEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFD]/;

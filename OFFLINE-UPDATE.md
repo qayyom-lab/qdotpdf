@@ -1,3 +1,15 @@
+# QdotPDF Stage 1.62 (test copy, not live): PowerPoint to PDF, dates and footer year
+
+- New tool PowerPoint to PDF (.pptx and .ppsx): one slide per page as in PowerPoint, fitted to a paper size, or a handout with 2 to 9 slides per page. Choose slides, hidden slides, slide numbers and bookmarks. Text stays real text. Animations, videos and speaker notes are left out.
+- PowerPoint to PDF is in the Convert menu, on the homepage (the "Soon" tab is now a link), in the search and in the sitemap. The site now counts 41 tools. The comparisons, guides and the About page say so too.
+- New free fonts, loaded only when a file needs them: Quattrocento Sans, Liter, Oranienbaum and our own Qdot Calm Light (in place of Calibri Light). A small unpacker (assets/vendor/mtx, MPL 2.0) reads fonts that are stored inside a presentation.
+- Sejda comparison: PowerPoint is in the table and the questions, in both directions.
+- Homepage question and the "Free PDF tools" guide: PDF to PowerPoint added. The guide's tool table also names Word to PDF.
+- Both comparisons and the "Free PDF tools" guide: new "Updated" date. "Checked on 6 December 2026" stays. Set the dates to the day of publishing.
+- Homepage: the 8 big cards have a coloured line on top, orange or teal like their icon.
+- Footer: the year is 2027 on every page and moves on by itself each January.
+- "Watch on YouTube" is there for PNG to PDF, PDF to PNG, Compare PDF, PDF to Text, Text to PDF, Grayscale, Resize, Add blank pages, Multiple pages per sheet and Booklet. Four more follow when Duet has uploaded them: Flatten, Metadata, WebP to PDF, PDF to WebP. The links work for visitors only when the videos are Public.
+
 # QdotPDF Stage 1.61 (31 Dec 2026): PDF to PowerPoint
 
 - New tool PDF to PowerPoint with two choices: "Exact look" (every line, picture and shape in its place) and "Easy to edit" (paragraphs, lists and tables). It works on scans too. Charts come back as shapes without their numbers.

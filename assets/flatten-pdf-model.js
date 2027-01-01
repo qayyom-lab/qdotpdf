@@ -1,5 +1,5 @@
 // Stage 1.59: Flatten PDF. Every form field and comment is drawn onto the page itself and then taken out of the file.
-import { redrawField } from './fill-forms-model.js?v=stage-1-59';
+import { redrawField } from './fill-forms-model.js?v=stage-1-62b';
 import { dropUnreferenced } from './pdf-clean.js';
 
 const N = name => PDFLib.PDFName.of(name);

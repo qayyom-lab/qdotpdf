@@ -2,7 +2,7 @@ import * as pdfjs from './vendor/pdf.min.mjs';
 import { openJobResult, closeJobResult } from './job-result.js';
 import { pageGallery } from './finish-refinements.js?v=stage-1-54';
 import { thumbnailZoom, resultThumbnailZoom } from './thumbnail-zoom.js';
-import { inspectForm, exportForm, flattenForm } from './fill-forms-model.js?v=stage-1-51b';
+import { inspectForm, exportForm, flattenForm } from './fill-forms-model.js?v=stage-1-62b';
 import { sendToTool } from './continue-handoff.js?v=stage-1-61d';
 
 const vendor = new URL('./vendor/', import.meta.url);

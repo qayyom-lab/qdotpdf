@@ -1,5 +1,5 @@
 // PowerPoint to PDF: the pen of Excel to PDF with what slides need more: any turn and mirror, see-through color blends, patterns, line ends, jumps.
-import { Pen } from './xlsx-pen.js?v=stage-1-61d';
+import { Pen } from './xlsx-pen.js?v=stage-1-62b';
 const n = v => { const t = v.toFixed(3); return t.includes('.') ? t.replace(/\.?0+$/, '') || '0' : t; }, rgb = hex => [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
 const times = ([a, b, c, d, e, f], [A, B, C, D, E, F]) => [a * A + b * C, a * B + b * D, c * A + d * C, c * B + d * D, e * A + f * C + E, e * B + f * D + F]; // first one, then the other
 export const rectList = (x, y, w, h) => [['M', x, y], ['L', x + w, y], ['L', x + w, y + h], ['L', x, y + h], ['Z']];

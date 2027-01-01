@@ -2,7 +2,7 @@
 // looks right, but reading it gives other letters, such as "ه" for "ي" or a row of alefs for a stretched line.
 // The font inside the PDF still knows which letter each shape is, so a private copy of the page gets a
 // corrected list and is used only for reading the words. The person's own PDF is never changed.
-import { hasRtl } from './text-layout.js?v=stage-1-51b';
+import { hasRtl } from './text-layout.js?v=stage-1-62b';
 
 const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFC]/;
 /** Stands after a shape whose letter could not be confirmed, so its line can ask for a check. */

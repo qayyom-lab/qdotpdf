@@ -1,7 +1,7 @@
 // Stage 1.61: writes PowerPoint (.pptx) files on this device, without any outside library, and draws the slides for the finish page.
-import { hasRtl } from './text-layout.js?v=stage-1-51b';
-import { zip, props, rootRels, relsXml, esc, crc32, LINE } from './office-files.js?v=stage-1-61d';
-import { pathText, isBox } from './slide-reader.js?v=stage-1-61d';
+import { hasRtl } from './text-layout.js?v=stage-1-62b';
+import { zip, props, rootRels, relsXml, esc, crc32, LINE } from './office-files.js?v=stage-1-62b';
+import { pathText, isBox } from './slide-reader.js?v=stage-1-62b';
 
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

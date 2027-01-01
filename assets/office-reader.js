@@ -2,8 +2,8 @@
 // Everything happens on this device. Scanned pages are read with the same local English OCR engine as OCR PDF.
 // All positions are in PDF points from the top left of the page as it is seen.
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-51b';
-import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-53j';
+import { hasRtl, readingOrder } from './text-layout.js?v=stage-1-62b';
+import { correctedPage, joinedLetters, straightBrackets, UNSURE, withoutStretch } from './true-letters.js?v=stage-1-62b';
 import { startOcr } from './office-ocr.js?v=stage-1-61d';
 import { fontFiles, measureFont } from './office-fonts.js?v=stage-1-61d';
 

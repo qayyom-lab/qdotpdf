@@ -5,8 +5,8 @@ import { pageGallery } from './finish-refinements.js?v=stage-1-54i';
 import { openJobResult, closeJobResult } from './job-result.js';
 import * as pdfjs from './vendor/pdf.min.mjs';
 import { icon } from './icons.js?v=stage-1-48';
-import { FONT_FAMILIES, fontNameFor, embedPdfFont, previewFontFamily } from './font-catalog.js?v=stage-1-51b';
-import { drawPiece, hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
+import { FONT_FAMILIES, fontNameFor, embedPdfFont, previewFontFamily } from './font-catalog.js?v=stage-1-62b';
+import { drawPiece, hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-62b';
 import { protectDocument, unlockDocument, isEncrypted } from './pdf-crypto.js?v=stage-1-55q';
 import { protectForm, protectResult, showTick } from './protect-form.js?v=stage-1-55a';
 

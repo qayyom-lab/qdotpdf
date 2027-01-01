@@ -1,12 +1,12 @@
 // PowerPoint to PDF: puts the words of every box in lines the way PowerPoint does and draws the slides.
 import bidiFactory from './vendor/bidi.min.mjs';
-import { Book, face, hasRtl, isExactFont, loadFont, loadFonts, measure, readable, useOwnFonts } from './xlsx-pen.js?v=stage-1-61d';
-import { addOwnFont, slideFont } from './font-catalog.js?v=stage-1-51b';
-import { drawArt } from './xlsx-drawing.js?v=stage-1-61d';
+import { Book, face, hasRtl, isExactFont, loadFont, loadFonts, measure, readable, useOwnFonts } from './xlsx-pen.js?v=stage-1-62b';
+import { addOwnFont, slideFont } from './font-catalog.js?v=stage-1-62b';
+import { drawArt } from './xlsx-drawing.js?v=stage-1-62b';
 import { arabicWidth, latinWidth, realFont } from './docx-widths.js?v=stage-1-61d';
-import { rectList, SlidePen } from './pptx-pen.js?v=stage-1-63a';
-import { outline } from './pptx-geometry.js?v=stage-1-63a';
-import { looked, softShape } from './pptx-pictures.js?v=stage-1-63a';
+import { rectList, SlidePen } from './pptx-pen.js?v=stage-1-62b';
+import { outline } from './pptx-geometry.js?v=stage-1-62b';
+import { looked, softShape } from './pptx-pictures.js?v=stage-1-62b';
 
 /* ---------- Letters ---------- */
 const faces = new Map(), EAST = /[\u1100-\u11ff\u2e80-\u9fff\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uffef]|[\ud840-\ud87f][\udc00-\udfff]/;

@@ -1,8 +1,8 @@
 // Excel to PDF: draws on PDF pages. Everything is given in points with y going down, like on a sheet.
 // Fonts: Excel files name their fonts but do not carry them. The free fonts of this site stand in; Calibri, Arial,
 // Times New Roman, Cambria and Courier New have twins with exactly the same letter widths.
-import { arabicFontName, embedPdfFont, fallbackFontName, FONT_FAMILIES } from './font-catalog.js?v=stage-1-51b';
-import { hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-51b';
+import { arabicFontName, embedPdfFont, fallbackFontName, FONT_FAMILIES } from './font-catalog.js?v=stage-1-62b';
+import { hasRtl, isRtlLine, layoutLine } from './text-layout.js?v=stage-1-62b';
 import { FILL, gapChar } from './xlsx-format.js?v=stage-1-61d';
 
 const TWIN = { 'quattrocento sans': ['Quattrocento Sans'], liter: ['Liter'], oranienbaum: ['Oranienbaum'], calibri: ['Carlito'], 'calibri light': ['Carlito'], carlito: ['Carlito'], arial: ['Liberation Sans'], helvetica: ['Liberation Sans'], 'arial black': ['Montserrat', 1, true], 'arial narrow': ['Liberation Sans', .82], 'times new roman': ['Tinos'], times: ['Tinos'], cambria: ['Caladea'], 'courier new': ['Cousine'], courier: ['Cousine'],
