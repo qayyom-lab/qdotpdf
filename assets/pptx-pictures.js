@@ -2,8 +2,8 @@
 const loadImage = url => new Promise((done, fail) => { const img = new Image(); img.onload = () => done(img); img.onerror = () => fail(Error('picture')); img.src = url; });
 const canvasOf = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
 async function saved(canvas, clear = true) { const type = clear ? 'image/png' : 'image/jpeg';
-  // A browser puts toBlob on hold while its tab is hidden; the direct way is not held back.
-  const now = async () => (await fetch(canvas.toDataURL(type, .9))).blob(), blob = document.hidden ? await now() : await new Promise((done, fail) => { const late = setTimeout(() => now().then(done, fail), 2000); canvas.toBlob(b => { clearTimeout(late); done(b); }, type, .9); }); return { kind: clear ? 'png' : 'jpg', bytes: new Uint8Array(await blob.arrayBuffer()), w: canvas.width, h: canvas.height }; }
+  // Not toBlob: a browser slows that down to a second per picture when the page is covered or hidden.
+  const blob = await (await fetch(canvas.toDataURL(type, .9))).blob(); return { kind: clear ? 'png' : 'jpg', bytes: new Uint8Array(await blob.arrayBuffer()), w: canvas.width, h: canvas.height }; }
 const typeOf = p => p.kind === 'jpg' ? 'image/jpeg' : 'image/png';
 /** The picture on a canvas-ready image. */
 export async function opened(p) { const url = URL.createObjectURL(new Blob([p.bytes], { type: typeOf(p) })); try { return await loadImage(url); } finally { URL.revokeObjectURL(url); } }
