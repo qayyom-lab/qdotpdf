@@ -4,6 +4,7 @@
 - Homepage question and the "Free PDF tools" guide: PDF to PowerPoint added. The guide's tool table also names Word to PDF.
 - Both comparisons and the "Free PDF tools" guide: new "Updated" date. "Checked on 6 December 2026" stays. Set the dates to the day of publishing.
 - Footer: the year is 2027 on every page and moves on by itself each January.
+- "Watch on YouTube" is there for PNG to PDF, PDF to PNG, Compare PDF, PDF to Text and Text to PDF. Nine more follow when Duet has uploaded them: Grayscale, Resize, Add blank pages, Multiple pages per sheet, Booklet, Flatten, Metadata, WebP to PDF, PDF to WebP. The links work for visitors only when the videos are Public.
 
 # QdotPDF Stage 1.61 (31 Dec 2026): PDF to PowerPoint
 
