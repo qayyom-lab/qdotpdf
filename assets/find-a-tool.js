@@ -55,6 +55,7 @@
     'word-to-pdf': 'convert Word to PDF docx doc docm document letter contract CV to PDF Google Docs Microsoft Office print save',
     'pdf-to-excel': 'convert PDF to Excel spreadsheet xls xlsx csv table tables bank statement extract table Google Sheets Microsoft Office',
     'pdf-to-powerpoint': 'convert PDF to PowerPoint presentation ppt pptx slides slide deck Keynote Google Slides Microsoft Office editable',
+    'powerpoint-to-pdf': 'convert PowerPoint to PDF presentation ppt pptx ppsx slides slide deck handout notes Keynote Google Slides Microsoft Office print save',
     'excel-to-pdf': 'convert Excel to PDF xlsx xls xlsm csv spreadsheet workbook sheet to PDF Google Sheets Microsoft Office print save',
     'pdf-to-text': 'convert PDF to text',
     'text-to-pdf': 'convert text to PDF txt markdown md notepad plain text paste text',

@@ -1,7 +1,7 @@
 import { createFormatToggles, flagsOf, styleOf } from './format-toggles.js';
-import { FONT_FAMILIES, fontLabel, previewFontFamily } from './font-catalog.js?v=stage-1-51b';
-import { baselineShift } from './object-editor.js?v=stage-1-60-turn';
-import { boxOf, compact, segments } from './rich-text.js?v=stage-1-51b';
+import { FONT_FAMILIES, fontLabel, previewFontFamily } from './font-catalog.js?v=stage-1-62b';
+import { baselineShift } from './object-editor.js?v=stage-1-62b';
+import { boxOf, compact, segments } from './rich-text.js?v=stage-1-62b';
 
 const css = document.createElement('link');
 css.rel = 'stylesheet';

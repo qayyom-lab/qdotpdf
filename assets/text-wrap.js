@@ -2,9 +2,9 @@
 // width, and only a line break typed with Enter is kept in mark.text. The browser's own line breaking decides where
 // lines end (measured once at a fixed size, so zooming never changes them) and the page, the typing box and the
 // saved PDF all use that same answer.
-import { previewFontFamily } from './font-catalog.js?v=stage-1-51b';
-import { hasRtl, isRtlLine } from './text-layout.js?v=stage-1-51b';
-import { hasSpans, segments } from './rich-text.js?v=stage-1-51b';
+import { previewFontFamily } from './font-catalog.js?v=stage-1-62b';
+import { hasRtl, isRtlLine } from './text-layout.js?v=stage-1-62b';
+import { hasSpans, segments } from './rich-text.js?v=stage-1-62b';
 import { flagsOf } from './format-toggles.js';
 
 const EM = 100, LINE = 120;

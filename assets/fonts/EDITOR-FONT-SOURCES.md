@@ -58,3 +58,8 @@ Stage 1.51, Arabic letters (used automatically when Arabic is typed; static file
 
 - IBM Plex Sans Arabic (with the sans-serif fonts): https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexsansarabic/OFL.txt
 - Amiri (with the serif fonts): https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/OFL.txt
+
+## Stage 1.63: fonts for PowerPoint to PDF
+
+- Quattrocento Sans, Liter, Oranienbaum: @fontsource packages on npm (latin and latin-ext joined), SIL OFL 1.1.
+- Qdot Calm Light: a changed Lato Light (@fontsource/lato 300), renamed as the licence asks, with other letter widths, heights and slightly thicker lines. Stands in for Calibri Light. SIL OFL 1.1.

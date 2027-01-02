@@ -1,6 +1,11 @@
 /* "Go to top" button. Stage 1.48: on phones it is a small round arrow (no "Top" word); on every
    screen it rises above a bar stuck to the bottom of the screen (such as "Save Changes"), and it
    steps out of the way while a button or link of the page is right under it. */
+// Footer year: the pages say 2027; from the next January on, the visitor's calendar moves it forward.
+(()=>{
+  const now=new Date().getFullYear();
+  for(const el of document.querySelectorAll(".sf-copy"))el.textContent=el.textContent.replace(/\d{4}/,y=>now>Number(y)?now:y);
+})();
 (()=>{
   const b=document.createElement("button");
   b.type="button";b.className="go-top";b.setAttribute("aria-label","Go to top");b.title="Go to top";

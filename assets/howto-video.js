@@ -12,7 +12,11 @@
     'organize-pdf': 'UBpuaPKdOS4', 'crop-pdf': '7Hs41CE2lZE', 'word-to-pdf': 'DkuRxmwEBwc',
     // Third set, 29 Dec 2026.
     'excel-to-pdf': '3hakxxgQM3w', 'pdf-to-jpg': 'xCVxZFu1cr0', 'rotate-pdf': '4F6R79vRLUE',
-    'extract-pdf-pages': '9AuhiyPWPTc', 'images-to-pdf': 'YL6Nr-1CSNQ'
+    'extract-pdf-pages': '9AuhiyPWPTc', 'images-to-pdf': 'YL6Nr-1CSNQ',
+    'png-to-pdf': '4uuELiUUHtQ', 'pdf-to-png': 'Plnd5s0mTnM', 'compare-pdf': 'NHlp3TIQ1lo', 'pdf-to-text': 'YLUoIjBPz8s',
+    'text-to-pdf': 'tTbXq9RQ_jU', 'grayscale-pdf': 'Xto94SAQSB0', 'resize-pdf': 'MUlzKC5sB_U',
+    'add-blank-page-to-pdf': 'nLHBlUeHq9A', 'multiple-pages-per-sheet': 'E9La8_yqgYM', 'booklet-pdf': 'KKFs8vR9Q3M',
+    'flatten-pdf': 'BPxnyf_P0KE', 'pdf-metadata': 'wWyh9xXFvVE', 'webp-to-pdf': 'su87AQPfvJQ', 'pdf-to-webp': 'SomuKRQ9P20'
   };
   function youtubeLink(src) {
     const id = YOUTUBE[/([\w-]+)\.webm/.exec(src || '')?.[1]];

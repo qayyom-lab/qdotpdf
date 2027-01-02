@@ -2,8 +2,8 @@
 // It replaces the plain <textarea> with an editable box that keeps the same small surface the editor uses:
 // .value (plain text), .select(), focus(), style and size. The letters and their styles live in a list of
 // pieces ({ t, b, i, u, s, c }); the box is drawn from that list and read back after every change.
-import { applyRange, insertText, rangeStyle, tidy } from './rich-text.js?v=stage-1-51b';
-import { cleanPaste } from './text-wrap.js?v=stage-1-60-turn';
+import { applyRange, insertText, rangeStyle, tidy } from './rich-text.js?v=stage-1-62b';
+import { cleanPaste } from './text-wrap.js?v=stage-1-62b';
 
 const css = document.createElement('link');
 css.rel = 'stylesheet';
